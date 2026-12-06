@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Calling\Data;
+
+use App\Calling\Enums\CallStatus;
+
+final readonly class CallState
+{
+    /**
+     * @param  list<array{role: string, content: string}>  $transcript
+     * @param  array<string, mixed>  $analysis
+     */
+    public function __construct(
+        public string $callId,
+        public CallStatus $status,
+        public ?string $disconnectionReason = null,
+        public ?int $durationSeconds = null,
+        public ?string $summary = null,
+        public array $transcript = [],
+        public ?string $recordingUrl = null,
+        public array $analysis = [],
+        public ?int $costCents = null,
+    ) {}
+}

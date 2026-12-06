@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Calling\Calls;
+
+use App\Models\Agent;
+
+/** Builds the agent's system prompt from the structured agent form. */
+class PromptBuilder
+{
+    public function build(Agent $agent, ?string $languageNote = null): string
+    {
+        $lines = [
+            "You are {$agent->name}, a phone agent calling on behalf of {$agent->business_name}.",
+            'Objective: '.($agent->objective ?: 'Have a short, friendly conversation and find out whether the person is interested.'),
+            "Tone: {$agent->personality}. Keep every turn short, natural and spoken (no lists, no markdown).",
+            'Always say you are an AI assistant if asked. If the person asks to stop being called, apologise, confirm you will remove them, and end the call.',
+        ];
+
+        if ($languageNote) {
+            $lines[] = $languageNote;
+        }
+        if ($knowledge = array_filter((array) $agent->knowledge)) {
+            $lines[] = "What you know about the business:\n- ".implode("\n- ", $knowledge);
+        }
+        if ($questions = array_filter((array) $agent->qualification_questions)) {
+            $lines[] = "Questions to cover naturally, one at a time:\n- ".implode("\n- ", $questions);
+        }
+        if ($agent->restrictions) {
+            $lines[] = "Never: {$agent->restrictions}";
+        }
+        if ($agent->transfer_number) {
+            $lines[] = 'If the person asks for a human, transfer the call.';
+        }
+
+        return implode("\n\n", $lines);
+    }
+}

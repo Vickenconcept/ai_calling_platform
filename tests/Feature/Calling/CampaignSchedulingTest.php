@@ -1,0 +1,312 @@
+<?php
+
+namespace Tests\Feature\Calling;
+
+use App\Calling\Calls\CallFinalizer;
+use App\Calling\Campaigns\CampaignScheduler;
+use App\Calling\Compliance\ComplianceGate;
+use App\Calling\Enums\CallOutcome;
+use App\Jobs\PlaceCallJob;
+use App\Models\Call;
+use App\Models\CallingSetting;
+use App\Models\CampaignContact;
+use App\Models\Suppression;
+use App\Models\UsageEntry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\CreatesTenants;
+use Tests\TestCase;
+
+class CampaignSchedulingTest extends TestCase
+{
+    use CreatesTenants, RefreshDatabase;
+
+    private $team;
+
+    private $campaign;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpTenants();
+        Queue::fake();
+        // Wednesday 10:00 in Lagos (UTC+1) = 09:00 UTC.
+        Carbon::setTestNow('2026-12-09 09:00:00');
+
+        [, $this->team] = $this->tenant();
+        $this->grantCredit($this->team);
+        $this->campaign = $this->campaign($this->team, $this->agent($this->team), $this->number($this->team));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function enrolled(array $contact = [], array $cc = []): CampaignContact
+    {
+        return $this->enroll($this->campaign, $this->contact($this->team, $contact), $cc);
+    }
+
+    private function decide(CampaignContact $cc, ?Carbon $now = null)
+    {
+        return app(ComplianceGate::class)->check($this->campaign, $cc->fresh(), $cc->contact()->first(), $now);
+    }
+
+    public function test_a_normal_contact_inside_calling_hours_is_dialed(): void
+    {
+        $this->enrolled();
+
+        $stats = app(CampaignScheduler::class)->dispatchForCampaign($this->campaign);
+
+        $this->assertSame(['queued' => 1, 'blocked' => 0, 'deferred' => 0], $stats);
+        Queue::assertPushed(PlaceCallJob::class, 1);
+        $call = Call::withoutGlobalScopes()->first();
+        $this->assertSame('queued', $call->status);
+        $this->assertFalse($call->is_test);
+        $this->assertSame('+2348011112222', $call->from_number);
+    }
+
+    public function test_calling_hours_are_judged_in_the_contacts_own_time_zone(): void
+    {
+        $lagos = $this->enrolled();                                  // +234 => Africa/Lagos, 10:00 now
+        $newYork = $this->enrolled(['phone_e164' => '+12125550123']); // New York, 04:00 now
+
+        $this->assertTrue($this->decide($lagos)->allowed());
+        $this->assertSame('outside_calling_hours', $this->decide($newYork)->reason);
+        $this->assertTrue($this->decide($newYork)->deferred(), 'outside hours waits, it is not a permanent block');
+    }
+
+    public function test_calling_hours_end_is_exclusive_and_days_are_enforced(): void
+    {
+        $cc = $this->enrolled();
+
+        $this->assertTrue($this->decide($cc, Carbon::parse('2026-12-09 15:59:00'))->allowed()); // 16:59 Lagos
+        $this->assertSame('outside_calling_hours', $this->decide($cc, Carbon::parse('2026-12-09 16:00:00'))->reason); // 17:00 Lagos
+        $this->assertSame('outside_calling_hours', $this->decide($cc, Carbon::parse('2026-12-09 07:59:00'))->reason); // 08:59 Lagos
+        $this->assertSame('outside_calling_hours', $this->decide($cc, Carbon::parse('2026-12-12 09:00:00'))->reason); // Saturday
+    }
+
+    public function test_unknown_time_zone_waits_instead_of_guessing(): void
+    {
+        $cc = $this->enrolled(['phone_e164' => '+998901234567']); // no mapping
+
+        $this->assertSame('timezone_unknown', $this->decide($cc)->reason);
+    }
+
+    public function test_do_not_call_suppression_and_revoked_consent_are_permanent_blocks(): void
+    {
+        $dnc = $this->enrolled(['do_not_call' => true]);
+        $suppressed = $this->enrolled();
+        Suppression::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'phone_e164' => $suppressed->contact->phone_e164, 'reason' => 'manual']);
+        $revoked = $this->enrolled(['consent_status' => 'revoked']);
+        $unknown = $this->enrolled(['consent_status' => 'unknown']);
+
+        $this->assertSame('do_not_call', $this->decide($dnc)->reason);
+        $this->assertSame('suppressed', $this->decide($suppressed)->reason);
+        $this->assertSame('opted_out', $this->decide($revoked)->reason);
+        $this->assertTrue($this->decide($dnc)->blocked());
+        $this->assertTrue($this->decide($unknown)->allowed());
+
+        $stats = app(CampaignScheduler::class)->dispatchForCampaign($this->campaign);
+        $this->assertSame(3, $stats['blocked']);
+        $this->assertSame(1, $stats['queued']);
+        $this->assertSame('skipped', $dnc->fresh()->status);
+    }
+
+    public function test_the_suppression_list_of_another_tenant_does_not_block_this_one(): void
+    {
+        [, $other] = $this->tenant();
+        $cc = $this->enrolled();
+        Suppression::withoutGlobalScopes()->create(['team_id' => $other->id, 'phone_e164' => $cc->contact->phone_e164, 'reason' => 'manual']);
+
+        $this->assertTrue($this->decide($cc)->allowed());
+    }
+
+    public function test_invalid_numbers_and_country_rules_block(): void
+    {
+        $bad = $this->enrolled(['phone_e164' => '0803']);
+        $ng = $this->enrolled();
+        CallingSetting::forTeam($this->team->id)->update(['blocked_countries' => ['NG']]);
+
+        $this->assertSame('invalid_number', $this->decide($bad)->reason);
+        $this->assertSame('country_blocked', $this->decide($ng)->reason);
+
+        CallingSetting::forTeam($this->team->id)->update(['blocked_countries' => null, 'allowed_countries' => ['GH']]);
+        $this->assertSame('country_not_allowed', $this->decide($ng)->reason);
+    }
+
+    public function test_kill_switches_and_campaign_state_stop_all_dialing(): void
+    {
+        $cc = $this->enrolled();
+
+        config(['calling.kill_switch' => true]);
+        $this->assertSame('global_kill_switch', $this->decide($cc)->reason);
+        config(['calling.kill_switch' => false]);
+
+        CallingSetting::forTeam($this->team->id)->update(['kill_switch' => true]);
+        $this->assertSame('team_kill_switch', $this->decide($cc)->reason);
+        CallingSetting::forTeam($this->team->id)->update(['kill_switch' => false]);
+
+        $this->campaign->update(['status' => 'paused']);
+        $this->assertSame('campaign_not_running', $this->decide($cc->fresh())->reason);
+    }
+
+    public function test_no_credit_defers(): void
+    {
+        UsageEntry::withoutGlobalScopes()->where('team_id', $this->team->id)->delete();
+        $cc = $this->enrolled();
+
+        $this->assertSame('insufficient_credits', $this->decide($cc)->reason);
+    }
+
+    public function test_attempts_are_capped(): void
+    {
+        $cc = $this->enrolled([], ['attempts' => 2]);
+
+        $this->assertSame('max_attempts', $this->decide($cc)->reason);
+    }
+
+    public function test_daily_limit_defers_and_test_calls_do_not_count(): void
+    {
+        $this->campaign->update(['daily_call_limit' => 2]);
+        $cc = $this->enrolled();
+        foreach ([false, false] as $i => $test) {
+            Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'idempotency_key' => "k{$i}", 'to_number' => '+2348000000000', 'is_test' => $test]);
+        }
+        $this->assertSame('daily_limit_reached', $this->decide($cc)->reason);
+
+        Call::withoutGlobalScopes()->where('idempotency_key', 'k1')->update(['is_test' => true]);
+        $this->assertTrue($this->decide($cc)->allowed());
+    }
+
+    public function test_concurrency_limit_caps_how_many_calls_are_queued(): void
+    {
+        $this->campaign->update(['max_concurrent' => 2]);
+        foreach (range(1, 5) as $i) {
+            $this->enrolled();
+        }
+
+        $scheduler = app(CampaignScheduler::class);
+        $this->assertSame(2, $scheduler->dispatchForCampaign($this->campaign)['queued']);
+        $this->assertSame(0, $scheduler->dispatchForCampaign($this->campaign)['queued'], 'both slots are taken until those calls finish');
+        $this->assertSame(3, CampaignContact::withoutGlobalScopes()->where('status', 'pending')->count());
+    }
+
+    public function test_tenant_wide_concurrency_ceiling_applies_across_campaigns(): void
+    {
+        config(['calling.limits.tenant_max_concurrent' => 1]);
+        $this->enrolled();
+        $this->enrolled();
+
+        $this->assertSame(1, app(CampaignScheduler::class)->dispatchForCampaign($this->campaign)['queued']);
+    }
+
+    public function test_calls_per_minute_rate_limit_spreads_dialing(): void
+    {
+        $this->campaign->update(['calls_per_minute' => 1, 'max_concurrent' => 10]);
+        $this->enrolled();
+        $this->enrolled();
+        $scheduler = app(CampaignScheduler::class);
+
+        $this->assertSame(1, $scheduler->dispatchForCampaign($this->campaign)['queued']);
+        Call::withoutGlobalScopes()->update(['status' => 'completed']); // concurrency is free, but the minute budget is not
+        $this->assertSame(0, $scheduler->dispatchForCampaign($this->campaign)['queued']);
+
+        Carbon::setTestNow(now()->addSeconds(61));
+        $this->assertSame(1, $scheduler->dispatchForCampaign($this->campaign->fresh())['queued']);
+    }
+
+    public function test_an_unpublished_agent_or_inactive_number_means_nothing_is_dialed(): void
+    {
+        $this->enrolled();
+        $this->campaign->agent->update(['status' => 'draft']);
+
+        $this->assertSame(0, app(CampaignScheduler::class)->dispatchForCampaign($this->campaign->fresh())['queued']);
+    }
+
+    public function test_no_answer_retries_with_exponential_backoff_then_exhausts(): void
+    {
+        $cc = $this->enrolled();
+        $this->campaign->update(['max_attempts' => 3, 'retry_interval_minutes' => 60, 'retry_backoff_multiplier' => 2]);
+        $finalizer = app(CallFinalizer::class);
+
+        $make = fn () => Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => uniqid(), 'to_number' => $cc->contact->phone_e164]);
+
+        $finalizer->finalize($make(), CallOutcome::NoAnswer);
+        $cc->refresh();
+        $this->assertSame(['pending', 1], [$cc->status, $cc->attempts]);
+        $this->assertEquals(now()->addMinutes(60), $cc->next_attempt_at);
+
+        $finalizer->finalize($make(), CallOutcome::NoAnswer);
+        $cc->refresh();
+        $this->assertSame(2, $cc->attempts);
+        $this->assertEquals(now()->addMinutes(120), $cc->next_attempt_at);
+
+        // Not due yet: nothing is queued until the retry time.
+        $this->assertSame(0, app(CampaignScheduler::class)->dispatchForCampaign($this->campaign)['queued']);
+
+        $finalizer->finalize($make(), CallOutcome::NoAnswer);
+        $this->assertSame('exhausted', $cc->fresh()->status);
+    }
+
+    public function test_conversations_with_a_result_are_never_retried(): void
+    {
+        $cc = $this->enrolled();
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'z', 'to_number' => '+2348030000001']);
+
+        app(CallFinalizer::class)->finalize($call, CallOutcome::NotInterested);
+
+        $this->assertSame('completed', $cc->fresh()->status);
+    }
+
+    public function test_an_opt_out_during_a_call_adds_the_number_to_the_do_not_call_list(): void
+    {
+        $cc = $this->enrolled();
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'o', 'to_number' => $cc->contact->phone_e164]);
+
+        app(CallFinalizer::class)->finalize($call, CallOutcome::OptedOut);
+
+        $this->assertTrue($cc->contact->fresh()->do_not_call);
+        $this->assertSame('revoked', $cc->contact->fresh()->consent_status);
+        $this->assertTrue(Suppression::withoutGlobalScopes()->where('team_id', $this->team->id)->where('phone_e164', $cc->contact->phone_e164)->exists());
+        $this->assertDatabaseCount('consent_events', 1);
+    }
+
+    public function test_finalizing_twice_does_not_double_count_or_double_bill(): void
+    {
+        $cc = $this->enrolled();
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'd', 'to_number' => '+2348030000001']);
+        $f = app(CallFinalizer::class);
+
+        $f->finalize($call, CallOutcome::NoAnswer);
+        $f->finalize($call->fresh(), CallOutcome::NoAnswer);
+
+        $this->assertSame(1, $cc->fresh()->attempts);
+        $this->assertDatabaseCount('outbox_messages', 1);
+    }
+
+    public function test_a_campaign_with_nothing_left_to_do_completes(): void
+    {
+        $cc = $this->enrolled();
+        $cc->update(['status' => 'completed']);
+
+        app(CampaignScheduler::class)->dispatchDue();
+
+        $this->assertSame('completed', $this->campaign->fresh()->status);
+    }
+
+    public function test_stale_calls_free_their_slot_and_never_dialed_ones_keep_their_attempt(): void
+    {
+        $cc = $this->enrolled([], ['status' => 'queued']);
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 's', 'to_number' => '+2348030000001', 'status' => 'queued']);
+        Call::withoutGlobalScopes()->whereKey($call->id)->update(['updated_at' => now()->subHour()]);
+
+        $this->assertSame(1, app(CampaignScheduler::class)->reapStaleCalls());
+
+        $this->assertSame('failed', $call->fresh()->status);
+        $this->assertSame(['pending', 0], [$cc->fresh()->status, $cc->fresh()->attempts]);
+    }
+}
