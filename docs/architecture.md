@@ -31,8 +31,7 @@ own account (`mode = byo`, stored encrypted in `provider_settings`), else the pl
 can also choose its default voice engine and carrier. This is how both operating models coexist; launching
 managed-only first just means the BYO screen is not promoted yet.
 
-Telephony and voice are separate because the Nigerian constraint is on the carrier side: Zernio has no
-Nigerian numbers, but the voice layer does not care. A number from any carrier that offers SIP
+Telephony and voice are separate because number coverage varies by country and carrier, but the voice layer does not care. A number from any carrier that offers SIP
 (KrosAI, Signals by PressOne, or a tenant's own) is imported into Retell over a SIP trunk
 (`TelephonyProvider::sipTrunk()` feeds `VoiceAgentProvider::importNumber()`), the same pattern Socifusion
 uses with Zernio.
@@ -143,7 +142,7 @@ must be saved and confirmed by the owner, and they are rate limited and respect 
 A `VoiceProfile` is language + accent + voice, provider-neutral (`config/voice_profiles.php`). Per provider
 the config records an honest support level (`native`, `approximate`, `unverified`, `unsupported`).
 `VoiceProfileResolver` maps a profile onto a provider and returns warnings that are shown when an agent is
-published. Nothing claims a Nigerian-accented voice exists at a vendor until someone has listened to it.
+published. Nothing claims an accented voice exists at a vendor until someone has listened to it.
 See `docs/regional-voices.md`.
 
 ## Running it
@@ -157,3 +156,10 @@ php artisan queue:work --queue=calling-voice
 php artisan queue:work --queue=calling-webhooks
 php artisan queue:work --queue=calling-campaigns,calling-billing,calling-notifications,default
 ```
+
+## Countries
+
+`config/countries.php` lists the supported countries (dialling code, main time zone, languages). A workspace
+may set a home country; it only decides which voices are shown first, how local numbers are read and the
+default campaign time zone. It never restricts which voices can be picked or which countries can be called.
+Countries with several time zones use the main one unless a contact carries its own.

@@ -1,6 +1,8 @@
-# Regional voices (Nigeria first)
+# Regional voices
 
-The product goal is an agent that sounds Nigerian and can speak local languages, not a generic voice.
+The goal is an agent that sounds local wherever it calls. `config/voice_profiles.php` covers many countries plus
+international voices; add a row there to add a country. Most non-US entries are `unverified` until someone
+listens to them. The notes below use Nigeria as the first worked example.
 `config/voice_profiles.php` defines profiles; each records per provider what is really possible.
 
 | Profile | Language | Retell today (to verify) |

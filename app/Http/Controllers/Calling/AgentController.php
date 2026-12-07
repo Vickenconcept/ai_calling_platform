@@ -7,7 +7,9 @@ use App\Calling\Calls\TestCallService;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Exceptions\TestCallRefused;
+use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Voice\VoiceProfileCatalog;
+use App\Calling\Voice\VoiceProfileResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use Illuminate\Http\Request;
@@ -16,11 +18,14 @@ use Inertia\Response;
 
 class AgentController extends Controller
 {
-    public function index(VoiceProfileCatalog $catalog): Response
+    public function index(Request $request, VoiceProfileCatalog $catalog, VoiceProfileResolver $resolver, ProviderRegistry $registry): Response
     {
+        $provider = $registry->voiceAgentFor($request->attributes->get('team')->id)->key();
+
         return Inertia::render('calling/Agents', [
             'agents' => Agent::query()->latest()->get(['id', 'name', 'business_name', 'use_case', 'voice_profile_id', 'status', 'version', 'voice_provider', 'opening_line', 'objective']),
-            'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'accent' => $p->accent], $catalog->all()),
+            'countryLanguages' => array_map(fn (array $c) => $c['languages'], config('countries')),
+            'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'languages' => $p->languages, 'support' => $resolver->resolve($p->id, $provider)->support], $catalog->all()),
         ]);
     }
 

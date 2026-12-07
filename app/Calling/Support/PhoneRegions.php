@@ -2,31 +2,22 @@
 
 namespace App\Calling\Support;
 
-/** Country and time zone from an E.164 number. Small on purpose: extend as markets are added. */
+/** Country and time zone from an E.164 number, and local-format numbers for any listed country (config/countries.php). */
 class PhoneRegions
 {
-    /** @var array<string, array{0: string, 1: string}> dial prefix => [country, timezone] (longest prefix wins) */
-    private const PREFIXES = [
-        '234' => ['NG', 'Africa/Lagos'],
-        '233' => ['GH', 'Africa/Accra'],
-        '254' => ['KE', 'Africa/Nairobi'],
-        '27' => ['ZA', 'Africa/Johannesburg'],
-        '44' => ['GB', 'Europe/London'],
-        '1' => ['US', 'America/New_York'],
-        '91' => ['IN', 'Asia/Kolkata'],
-        '971' => ['AE', 'Asia/Dubai'],
-    ];
-
     public static function isE164(?string $number): bool
     {
         return (bool) preg_match('/^\+[1-9]\d{6,14}$/', (string) $number);
     }
 
-    /** Best-effort normalisation. Nigerian local format (080..., 0803...) becomes +234. Returns null when it cannot be trusted. */
-    public static function normalize(?string $raw, string $defaultCountry = 'NG'): ?string
+    /**
+     * International input (+... or 00...) is accepted from anywhere. A local number needs to know
+     * which country it belongs to; without one it returns null rather than guessing.
+     */
+    public static function normalize(?string $raw, ?string $country = null): ?string
     {
-        $digits = preg_replace('/[^\d+]/', '', (string) $raw);
-        if ($digits === '' || $digits === null) {
+        $digits = (string) preg_replace('/[^\d+]/', '', (string) $raw);
+        if ($digits === '') {
             return null;
         }
         if (str_starts_with($digits, '00')) {
@@ -35,39 +26,53 @@ class PhoneRegions
         if (str_starts_with($digits, '+')) {
             return self::isE164($digits) ? $digits : null;
         }
-        if ($defaultCountry === 'NG') {
-            if (preg_match('/^0([789]\d{9})$/', $digits, $m)) {
-                return '+234'.$m[1];
-            }
-            if (preg_match('/^234([789]\d{9})$/', $digits, $m)) {
-                return '+234'.$m[1];
-            }
+
+        $info = $country ? config('countries.'.strtoupper($country)) : null;
+        if (! $info) {
+            return null;
         }
 
-        return null;
-    }
+        // North American numbering: 10 digits, or 11 starting with 1.
+        if ($info['dial'][0] === '1') {
+            $national = strlen($digits) === 11 && $digits[0] === '1' ? substr($digits, 1) : $digits;
 
-    /** @return array{0: string, 1: string}|null */
-    private static function lookup(string $e164): ?array
-    {
-        $digits = ltrim($e164, '+');
-        for ($len = 3; $len >= 1; $len--) {
-            $prefix = substr($digits, 0, $len);
-            if (isset(self::PREFIXES[$prefix])) {
-                return self::PREFIXES[$prefix];
-            }
+            return strlen($national) === 10 ? '+1'.$national : null;
         }
 
-        return null;
+        $trunk = $info['trunk'];
+        if ($trunk !== '' && str_starts_with($digits, $trunk)) {
+            $digits = substr($digits, strlen($trunk));
+        } elseif (str_starts_with($digits, $info['dial']) && strlen($digits) >= strlen($info['dial']) + 8) {
+            $digits = substr($digits, strlen($info['dial'])); // typed with the country code but no "+"
+        } elseif ($trunk !== '' && strlen($digits) < 9) {
+            return null; // too short to trust without the local "0"
+        }
+
+        $e164 = '+'.$info['dial'].$digits;
+
+        return strlen($digits) >= 7 && self::isE164($e164) ? $e164 : null;
     }
 
     public static function country(string $e164): ?string
     {
-        return self::lookup($e164)[0] ?? null;
+        $digits = ltrim($e164, '+');
+        $best = null;
+        $length = 0;
+        foreach ((array) config('countries') as $code => $info) {
+            // First listed wins a tie (+1 is the US unless a longer prefix matches).
+            if (strlen($info['dial']) > $length && str_starts_with($digits, $info['dial'])) {
+                $best = $code;
+                $length = strlen($info['dial']);
+            }
+        }
+
+        return $best;
     }
 
     public static function timezone(string $e164): ?string
     {
-        return self::lookup($e164)[1] ?? null;
+        $country = self::country($e164);
+
+        return $country ? config("countries.{$country}.tz") : null;
     }
 }

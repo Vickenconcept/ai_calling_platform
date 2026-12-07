@@ -22,7 +22,8 @@ export type VoiceProfile = {
     label: string;
     region: string;
     language: string;
-    accent: string;
+    languages: string[];
+    support: 'native' | 'approximate' | 'unverified' | 'unsupported';
 };
 
 export type PhoneNumber = {

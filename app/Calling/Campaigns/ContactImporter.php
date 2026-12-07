@@ -4,6 +4,7 @@ namespace App\Calling\Campaigns;
 
 use App\Calling\Enums\ConsentStatus;
 use App\Calling\Support\PhoneRegions;
+use App\Models\CallingSetting;
 use App\Models\ConsentEvent;
 use App\Models\Contact;
 use App\Models\Suppression;
@@ -11,14 +12,16 @@ use App\Models\Suppression;
 /**
  * CSV import. Columns (header row required): phone, name, email, company, country,
  * timezone, language, consent (yes/no/blank), consent_source. Numbers are normalised
- * to E.164 (Nigerian local 080... format supported); rows on the do-not-call list
+ * to E.164 (local formats are read using the workspace country); rows on the do-not-call list
  * are imported but stay blocked.
  */
 class ContactImporter
 {
     /** @return array{created: int, updated: int, invalid: int, suppressed: int, errors: list<string>} */
-    public function import(int $teamId, string $csv, string $source = 'csv', string $defaultCountry = 'NG'): array
+    public function import(int $teamId, string $csv, string $source = 'csv', ?string $defaultCountry = null): array
     {
+        // Local numbers are read as the workspace's country; international (+...) numbers work from anywhere.
+        $defaultCountry ??= CallingSetting::forTeam($teamId)->country;
         $result = ['created' => 0, 'updated' => 0, 'invalid' => 0, 'suppressed' => 0, 'errors' => []];
         $rows = array_map('str_getcsv', preg_split('/\r\n|\n|\r/', trim($csv)) ?: []);
         $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
@@ -38,7 +41,7 @@ class ContactImporter
             $phone = PhoneRegions::normalize($r['phone'] ?? null, $defaultCountry);
             if (! $phone) {
                 $result['invalid']++;
-                $result['errors'][] = 'Row '.($i + 2).': invalid phone "'.($r['phone'] ?? '').'"';
+                $result['errors'][] = 'Row '.($i + 2).': invalid phone "'.($r['phone'] ?? '').'"'.($defaultCountry ? '' : ' (use +country code, or set your workspace country)');
 
                 continue;
             }

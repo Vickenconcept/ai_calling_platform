@@ -2,13 +2,10 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Bot,
-    CreditCard,
-    History,
     LayoutGrid,
     Megaphone,
-    Phone,
     PhoneCall,
-    Plug,
+    Settings2,
     Users,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -25,6 +22,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useCallingNav } from '@/composables/useCallingNav';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
@@ -34,18 +32,54 @@ const dashboardUrl = computed(() =>
     page.props.currentTeam ? dashboard(page.props.currentTeam.slug).url : '/',
 );
 
-const base = computed(() => `/${page.props.currentTeam?.slug ?? ''}/calling`);
+const { base, isActive } = useCallingNav();
+const c = computed(() => `${base.value}/calling`);
 
-const mainNavItems = computed<NavItem[]>(() => [
-    { title: 'Dashboard', href: dashboardUrl.value, icon: LayoutGrid },
-    { title: 'AI Agents', href: `${base.value}/agents`, icon: Bot },
-    { title: 'Phone Numbers', href: `${base.value}/numbers`, icon: Phone },
-    { title: 'Contacts', href: `${base.value}/contacts`, icon: Users },
-    { title: 'Campaigns', href: `${base.value}/campaigns`, icon: Megaphone },
-    { title: 'Live Calls', href: `${base.value}/live`, icon: PhoneCall },
-    { title: 'Call History', href: `${base.value}/calls`, icon: History },
-    { title: 'Integrations', href: `${base.value}/integrations`, icon: Plug },
-    { title: 'Billing & usage', href: `${base.value}/billing`, icon: CreditCard },
+const homeItems = computed<NavItem[]>(() => [
+    {
+        title: 'Dashboard',
+        href: dashboardUrl.value,
+        icon: LayoutGrid,
+        isActive: isActive('/dashboard'),
+    },
+]);
+const callingItems = computed<NavItem[]>(() => [
+    {
+        title: 'AI Agents',
+        href: `${c.value}/agents`,
+        icon: Bot,
+        isActive: isActive('/calling/agents'),
+    },
+    {
+        title: 'Campaigns',
+        href: `${c.value}/campaigns`,
+        icon: Megaphone,
+        isActive: isActive('/calling/campaigns'),
+    },
+    {
+        title: 'Contacts',
+        href: `${c.value}/contacts`,
+        icon: Users,
+        isActive: isActive('/calling/contacts'),
+    },
+    {
+        title: 'Calls',
+        href: `${c.value}/live`,
+        icon: PhoneCall,
+        isActive: isActive('/calling/live', '/calling/calls'),
+    },
+]);
+const workspaceItems = computed<NavItem[]>(() => [
+    {
+        title: 'Setup & billing',
+        href: `${c.value}/numbers`,
+        icon: Settings2,
+        isActive: isActive(
+            '/calling/numbers',
+            '/calling/integrations',
+            '/calling/billing',
+        ),
+    },
 ]);
 </script>
 
@@ -69,7 +103,9 @@ const mainNavItems = computed<NavItem[]>(() => [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain label="Home" :items="homeItems" />
+            <NavMain label="Calling" :items="callingItems" />
+            <NavMain label="Workspace" :items="workspaceItems" />
         </SidebarContent>
 
         <SidebarFooter>

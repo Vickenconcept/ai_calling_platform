@@ -47,7 +47,7 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
     {
         return [
             // Retell language support is the hard limit on regional voices; see VoiceProfileResolver.
-            'languages' => ['en-US', 'en-GB', 'en-IN', 'en-AU', 'multi'],
+            'languages' => ['en-US', 'en-GB', 'en-IN', 'en-AU', 'es-ES', 'es-419', 'fr-FR', 'fr-CA', 'de-DE', 'pt-BR', 'pt-PT', 'it-IT', 'nl-NL', 'hi-IN', 'ja-JP', 'zh-CN', 'multi'],
             'recordings' => true,
             'transcripts' => true,
             'sip_import' => true,

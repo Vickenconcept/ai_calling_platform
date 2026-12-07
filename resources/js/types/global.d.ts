@@ -23,6 +23,15 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             currentTeam: Team | null;
             teams: Team[];
+            region: {
+                country: string | null;
+                countries: {
+                    code: string;
+                    name: string;
+                    dial: string;
+                    tz: string;
+                }[];
+            } | null;
             flash: {
                 success?: string | null;
                 error?: string | null;

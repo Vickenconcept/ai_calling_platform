@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
+import { PhoneCall } from '@lucide/vue';
 import { onBeforeUnmount, onMounted } from 'vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
+import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
+import { useCallingNav } from '@/composables/useCallingNav';
 import type { CallRow } from '@/types';
 
-defineOptions({
-    layout: { breadcrumbs: [{ title: 'Live Calls', href: '#' }] },
-});
+defineOptions({ layout: { breadcrumbs: [{ title: 'Calls', href: '#' }] } });
 defineProps<{ calls: CallRow[] }>();
+const { callTabs } = useCallingNav();
 
 // Simple polling keeps the shell dependency-free; swap for websockets (Reverb) later.
 let timer: ReturnType<typeof setInterval>;
@@ -20,37 +22,42 @@ onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
-    <Head title="Live Calls" />
-    <div class="flex flex-1 flex-col gap-6 p-4">
+    <Head title="Live calls" />
+    <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
-            title="Live Calls"
-            description="Calls that are queued, ringing or in progress. Updates every few seconds."
+            title="Calls"
+            description="Queued, ringing and in progress. Updates every few seconds."
         />
-        <EmptyState v-if="!calls.length" title="No calls right now" />
-        <div v-else class="overflow-hidden rounded-xl border">
-            <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-left text-muted-foreground">
-                    <tr>
-                        <th class="p-3">Contact</th>
-                        <th class="p-3">Number</th>
-                        <th class="p-3">Campaign</th>
-                        <th class="p-3">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="c in calls" :key="c.id" class="border-t">
-                        <td class="p-3 font-medium">
-                            {{
-                                c.contact?.name ??
-                                (c.is_test ? 'Test call (you)' : '—')
-                            }}
-                        </td>
-                        <td class="p-3">{{ c.to_number }}</td>
-                        <td class="p-3">{{ c.campaign?.name ?? '—' }}</td>
-                        <td class="p-3"><StatusBadge :status="c.status" /></td>
-                    </tr>
-                </tbody>
-            </table>
+        <div><SectionTabs :tabs="callTabs" /></div>
+        <EmptyState
+            v-if="!calls.length"
+            title="No calls right now"
+            description="Calls appear here as soon as a campaign or test call starts."
+        />
+        <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div
+                v-for="(c, i) in calls"
+                :key="c.id"
+                class="animate-rise surface p-5"
+                :style="{ '--i': i }"
+            >
+                <div class="flex items-center justify-between">
+                    <span
+                        class="flex size-10 animate-live items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600"
+                        ><PhoneCall class="size-4"
+                    /></span>
+                    <StatusBadge :status="c.status" />
+                </div>
+                <div class="mt-3 font-semibold">
+                    {{
+                        c.contact?.name ??
+                        (c.is_test ? 'Test call (you)' : c.to_number)
+                    }}
+                </div>
+                <div class="text-sm text-muted-foreground tabular-nums">
+                    {{ c.to_number }} · {{ c.campaign?.name ?? 'No campaign' }}
+                </div>
+            </div>
         </div>
     </div>
 </template>

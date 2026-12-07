@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Upload } from '@lucide/vue';
-import { computed } from 'vue';
+import { FileSpreadsheet, Search, Upload } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
@@ -19,6 +20,8 @@ const props = defineProps<{
 }>();
 const { teamUrl } = useTeamUrl();
 const page = usePage();
+const open = ref(false);
+const dragging = ref(false);
 
 const form = useForm<{ file: File | null }>({ file: null });
 const importErrors = computed(() => page.props.flash?.import_errors ?? []);
@@ -26,12 +29,29 @@ const upload = () =>
     form.post(teamUrl('/calling/contacts/import'), {
         forceFormData: true,
         preserveScroll: true,
+        onSuccess: () => {
+            form.reset();
+
+            if (!importErrors.value.length) {
+                open.value = false;
+            }
+        },
     });
+const drop = (e: DragEvent) => {
+    dragging.value = false;
+    form.file = e.dataTransfer?.files?.[0] ?? null;
+};
 const search = (e: Event) =>
     router.get(
         teamUrl('/calling/contacts'),
         { q: (e.target as HTMLInputElement).value },
         { preserveState: true, replace: true },
+    );
+const goTo = (n: number) =>
+    router.get(
+        teamUrl('/calling/contacts'),
+        { q: props.filters.q ?? '', page: n },
+        { preserveState: true },
     );
 const dnc = (c: Contact) =>
     confirm(`Never call ${c.phone_e164} again?`) &&
@@ -40,83 +60,76 @@ const dnc = (c: Contact) =>
         {},
         { preserveScroll: true },
     );
-const consent = (c: Contact, status: 'granted' | 'revoked') =>
+const consent = (c: Contact) =>
     router.post(
         teamUrl(`/calling/contacts/${c.id}/consent`),
-        { status, source: 'dashboard' },
+        { status: 'granted', source: 'dashboard' },
         { preserveScroll: true },
     );
 </script>
 
 <template>
     <Head title="Contacts" />
-    <div class="flex flex-1 flex-col gap-6 p-4">
+    <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
             title="Contacts"
             :description="`${props.contacts.total} contacts · ${suppressed} on the do-not-call list`"
-        />
-
-        <form
-            class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5"
-            @submit.prevent="upload"
         >
-            <input
-                type="file"
-                accept=".csv,text/csv"
-                class="text-sm"
-                @change="
-                    form.file =
-                        ($event.target as HTMLInputElement).files?.[0] ?? null
-                "
-            />
-            <Button type="submit" :disabled="!form.file || form.processing"
+            <Button
+                class="rounded-full shadow-lg shadow-primary/30"
+                @click="open = true"
                 ><Upload />Import CSV</Button
             >
-            <p class="w-full text-xs text-muted-foreground">
-                Columns: phone (required), name, email, company, country,
-                timezone, language, consent (yes/no), consent_source. Nigerian
-                numbers like 0803 123 4567 are converted automatically.
-            </p>
-            <p v-if="form.errors.file" class="w-full text-sm text-destructive">
-                {{ form.errors.file }}
-            </p>
-            <ul
-                v-if="importErrors.length"
-                class="w-full text-xs text-destructive"
-            >
-                <li v-for="e in importErrors" :key="e">{{ e }}</li>
-            </ul>
-        </form>
+        </PageHeader>
 
-        <Input
-            :model-value="filters.q ?? ''"
-            placeholder="Search name or number"
-            class="max-w-sm"
-            @input="search"
-        />
+        <div class="relative max-w-sm">
+            <Search
+                class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+                :model-value="filters.q ?? ''"
+                placeholder="Search name or number"
+                class="rounded-full bg-card pl-9"
+                @input="search"
+            />
+        </div>
 
         <EmptyState
             v-if="!contacts.data.length"
             title="No contacts yet"
             description="Upload a CSV to add your first contacts."
-        />
-        <div v-else class="overflow-hidden rounded-xl border">
+        >
+            <Button class="rounded-full" @click="open = true"
+                ><Upload />Import CSV</Button
+            >
+        </EmptyState>
+        <div v-else class="animate-rise overflow-x-auto surface" style="--i: 1">
             <table class="w-full text-sm">
-                <thead class="bg-muted/50 text-left text-muted-foreground">
+                <thead
+                    class="bg-muted/50 text-left text-xs tracking-wide text-muted-foreground uppercase"
+                >
                     <tr>
-                        <th class="p-3">Name</th>
-                        <th class="p-3">Number</th>
-                        <th class="p-3">Company</th>
-                        <th class="p-3">Consent</th>
-                        <th class="p-3" />
+                        <th class="px-5 py-3">Name</th>
+                        <th class="px-5 py-3">Number</th>
+                        <th class="px-5 py-3">Company</th>
+                        <th class="px-5 py-3">Consent</th>
+                        <th class="px-5 py-3" />
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="c in contacts.data" :key="c.id" class="border-t">
-                        <td class="p-3 font-medium">{{ c.name ?? '—' }}</td>
-                        <td class="p-3">{{ c.phone_e164 }}</td>
-                        <td class="p-3">{{ c.company ?? '—' }}</td>
-                        <td class="p-3">
+                    <tr
+                        v-for="c in contacts.data"
+                        :key="c.id"
+                        class="border-t transition-colors hover:bg-accent/50"
+                    >
+                        <td class="px-5 py-3 font-medium">
+                            {{ c.name ?? '—' }}
+                        </td>
+                        <td class="px-5 py-3 tabular-nums">
+                            {{ c.phone_e164 }}
+                        </td>
+                        <td class="px-5 py-3">{{ c.company ?? '—' }}</td>
+                        <td class="px-5 py-3">
                             <StatusBadge
                                 :status="
                                     c.do_not_call
@@ -125,11 +138,12 @@ const consent = (c: Contact, status: 'granted' | 'revoked') =>
                                 "
                             />
                         </td>
-                        <td class="p-3 text-right">
+                        <td class="px-5 py-3 text-right whitespace-nowrap">
                             <Button
                                 size="sm"
                                 variant="ghost"
-                                @click="consent(c, 'granted')"
+                                :disabled="c.do_not_call"
+                                @click="consent(c)"
                                 >Mark consent</Button
                             >
                             <Button
@@ -143,6 +157,88 @@ const consent = (c: Contact, status: 'granted' | 'revoked') =>
                     </tr>
                 </tbody>
             </table>
+            <div
+                v-if="contacts.last_page > 1"
+                class="flex items-center justify-end gap-2 border-t p-3 text-sm"
+            >
+                <Button
+                    size="sm"
+                    variant="outline"
+                    :disabled="contacts.current_page <= 1"
+                    @click="goTo(contacts.current_page - 1)"
+                    >Previous</Button
+                >
+                <span class="text-muted-foreground"
+                    >{{ contacts.current_page }} /
+                    {{ contacts.last_page }}</span
+                >
+                <Button
+                    size="sm"
+                    variant="outline"
+                    :disabled="contacts.current_page >= contacts.last_page"
+                    @click="goTo(contacts.current_page + 1)"
+                    >Next</Button
+                >
+            </div>
         </div>
+
+        <AppModal
+            v-model:open="open"
+            title="Import contacts"
+            description="Upload a CSV file with a header row."
+        >
+            <label
+                class="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center transition-all"
+                :class="
+                    dragging
+                        ? 'scale-[1.01] border-primary bg-primary/10'
+                        : 'hover:border-primary/50 hover:bg-accent/50'
+                "
+                @dragover.prevent="dragging = true"
+                @dragleave="dragging = false"
+                @drop.prevent="drop"
+            >
+                <FileSpreadsheet class="size-9 text-primary" />
+                <span class="font-medium">{{
+                    form.file?.name ?? 'Drop your CSV here or click to browse'
+                }}</span>
+                <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    class="sr-only"
+                    @change="
+                        form.file =
+                            ($event.target as HTMLInputElement).files?.[0] ??
+                            null
+                    "
+                />
+            </label>
+            <p class="mt-3 text-xs text-muted-foreground">
+                Columns: phone (required), name, email, company, country,
+                timezone, language, consent (yes/no), consent_source. Numbers
+                starting with + work for any country. Local numbers are read
+                using your workspace country.
+            </p>
+            <p v-if="form.errors.file" class="mt-2 text-sm text-destructive">
+                {{ form.errors.file }}
+            </p>
+            <ul
+                v-if="importErrors.length"
+                class="mt-2 text-xs text-destructive"
+            >
+                <li v-for="e in importErrors" :key="e">{{ e }}</li>
+            </ul>
+            <template #footer>
+                <Button variant="ghost" @click="open = false">Close</Button>
+                <Button
+                    class="rounded-full"
+                    :disabled="!form.file || form.processing"
+                    @click="upload"
+                    ><Upload />{{
+                        form.processing ? 'Importing…' : 'Import'
+                    }}</Button
+                >
+            </template>
+        </AppModal>
     </div>
 </template>

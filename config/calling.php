@@ -73,7 +73,7 @@ return [
         'calling_hours_start' => '09:00',
         'calling_hours_end' => '17:00',
         'calling_days' => [1, 2, 3, 4, 5],
-        'timezone' => 'Africa/Lagos',
+        'timezone' => 'UTC',
         'max_concurrent' => 2,
         'daily_call_limit' => 100,
         'calls_per_minute' => 10,

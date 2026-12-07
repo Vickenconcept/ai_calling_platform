@@ -11,6 +11,7 @@ use App\Calling\Exceptions\UnsupportedOperation;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PhoneRegions;
 use App\Http\Controllers\Controller;
+use App\Models\CallingSetting;
 use App\Models\PhoneNumber;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -38,9 +39,9 @@ class PhoneNumberController extends Controller
             'label' => ['nullable', 'string', 'max:120'],
             'telephony_provider' => ['required', 'string'],
         ]);
-        $e164 = PhoneRegions::normalize($data['e164']);
+        $e164 = PhoneRegions::normalize($data['e164'], CallingSetting::forTeam($request->attributes->get('team')->id)->country);
         if (! $e164 || ! $registry->has(ProviderKind::Telephony, $data['telephony_provider'])) {
-            return back()->with('error', 'Enter the number in international format, for example +2348012345678.');
+            return back()->with('error', 'Enter the number in international format, for example +14155550123.');
         }
 
         PhoneNumber::updateOrCreate(['e164' => $e164], [

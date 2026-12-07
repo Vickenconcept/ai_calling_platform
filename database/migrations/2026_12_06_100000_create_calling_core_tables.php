@@ -14,7 +14,7 @@ return new class extends Migration
             $t->boolean('kill_switch')->default(false);
             $t->boolean('recording_enabled')->default(false);
             $t->string('mode', 20)->default('managed'); // managed (platform numbers + minutes) | byo
-            $t->string('default_timezone', 64)->default('Africa/Lagos');
+            $t->string('default_timezone', 64)->default('UTC');
             $t->json('allowed_countries')->nullable();
             $t->json('blocked_countries')->nullable();
             // The owner's own number: the only destination test calls may ever use.
@@ -148,7 +148,7 @@ return new class extends Migration
             $t->foreignId('phone_number_id')->nullable()->constrained('phone_numbers')->nullOnDelete();
             $t->string('name', 191);
             $t->string('status', 30)->default('draft');
-            $t->string('timezone', 64)->default('Africa/Lagos');
+            $t->string('timezone', 64)->default('UTC');
             $t->string('calling_hours_start', 5)->default('09:00');
             $t->string('calling_hours_end', 5)->default('17:00');
             $t->json('calling_days')->nullable();

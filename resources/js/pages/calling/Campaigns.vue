@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Pause, Play } from '@lucide/vue';
-import { computed } from 'vue';
+import { Clock, Pause, Play, Plus } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
@@ -9,6 +10,7 @@ import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useRegion } from '@/composables/useRegion';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Campaigns', href: '#' }] } });
@@ -33,13 +35,17 @@ const props = defineProps<{
     contactCount: number;
 }>();
 const { teamUrl } = useTeamUrl();
+const open = ref(false);
+const step = ref(0);
+const stepNames = ['Basics', 'Schedule', 'Limits'];
 
 const d = props.defaults;
+const { info } = useRegion();
 const form = useForm({
     name: '',
     agent_id: '',
     phone_number_id: '',
-    timezone: String(d.timezone),
+    timezone: info.value?.tz ?? String(d.timezone),
     calling_hours_start: String(d.calling_hours_start),
     calling_hours_end: String(d.calling_hours_end),
     calling_days: d.calling_days as number[],
@@ -72,11 +78,22 @@ const toggleDay = (n: number) =>
     (form.calling_days = form.calling_days.includes(n)
         ? form.calling_days.filter((x) => x !== n)
         : [...form.calling_days, n].sort());
+const basicsReady = computed(
+    () => !!form.name && !!form.agent_id && !!form.phone_number_id,
+);
+const errors = computed(() => Object.values(form.errors));
 
+const startNew = () => {
+    step.value = 0;
+    open.value = true;
+};
 const create = () =>
     form.post(teamUrl('/calling/campaigns'), {
         preserveScroll: true,
-        onSuccess: () => form.reset('name'),
+        onSuccess: () => {
+            open.value = false;
+            form.reset('name');
+        },
     });
 const act = (c: Row, action: 'start' | 'pause') =>
     router.post(
@@ -84,169 +101,68 @@ const act = (c: Row, action: 'start' | 'pause') =>
         {},
         { preserveScroll: true },
     );
+const progress = (c: Row) =>
+    c.total ? Math.round((c.completed / c.total) * 100) : 0;
 </script>
 
 <template>
     <Head title="Campaigns" />
-    <div class="flex flex-1 flex-col gap-6 p-4">
+    <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
             title="Campaigns"
-            description="Call a list of contacts on a schedule, with retries and safe limits."
-        />
-
-        <form
-            class="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-3"
-            @submit.prevent="create"
+            description="Call a list on a schedule, with retries and safe limits."
         >
-            <div class="grid gap-2 md:col-span-3">
-                <Label>Campaign name</Label
-                ><Input v-model="form.name" placeholder="December follow-ups" />
-                <p v-if="form.errors.name" class="text-sm text-destructive">
-                    {{ form.errors.name }}
-                </p>
-            </div>
-            <div class="grid gap-2">
-                <Label>Agent (published)</Label
-                ><SelectField
-                    v-model="form.agent_id"
-                    :options="agentOptions"
-                    placeholder="Choose an agent"
-                />
-                <p v-if="form.errors.agent_id" class="text-sm text-destructive">
-                    {{ form.errors.agent_id }}
-                </p>
-            </div>
-            <div class="grid gap-2">
-                <Label>Call from</Label
-                ><SelectField
-                    v-model="form.phone_number_id"
-                    :options="numberOptions"
-                    placeholder="Choose a number"
-                />
-            </div>
-            <div class="grid gap-2">
-                <Label>Time zone</Label><Input v-model="form.timezone" />
-            </div>
-            <div class="grid gap-2">
-                <Label>Calling hours start</Label
-                ><Input v-model="form.calling_hours_start" type="time" />
-            </div>
-            <div class="grid gap-2">
-                <Label>Calling hours end</Label
-                ><Input v-model="form.calling_hours_end" type="time" />
-                <p
-                    v-if="form.errors.calling_hours_end"
-                    class="text-sm text-destructive"
-                >
-                    {{ form.errors.calling_hours_end }}
-                </p>
-            </div>
-            <div class="grid gap-2">
-                <Label>Calling days</Label>
-                <div class="flex flex-wrap gap-1">
-                    <Button
-                        v-for="[n, label] in days"
-                        :key="n"
-                        type="button"
-                        size="sm"
-                        :variant="
-                            form.calling_days.includes(n)
-                                ? 'default'
-                                : 'outline'
-                        "
-                        @click="toggleDay(n)"
-                        >{{ label }}</Button
-                    >
-                </div>
-            </div>
-            <div class="grid gap-2">
-                <Label>Calls at once</Label
-                ><Input
-                    v-model.number="form.max_concurrent"
-                    type="number"
-                    min="1"
-                />
-            </div>
-            <div class="grid gap-2">
-                <Label>Calls per day</Label
-                ><Input
-                    v-model.number="form.daily_call_limit"
-                    type="number"
-                    min="1"
-                />
-            </div>
-            <div class="grid gap-2">
-                <Label>Calls per minute</Label
-                ><Input
-                    v-model.number="form.calls_per_minute"
-                    type="number"
-                    min="1"
-                />
-            </div>
-            <div class="grid gap-2">
-                <Label>Tries per contact</Label
-                ><Input
-                    v-model.number="form.max_attempts"
-                    type="number"
-                    min="1"
-                />
-            </div>
-            <div class="grid gap-2">
-                <Label>Wait before retry (minutes)</Label
-                ><Input
-                    v-model.number="form.retry_interval_minutes"
-                    type="number"
-                    min="5"
-                />
-            </div>
-            <div class="flex items-end">
-                <label class="flex items-center gap-2 text-sm"
-                    ><input v-model="form.all_contacts" type="checkbox" /> Add
-                    all {{ contactCount }} contacts</label
-                >
-            </div>
-            <div class="md:col-span-3">
-                <Button
-                    type="submit"
-                    :disabled="
-                        form.processing ||
-                        !form.agent_id ||
-                        !form.phone_number_id
-                    "
-                    >Create campaign</Button
-                >
-            </div>
-        </form>
+            <Button
+                class="rounded-full shadow-lg shadow-primary/30"
+                @click="startNew"
+                ><Plus />New campaign</Button
+            >
+        </PageHeader>
 
         <EmptyState
             v-if="!campaigns.length"
             title="No campaigns yet"
-            description="Publish an agent, add a number and contacts, then create one above."
-        />
+            description="You need a published agent, a phone number and contacts."
+        >
+            <Button class="rounded-full" @click="startNew"
+                ><Plus />New campaign</Button
+            >
+        </EmptyState>
         <div v-else class="grid gap-4 md:grid-cols-2">
             <div
-                v-for="c in campaigns"
+                v-for="(c, i) in campaigns"
                 :key="c.id"
-                class="rounded-xl border bg-card p-5"
+                class="surface-hover animate-rise surface p-6"
+                :style="{ '--i': i }"
             >
                 <div class="flex items-start justify-between">
-                    <div class="font-medium">{{ c.name }}</div>
+                    <div class="text-lg font-semibold">{{ c.name }}</div>
                     <StatusBadge :status="c.status" />
                 </div>
-                <p class="mt-1 text-sm text-muted-foreground">
-                    {{ c.agent?.name }} · {{ c.calling_hours_start }}–{{
-                        c.calling_hours_end
-                    }}
+                <p
+                    class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"
+                >
+                    <Clock class="size-3.5" />{{ c.agent?.name }} ·
+                    {{ c.calling_hours_start }}–{{ c.calling_hours_end }}
                     {{ c.timezone }}
                 </p>
-                <p class="mt-2 text-sm">
-                    {{ c.completed }} / {{ c.total }} done ·
-                    {{ c.pending }} waiting
-                </p>
-                <div class="mt-3 flex gap-2">
+                <div class="mt-4 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                        class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-700"
+                        :style="{ width: `${progress(c)}%` }"
+                    />
+                </div>
+                <div
+                    class="mt-2 flex justify-between text-sm text-muted-foreground"
+                >
+                    <span>{{ c.completed }} / {{ c.total }} done</span
+                    ><span>{{ c.pending }} waiting</span>
+                </div>
+                <div class="mt-4">
                     <Button
                         v-if="c.status !== 'running'"
                         size="sm"
+                        class="rounded-full"
                         @click="act(c, 'start')"
                         ><Play />Start</Button
                     >
@@ -254,11 +170,179 @@ const act = (c: Row, action: 'start' | 'pause') =>
                         v-else
                         size="sm"
                         variant="outline"
+                        class="rounded-full"
                         @click="act(c, 'pause')"
                         ><Pause />Pause</Button
                     >
                 </div>
             </div>
         </div>
+
+        <AppModal
+            v-model:open="open"
+            title="New campaign"
+            description="It is saved as a draft. Nothing is called until you press Start."
+            wide
+        >
+            <ol class="mb-5 flex gap-2">
+                <li v-for="(n, i) in stepNames" :key="n" class="flex-1">
+                    <div
+                        class="h-1.5 rounded-full transition-colors duration-300"
+                        :class="i <= step ? 'bg-primary' : 'bg-muted'"
+                    />
+                    <span
+                        class="mt-1 block text-xs"
+                        :class="
+                            i === step
+                                ? 'font-semibold'
+                                : 'text-muted-foreground'
+                        "
+                        >{{ n }}</span
+                    >
+                </li>
+            </ol>
+            <ul v-if="errors.length" class="mb-3 text-sm text-destructive">
+                <li v-for="e in errors" :key="e">{{ e }}</li>
+            </ul>
+
+            <div
+                v-if="step === 0"
+                class="grid animate-rise gap-4 sm:grid-cols-2"
+            >
+                <div class="grid gap-2 sm:col-span-2">
+                    <Label>Campaign name</Label
+                    ><Input
+                        v-model="form.name"
+                        placeholder="December follow-ups"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Agent (published)</Label
+                    ><SelectField
+                        v-model="form.agent_id"
+                        :options="agentOptions"
+                        placeholder="Choose an agent"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Call from</Label
+                    ><SelectField
+                        v-model="form.phone_number_id"
+                        :options="numberOptions"
+                        placeholder="Choose a number"
+                    />
+                </div>
+                <label class="flex items-center gap-2 text-sm sm:col-span-2"
+                    ><input
+                        v-model="form.all_contacts"
+                        type="checkbox"
+                        class="accent-primary"
+                    />
+                    Add all {{ contactCount }} contacts</label
+                >
+            </div>
+            <div
+                v-else-if="step === 1"
+                class="grid animate-rise gap-4 sm:grid-cols-2"
+            >
+                <div class="grid gap-2">
+                    <Label>Calling hours start</Label
+                    ><Input v-model="form.calling_hours_start" type="time" />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Calling hours end</Label
+                    ><Input v-model="form.calling_hours_end" type="time" />
+                </div>
+                <div class="grid gap-2 sm:col-span-2">
+                    <Label>Calling days</Label>
+                    <div class="flex flex-wrap gap-1.5">
+                        <Button
+                            v-for="[n, label] in days"
+                            :key="n"
+                            type="button"
+                            size="sm"
+                            class="rounded-full"
+                            :variant="
+                                form.calling_days.includes(n)
+                                    ? 'default'
+                                    : 'outline'
+                            "
+                            @click="toggleDay(n)"
+                            >{{ label }}</Button
+                        >
+                    </div>
+                </div>
+                <div class="grid gap-2 sm:col-span-2">
+                    <Label>Time zone for daily limits</Label
+                    ><Input v-model="form.timezone" />
+                </div>
+            </div>
+            <div v-else class="grid animate-rise gap-4 sm:grid-cols-2">
+                <div class="grid gap-2">
+                    <Label>Calls at once</Label
+                    ><Input
+                        v-model.number="form.max_concurrent"
+                        type="number"
+                        min="1"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Calls per day</Label
+                    ><Input
+                        v-model.number="form.daily_call_limit"
+                        type="number"
+                        min="1"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Calls per minute</Label
+                    ><Input
+                        v-model.number="form.calls_per_minute"
+                        type="number"
+                        min="1"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Tries per contact</Label
+                    ><Input
+                        v-model.number="form.max_attempts"
+                        type="number"
+                        min="1"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label>Wait before retry (minutes)</Label
+                    ><Input
+                        v-model.number="form.retry_interval_minutes"
+                        type="number"
+                        min="5"
+                    />
+                </div>
+            </div>
+
+            <template #footer>
+                <Button
+                    v-if="step > 0"
+                    variant="ghost"
+                    class="mr-auto"
+                    @click="step--"
+                    >Back</Button
+                >
+                <Button
+                    v-if="step < 2"
+                    class="rounded-full"
+                    :disabled="step === 0 && !basicsReady"
+                    @click="step++"
+                    >Next</Button
+                >
+                <Button
+                    v-else
+                    class="rounded-full"
+                    :disabled="form.processing || !basicsReady"
+                    @click="create"
+                    >Create campaign</Button
+                >
+            </template>
+        </AppModal>
     </div>
 </template>

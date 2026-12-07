@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\CallingSetting;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -51,6 +52,11 @@ class HandleInertiaRequests extends Middleware
                 'numbers_found' => $request->session()->get('numbers_found'),
                 'import_errors' => $request->session()->get('import_errors'),
             ],
+            // Home country is only a default for what is shown first; every country stays selectable.
+            'region' => fn () => $user?->currentTeam ? [
+                'country' => CallingSetting::withoutGlobalScopes()->where('team_id', $user->currentTeam->id)->value('country'),
+                'countries' => collect(config('countries'))->map(fn (array $c, string $code) => ['code' => $code, 'name' => $c['name'], 'dial' => $c['dial'], 'tz' => $c['tz']])->sortBy('name')->values(),
+            ] : null,
             'teams' => fn () => $user?->toUserTeams(includeCurrent: true) ?? [],
         ];
     }

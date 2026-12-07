@@ -27,7 +27,7 @@ class TestCallAndImportTest extends TestCase
         [$user, $team] = $this->tenant();
         $agent = $this->agent($team);
         $this->number($team);
-        $this->post("/{$team->slug}/calling/settings", [], ['X-HTTP-Method-Override' => 'PUT']);
+        CallingSetting::forTeam($team->id)->update(['country' => 'NG']);
 
         return [$user, $team, $agent];
     }
@@ -87,6 +87,7 @@ class TestCallAndImportTest extends TestCase
     public function test_csv_import_normalises_numbers_records_consent_and_flags_bad_rows(): void
     {
         [$user, $team] = $this->tenant();
+        CallingSetting::forTeam($team->id)->update(['country' => 'NG']);
         $csv = "phone,name,company,consent,language\n"
             ."0803 123 4567,Tunde,Acme,yes,yo\n"
             ."+2348059876543,Ngozi,,no,\n"
