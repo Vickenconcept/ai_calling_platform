@@ -19,6 +19,8 @@ class PlatformSettings
         'own_numbers_for_all' => 'calling.numbers.own_for_all',
         'trial_days' => 'calling.trial.days',
         'trial_minutes' => 'calling.trial.minutes',
+        'analysis_monthly_limit' => 'calling.analysis.monthly_limit',
+        'chat_monthly_limit' => 'calling.analysis.chat_monthly_limit',
     ];
 
     private const CACHE = 'calling:platform-settings';

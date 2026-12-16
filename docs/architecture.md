@@ -155,7 +155,7 @@ php artisan schedule:work               # dispatches campaigns and the outbox ev
 php artisan queue:work --queue=calling-telephony   # connects numbers to the voice provider
 php artisan queue:work --queue=calling-voice
 php artisan queue:work --queue=calling-webhooks
-php artisan queue:work --queue=calling-campaigns,calling-billing,calling-notifications,default
+php artisan queue:work --queue=calling-campaigns,calling-billing,calling-notifications,calling-analysis,default
 ```
 
 ## Countries

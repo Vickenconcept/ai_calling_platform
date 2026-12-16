@@ -59,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
         $queues = implode(',', [...array_values((array) config('calling.queues')), 'default']);
 
         DevCommands::artisan("queue:listen --tries=1 --timeout=0 --queue={$queues}", 'queue');
+        // Without the scheduler nothing billed, read or campaigned ever leaves the outbox.
+        DevCommands::artisan('schedule:work', 'scheduler');
     }
 
     /**

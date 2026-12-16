@@ -4,6 +4,7 @@ namespace Tests\Feature\Calling;
 
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\RecordCallUsage;
+use App\Calling\Insights\QueueCallAnalysis;
 use App\Calling\Outbox\NotifyCallCompleted;
 use App\Calling\Outbox\OutboxDispatcher;
 use App\Calling\Outbox\OutboxHandler;
@@ -113,7 +114,7 @@ class WebhookAndOutboxTest extends TestCase
 
         $this->assertNull($message->dispatched_at);
         $this->assertStringContainsString('smtp down', $message->last_error);
-        $this->assertSame([RecordCallUsage::class], $message->delivered_to);
+        $this->assertSame([RecordCallUsage::class, QueueCallAnalysis::class], $message->delivered_to);
         $this->assertTrue($message->available_at->isFuture(), 'retry is delayed with backoff');
         $this->assertSame(1000 - 15, app(Credits::class)->balanceCents($team->id));
 

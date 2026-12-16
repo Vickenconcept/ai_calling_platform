@@ -15,6 +15,8 @@ class WorkspaceSettings
         return [
             'country' => ['sometimes', 'nullable', 'string', Rule::in(array_keys(config('countries')))],
             'kill_switch' => ['sometimes', 'boolean'], 'recording_enabled' => ['sometimes', 'boolean'],
+            'analysis_enabled' => ['sometimes', 'boolean'],
+            'weekly_report_enabled' => ['sometimes', 'boolean'], 'urgent_alerts_enabled' => ['sometimes', 'boolean'],
             'test_number' => ['nullable', 'string', 'max:32'], 'confirm_test_number' => ['sometimes', 'boolean'],
         ];
     }
@@ -43,7 +45,7 @@ class WorkspaceSettings
                 $settings->test_number_confirmed_at = now();
             }
         }
-        $settings->fill(collect($data)->only(['country', 'kill_switch', 'recording_enabled'])->all())->save();
+        $settings->fill(collect($data)->only(['country', 'kill_switch', 'recording_enabled', 'analysis_enabled', 'weekly_report_enabled', 'urgent_alerts_enabled'])->all())->save();
 
         return $settings;
     }

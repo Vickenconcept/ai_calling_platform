@@ -28,7 +28,7 @@ class CallController extends Controller
     public function show(Call $call): Response
     {
         return Inertia::render('calling/CallDetail', [
-            'call' => $call->load(['contact:id,name,company', 'campaign:id,name', 'agent:id,name']),
+            'call' => $call->load(['contact:id,name,company', 'campaign:id,name', 'agent:id,name', 'insights:id,call_id,kind,topic,detail,quote,severity']),
         ]);
     }
 }

@@ -45,6 +45,8 @@ class AdminController extends Controller
             'calls_paused' => ['required', 'boolean'],
             'trial_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:365'],
             'trial_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            'analysis_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            'chat_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
         ]));
 
         return back()->with('success', 'Settings saved.');

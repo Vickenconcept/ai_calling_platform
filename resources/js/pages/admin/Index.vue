@@ -23,6 +23,8 @@ const props = defineProps<{
         calls_paused: boolean;
         trial_days: number;
         trial_minutes: number;
+        analysis_monthly_limit: number;
+        chat_monthly_limit: number;
     };
     services: { label: string; role: string; ready: boolean }[];
 }>();
@@ -35,6 +37,8 @@ const form = useForm({
     calls_paused: props.settings.calls_paused,
     trial_days: props.settings.trial_days,
     trial_minutes: props.settings.trial_minutes,
+    analysis_monthly_limit: props.settings.analysis_monthly_limit,
+    chat_monthly_limit: props.settings.chat_monthly_limit,
 });
 const save = () =>
     form
@@ -115,6 +119,26 @@ const save = () =>
                 <p class="text-sm text-muted-foreground">
                     0 days gives no trial. 0 minutes means no limit inside the
                     days, and you pay the carrier for every call.
+                </p>
+                <h2 class="mt-2 text-lg font-semibold">Call analysis</h2>
+                <div class="grid gap-2 sm:max-w-xs">
+                    <Label>Calls read per account each month</Label>
+                    <Input
+                        v-model="form.analysis_monthly_limit"
+                        type="number"
+                        min="0"
+                    />
+                </div>
+                <div class="grid gap-2 sm:max-w-xs">
+                    <Label>Chat questions per account each month</Label>
+                    <Input
+                        v-model="form.chat_monthly_limit"
+                        type="number"
+                        min="0"
+                    />
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    You pay the AI service for each one. 0 turns analysis off.
                 </p>
                 <label class="flex items-center gap-2 text-sm">
                     <Toggle v-model="form.calls_paused" />

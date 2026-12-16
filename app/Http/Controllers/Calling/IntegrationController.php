@@ -16,7 +16,7 @@ class IntegrationController extends Controller
         $teamId = $request->attributes->get('team')->id;
 
         return Inertia::render('calling/Integrations', [
-            'settings' => CallingSetting::forTeam($teamId)->only(['kill_switch', 'recording_enabled', 'test_number', 'test_number_confirmed_at', 'mode']),
+            'settings' => CallingSetting::forTeam($teamId)->refresh()->only(['kill_switch', 'recording_enabled', 'analysis_enabled', 'weekly_report_enabled', 'urgent_alerts_enabled', 'test_number', 'test_number_confirmed_at', 'mode']),
         ]);
     }
 }

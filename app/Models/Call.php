@@ -7,6 +7,7 @@ use App\Calling\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Call extends Model
 {
@@ -16,7 +17,12 @@ class Call extends Model
 
     protected function casts(): array
     {
-        return ['is_test' => 'boolean', 'analysis' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
+        return ['is_test' => 'boolean', 'urgent' => 'boolean', 'analysed_at' => 'datetime', 'analysis' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
+    }
+
+    public function insights(): HasMany
+    {
+        return $this->hasMany(CallInsight::class);
     }
 
     public function campaign(): BelongsTo

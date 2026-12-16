@@ -5,6 +5,8 @@ use App\Http\Controllers\Calling\BillingController;
 use App\Http\Controllers\Calling\CallController;
 use App\Http\Controllers\Calling\CampaignController;
 use App\Http\Controllers\Calling\ContactController;
+use App\Http\Controllers\Calling\InsightChatController;
+use App\Http\Controllers\Calling\InsightController;
 use App\Http\Controllers\Calling\IntegrationController;
 use App\Http\Controllers\Calling\PhoneNumberController;
 use App\Http\Controllers\Calling\SettingsController;
@@ -46,6 +48,14 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('live', [CallController::class, 'live'])->name('live');
     Route::get('calls', [CallController::class, 'index'])->name('calls.index');
     Route::get('calls/{call}', [CallController::class, 'show'])->name('calls.show');
+
+    Route::get('insights', [InsightController::class, 'index'])->name('insights.index');
+    Route::put('insights/issues', [InsightController::class, 'mark'])->middleware('throttle:60,1')->name('insights.mark');
+    Route::post('insights/advice', [InsightController::class, 'advise'])->middleware('throttle:10,1')->name('insights.advise');
+
+    Route::post('insights/teach', [InsightController::class, 'teach'])->middleware('throttle:10,1')->name('insights.teach');
+    Route::post('insights/chat', [InsightChatController::class, 'store'])->middleware('throttle:15,1')->name('insights.chat');
+    Route::delete('insights/chat', [InsightChatController::class, 'destroy'])->name('insights.chat.clear');
 
     Route::get('integrations', [IntegrationController::class, 'index'])->name('integrations.index');
     Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');

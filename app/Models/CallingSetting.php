@@ -14,7 +14,7 @@ class CallingSetting extends Model
 
     protected function casts(): array
     {
-        return ['kill_switch' => 'boolean', 'recording_enabled' => 'boolean', 'allowed_countries' => 'array', 'blocked_countries' => 'array', 'test_number_confirmed_at' => 'datetime'];
+        return ['weekly_report_enabled' => 'boolean', 'urgent_alerts_enabled' => 'boolean', 'analysis_enabled' => 'boolean', 'kill_switch' => 'boolean', 'recording_enabled' => 'boolean', 'allowed_countries' => 'array', 'blocked_countries' => 'array', 'test_number_confirmed_at' => 'datetime'];
     }
 
     public static function forTeam(int $teamId): self

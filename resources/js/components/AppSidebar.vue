@@ -7,6 +7,7 @@ import {
     PhoneCall,
     Settings2,
     ShieldCheck,
+    Sparkles,
     UserCog,
     Users,
 } from '@lucide/vue';
@@ -43,6 +44,12 @@ const homeItems = computed<NavItem[]>(() => [
         href: dashboardUrl.value,
         icon: LayoutGrid,
         isActive: isActive('/dashboard'),
+    },
+    {
+        title: 'Command Center',
+        href: `${c.value}/insights`,
+        icon: Sparkles,
+        isActive: isActive('/calling/insights'),
     },
 ]);
 const callingItems = computed<NavItem[]>(() => [

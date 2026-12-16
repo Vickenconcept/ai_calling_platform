@@ -1,6 +1,7 @@
 <?php
 
 use App\Calling\Billing\RecordCallUsage;
+use App\Calling\Insights\QueueCallAnalysis;
 use App\Calling\Outbox\NotifyCallCompleted;
 
 return [
@@ -89,6 +90,7 @@ return [
         'webhooks' => env('CALLING_QUEUE_WEBHOOKS', 'calling-webhooks'),
         'billing' => env('CALLING_QUEUE_BILLING', 'calling-billing'),
         'notifications' => env('CALLING_QUEUE_NOTIFICATIONS', 'calling-notifications'),
+        'analysis' => env('CALLING_QUEUE_ANALYSIS', 'calling-analysis'),
     ],
 
     'circuit' => [
@@ -132,11 +134,20 @@ return [
         'allow_negative_balance' => (bool) env('CALLING_ALLOW_NEGATIVE_BALANCE', false),
     ],
 
+    // Reading finished calls for complaints and requests. The limit is per workspace per month; 0 turns it off.
+    'analysis' => [
+        'model' => env('OPENAI_MODEL', 'gpt-4o-mini'),
+        'monthly_limit' => (int) env('CALLING_ANALYSIS_MONTHLY_LIMIT', 500),
+        // Questions a workspace may ask the assistant each month.
+        'chat_monthly_limit' => (int) env('CALLING_CHAT_MONTHLY_LIMIT', 300),
+    ],
+
     // Outbox topic => handlers (invoked by DispatchOutboxJob, each independently retried).
     'outbox_handlers' => [
         'call.completed' => [
             RecordCallUsage::class,
             NotifyCallCompleted::class,
+            QueueCallAnalysis::class,
         ],
     ],
 ];

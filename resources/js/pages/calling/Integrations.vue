@@ -22,6 +22,9 @@ const props = defineProps<{
     settings: {
         kill_switch: boolean;
         recording_enabled: boolean;
+        analysis_enabled: boolean;
+        weekly_report_enabled: boolean;
+        urgent_alerts_enabled: boolean;
         test_number: string | null;
         test_number_confirmed_at: string | null;
     };
@@ -35,6 +38,9 @@ const safety = useForm({
     test_number: props.settings.test_number ?? '',
     confirm_test_number: !!props.settings.test_number_confirmed_at,
     recording_enabled: props.settings.recording_enabled,
+    analysis_enabled: props.settings.analysis_enabled,
+    weekly_report_enabled: props.settings.weekly_report_enabled,
+    urgent_alerts_enabled: props.settings.urgent_alerts_enabled,
     kill_switch: props.settings.kill_switch,
 });
 const saveSafety = () =>
@@ -109,6 +115,22 @@ const saveSafety = () =>
                 <label class="flex items-center gap-2"
                     ><Toggle v-model="safety.recording_enabled" /> Record calls
                     (tell people they are recorded)</label
+                >
+                <label class="flex items-center gap-2 text-sm"
+                    ><Toggle v-model="safety.analysis_enabled" /> Read call
+                    transcripts to find complaints and requests</label
+                >
+                <p class="text-sm text-muted-foreground">
+                    Transcripts are sent to an AI service to be read. Tell the
+                    people you call, and switch this off if you may not.
+                </p>
+                <label class="flex items-center gap-2 text-sm"
+                    ><Toggle v-model="safety.weekly_report_enabled" /> Email me
+                    a report every Monday</label
+                >
+                <label class="flex items-center gap-2 text-sm"
+                    ><Toggle v-model="safety.urgent_alerts_enabled" /> Email me
+                    when a call needs action today</label
                 >
                 <label
                     class="flex items-center gap-2 font-medium text-destructive"
