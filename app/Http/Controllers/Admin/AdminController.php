@@ -42,8 +42,9 @@ class AdminController extends Controller
         ]);
     }
 
-    public function settings(Request $request): RedirectResponse
+    public function settings(Request $request, Trial $trial): RedirectResponse
     {
+        $days = (int) config('calling.trial.days');
         PlatformSettings::save($request->validate([
             'price_cents_per_minute' => ['required', 'integer', 'min:0', 'max:10000'],
             'number_monthly_cents' => ['required', 'integer', 'min:0', 'max:100000'],
@@ -55,6 +56,8 @@ class AdminController extends Controller
             'analysis_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             'chat_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
         ]));
+        // Trials already running follow the new length too.
+        $trial->shiftRunning((int) config('calling.trial.days') - $days);
 
         return back()->with('success', 'Settings saved.');
     }

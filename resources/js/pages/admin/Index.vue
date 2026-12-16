@@ -123,8 +123,9 @@ const save = () =>
                     </div>
                 </div>
                 <p class="text-sm text-muted-foreground">
-                    0 days gives no trial. 0 minutes means no limit inside the
-                    days, and you pay the carrier for every call.
+                    Changing the days also shortens or lengthens trials still
+                    running. 0 days gives no trial. 0 minutes means no limit
+                    inside the days, and you pay the carrier for every call.
                 </p>
                 <h2 class="mt-2 text-lg font-semibold">Call analysis</h2>
                 <div class="grid gap-2 sm:max-w-xs">

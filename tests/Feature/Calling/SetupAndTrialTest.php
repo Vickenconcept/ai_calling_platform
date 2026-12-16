@@ -129,6 +129,22 @@ class SetupAndTrialTest extends TestCase
         $this->assertArrayHasKey('jobs', $user->currentTeam->refresh()->setup_profile);
     }
 
+    public function test_changing_the_free_days_moves_running_trials_but_not_finished_ones(): void
+    {
+        $this->travelTo('2026-12-17 09:00:00');
+        $running = $this->register()->currentTeam;
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        $finished = $admin->currentTeam;
+        $finished->forceFill(['trial_ends_at' => now()->subDay()])->save();
+
+        $this->actingAs($admin)->put(route('admin.settings'), [
+            'price_cents_per_minute' => 15, 'number_monthly_cents' => 500, 'number_markup_percent' => 0, 'calls_paused' => false, 'trial_days' => 2,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-12-19', $running->refresh()->trial_ends_at->toDateString());
+        $this->assertSame('2026-12-16', $finished->refresh()->trial_ends_at->toDateString());
+    }
+
     public function test_trial_calls_are_free_until_the_minutes_or_days_run_out(): void
     {
         $team = $this->register()->currentTeam;

@@ -30,6 +30,20 @@ class Trial
         $team->forceFill(['trial_ends_at' => $from->copy()->addDays($days)])->save();
     }
 
+    /**
+     * Moves every trial still running by the change in the default length, so days the admin
+     * gave one account on top are kept. Finished trials are not brought back.
+     */
+    public function shiftRunning(int $days): void
+    {
+        if ($days === 0) {
+            return;
+        }
+
+        Team::query()->where('trial_ends_at', '>', now())->get()
+            ->each(fn (Team $team) => $team->forceFill(['trial_ends_at' => $team->trial_ends_at->addDays($days)])->save());
+    }
+
     public function end(Team $team): void
     {
         $team->forceFill(['trial_ends_at' => now()])->save();
