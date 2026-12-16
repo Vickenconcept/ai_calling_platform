@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Calling\Numbers\OwnNumberAccess;
 use App\Models\CallingSetting;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -44,6 +45,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user,
                 'isAdmin' => (bool) $user?->isPlatformAdmin(),
+                'ownNumbers' => fn () => $user?->currentTeam ? OwnNumberAccess::relevant($user->currentTeam, $user) : false,
             ],
             'impersonating' => fn () => $request->hasSession() && $request->session()->has('impersonator_id'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

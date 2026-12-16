@@ -9,7 +9,7 @@ import {
     ShieldCheck,
     Trash2,
 } from '@lucide/vue';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import AgentForm from '@/components/calling/AgentForm.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
@@ -21,7 +21,7 @@ import { useRegion } from '@/composables/useRegion';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 import { useVoiceGroups } from '@/composables/useVoiceGroups';
 import { persona } from '@/lib/agentPersonas';
-import type { Agent, AgentTemplate, VoiceProfile } from '@/types';
+import type { Agent, AgentTemplate, Industry, VoiceProfile } from '@/types';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'AI Agents', href: '#' }] } });
 
@@ -32,7 +32,14 @@ const props = defineProps<{
     testNumber: string | null;
     numbers: { id: number; e164: string; label: string | null }[];
     contacts: { id: number; name: string | null }[];
-    templates: Record<string, AgentTemplate>;
+    industries: Industry[];
+    library: Record<string, Record<string, AgentTemplate>>;
+    profile: {
+        industry: string;
+        goal: string | null;
+        business_name: string;
+        occupation: string | null;
+    };
 }>();
 const { teamUrl } = useTeamUrl();
 const open = ref(false);
@@ -45,21 +52,36 @@ const { suggested } = useVoiceGroups(
     country,
 );
 
+// New agents start in the words of the workspace's own line of work.
+const industry = ref(props.profile.industry);
+const templates = computed(
+    () => props.library[industry.value] ?? props.library.general,
+);
+const industryOptions = computed(() => [
+    ...props.industries.map((i) => ({ value: i.key, label: i.label })),
+    ...(props.profile.industry === 'other'
+        ? [{ value: 'other', label: props.profile.occupation ?? 'My work' }]
+        : []),
+]);
+
 const fresh = () => {
-    const start = Object.keys(props.templates)[0];
-    const t = props.templates[start];
+    const start =
+        props.profile.goal && props.profile.goal in templates.value
+            ? props.profile.goal
+            : Object.keys(templates.value)[0];
+    const t = templates.value[start];
 
     return {
         name: '',
-        business_name: '',
+        business_name: props.profile.business_name,
         use_case: start,
         objective: t.objective,
         voice_profile_id: suggested.value,
         opening_line: t.opening_line,
         transfer_number: '',
-        facts: '',
+        facts: t.facts.join('\n'),
         questions: [...t.questions],
-        restrictions: '',
+        restrictions: t.restrictions,
         personality: 'professional',
         speaking_speed: 'normal',
     };
@@ -68,6 +90,7 @@ const form = useForm(fresh());
 const editing = ref<Agent | null>(null);
 const startNew = () => {
     editing.value = null;
+    industry.value = props.profile.industry;
     Object.assign(form, fresh());
     form.clearErrors();
     open.value = true;
@@ -77,7 +100,7 @@ const edit = (a: Agent) => {
     Object.assign(form, {
         name: a.name,
         business_name: a.business_name,
-        use_case: a.use_case in props.templates ? a.use_case : 'custom',
+        use_case: a.use_case in templates.value ? a.use_case : 'custom',
         objective: a.objective ?? '',
         voice_profile_id: a.voice_profile_id ?? '',
         opening_line: a.opening_line ?? '',
@@ -173,7 +196,9 @@ const remove = (a: Agent) =>
             <AgentForm
                 v-model:form="form"
                 v-model:country="country"
+                v-model:industry="industry"
                 :templates="templates"
+                :industry-options="industryOptions"
                 :voice-profiles="voiceProfiles"
                 :country-languages="countryLanguages"
             />

@@ -66,4 +66,10 @@ class CallingNumbers
 
         return $able->sortBy(fn (PhoneNumber $number) => [(int) ($busy[$number->e164] ?? 0), $number->id])->first();
     }
+
+    /** The shared number a workspace is calling from, null when it has one of its own. */
+    public function sharedInUse(int $teamId): ?PhoneNumber
+    {
+        return $this->available($teamId)->first(fn (PhoneNumber $n) => $n->team_id !== $teamId);
+    }
 }

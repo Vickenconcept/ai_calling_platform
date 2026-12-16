@@ -289,18 +289,16 @@ const progress = (c: Row) =>
                         placeholder="Choose an agent"
                     />
                 </div>
-                <div class="grid gap-2">
+                <div v-if="numbers.length !== 1" class="grid gap-2">
                     <Label>Call from</Label
                     ><SelectField
+                        v-if="numbers.length"
                         v-model="form.phone_number_id"
                         :options="numberOptions"
                         placeholder="Automatic"
                     />
-                    <p
-                        v-if="!numbers.length"
-                        class="text-sm text-muted-foreground"
-                    >
-                        No number is ready to call from yet.
+                    <p v-else class="text-sm text-muted-foreground">
+                        Calling is not switched on yet. Please check back soon.
                     </p>
                 </div>
                 <label class="flex items-center gap-2 text-sm sm:col-span-2"

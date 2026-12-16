@@ -14,7 +14,7 @@ class Credits
 
     public function hasCredit(int $teamId): bool
     {
-        return config('calling.billing.allow_negative_balance') || $this->balanceCents($teamId) > 0;
+        return config('calling.billing.allow_negative_balance') || $this->balanceCents($teamId) > 0 || app(Trial::class)->covers($teamId);
     }
 
     public function grant(int $teamId, int $cents, string $description = 'Credit'): UsageEntry

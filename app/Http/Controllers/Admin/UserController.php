@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\Teams\CreateTeam;
+use App\Actions\Teams\StartNewAccount;
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Trial;
 use App\Calling\Numbers\CallingNumbers;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
@@ -65,10 +66,13 @@ class UserController extends Controller
                 'name' => $team->name,
                 'role' => (string) $team->pivot->getRawOriginal('role'),
                 'balance_cents' => $credits->balanceCents($team->id),
+                'trial' => app(Trial::class)->status($team->id),
+                'setup' => $team->setup_profile ? [...$team->setup_profile, 'industry' => config("industries.{$team->setup_profile['industry']}.label")] : null,
                 'numbers' => PhoneNumber::withoutGlobalScopes()->where('team_id', $team->id)->pluck('e164'),
                 'own_numbers_enabled' => $team->own_numbers_enabled || config('calling.numbers.own_for_all'),
                 'own_for_all' => (bool) config('calling.numbers.own_for_all'),
                 'requested' => $team->own_numbers_requested_at !== null,
+                'request' => $team->own_number_request,
                 'shared' => app(CallingNumbers::class)->shared($team->id)->pluck('e164'),
                 'agents' => Agent::withoutGlobalScopes()->where('team_id', $team->id)->count(),
                 'calls' => Call::withoutGlobalScopes()->where('team_id', $team->id)->count(),
@@ -76,14 +80,14 @@ class UserController extends Controller
         ]);
     }
 
-    public function store(Request $request, CreateTeam $createTeam): RedirectResponse
+    public function store(Request $request, StartNewAccount $startAccount): RedirectResponse
     {
         $data = $this->validateUser($request);
 
-        $user = DB::transaction(function () use ($data, $createTeam) {
+        $user = DB::transaction(function () use ($data, $startAccount) {
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
             $user->forceFill(['email_verified_at' => $data['verified'] ? now() : null])->save();
-            $createTeam->handle($user, $user->name."'s Team", isPersonal: true);
+            $startAccount->handle($user);
 
             return $user;
         });

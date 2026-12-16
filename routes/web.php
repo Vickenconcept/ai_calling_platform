@@ -6,17 +6,21 @@ use App\Http\Controllers\Admin\NumberController;
 use App\Http\Controllers\Admin\ServiceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Http\Middleware\RequireSetup;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
 
 Route::prefix('{current_team}')
-    ->middleware(['auth', 'verified', EnsureTeamMembership::class, SetTenantContext::class])
+    ->middleware(['auth', 'verified', EnsureTeamMembership::class, SetTenantContext::class, RequireSetup::class])
     ->group(function () {
+        Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
+        Route::post('onboarding', [OnboardingController::class, 'store'])->middleware('throttle:10,1')->name('onboarding.store');
         Route::get('dashboard', DashboardController::class)->name('dashboard');
         require __DIR__.'/calling.php';
     });
@@ -30,6 +34,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
     Route::get('/', [AdminController::class, 'index'])->name('index');
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
     Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');
+    Route::post('workspaces/{team:id}/trial', [AdminController::class, 'trial'])->name('workspaces.trial');
 
     Route::get('numbers', [NumberController::class, 'index'])->name('numbers.index');
     Route::put('numbers/settings', [NumberController::class, 'settings'])->name('numbers.settings');

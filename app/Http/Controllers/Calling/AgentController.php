@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Calling;
 
+use App\Calling\Agents\AgentLibrary;
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Calls\AgentRemover;
 use App\Calling\Calls\TestCallService;
@@ -35,13 +36,19 @@ class AgentController extends Controller
             $provider = (string) config('calling.default_voice_provider');
         }
 
+        $library = app(AgentLibrary::class);
+        $profile = $request->attributes->get('team')->setup_profile ?? [];
+
         return Inertia::render('calling/Agents', [
             'testNumber' => CallingSetting::forTeam($request->attributes->get('team')->id)->test_number,
             'numbers' => app(CallingNumbers::class)->available($request->attributes->get('team')->id)
                 ->map->only(['id', 'e164', 'label'])->values(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
             'agents' => Agent::query()->latest()->get(['id', 'name', 'business_name', 'use_case', 'voice_profile_id', 'status', 'version', 'voice_provider', 'opening_line', 'objective', 'knowledge', 'qualification_questions', 'restrictions', 'transfer_number', 'personality', 'speaking_speed']),
-            'templates' => config('agent_templates'),
+            'industries' => $library->industries(),
+            'library' => collect(config('industries'))->map(fn ($field, string $key) => $library->templates($key))->all()
+                + [AgentLibrary::OTHER => $library->templates(AgentLibrary::OTHER, $profile['occupation'] ?? null)],
+            'profile' => ['industry' => $profile['industry'] ?? 'general', 'goal' => $profile['goal'] ?? null, 'business_name' => $profile['business_name'] ?? '', 'occupation' => $profile['occupation'] ?? null],
             'countryLanguages' => array_map(fn (array $c) => $c['languages'], config('countries')),
             'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'languages' => $p->languages, 'support' => $resolver->resolve($p->id, $provider)->support], $catalog->all()),
         ]);

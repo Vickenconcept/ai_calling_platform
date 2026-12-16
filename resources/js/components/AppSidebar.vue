@@ -74,7 +74,7 @@ const callingItems = computed<NavItem[]>(() => [
 const workspaceItems = computed<NavItem[]>(() => [
     {
         title: 'Setup & billing',
-        href: `${c.value}/numbers`,
+        href: `${c.value}/integrations`,
         icon: Settings2,
         isActive: isActive(
             '/calling/numbers',

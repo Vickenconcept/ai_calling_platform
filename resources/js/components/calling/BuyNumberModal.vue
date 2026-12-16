@@ -9,11 +9,14 @@ export type Carrier = {
 
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { Phone } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import CountrySelect from '@/components/calling/CountrySelect.vue';
+import NumberSearchLoader from '@/components/calling/NumberSearchLoader.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { useRegion } from '@/composables/useRegion';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
@@ -33,7 +36,7 @@ const open = defineModel<boolean>('open', { required: true });
 const { teamUrl } = useTeamUrl();
 const page = usePage();
 const isAdmin = computed(() => page.props.auth.isAdmin);
-const { country: homeCountry } = useRegion();
+const { country: homeCountry, countryName } = useRegion();
 
 const result = computed(
     () =>
@@ -99,6 +102,8 @@ watch(
     },
 );
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+// Buying takes a while too: the chosen row shows it, and the others wait.
+const buying = ref<string | null>(null);
 const buy = (n: Offer) =>
     confirm(
         `Buy ${n.e164}? ${money(n.monthlyCostCents + n.setupCostCents)} now, then ${money(n.monthlyCostCents)} per month.`,
@@ -111,7 +116,12 @@ const buy = (n: Offer) =>
             confirm_purchase: true,
             share: props.share,
         },
-        { preserveScroll: true, onSuccess: () => (open.value = false) },
+        {
+            preserveScroll: true,
+            onStart: () => (buying.value = n.e164),
+            onSuccess: () => (open.value = false),
+            onFinish: () => (buying.value = null),
+        },
     );
 const verify = (type: string) =>
     router.post(teamUrl('/calling/numbers/verify'), {
@@ -154,22 +164,35 @@ const verify = (type: string) =>
             <p v-if="!suppliers.length" class="text-sm text-muted-foreground">
                 We can't sell numbers for this country yet. Choose another one.
             </p>
-            <p
-                v-else-if="searchForm.processing"
-                role="status"
-                class="animate-pulse text-sm text-muted-foreground"
-            >
-                Finding numbers…
-            </p>
         </form>
 
         <p
-            v-if="page.props.flash?.error"
+            v-if="
+                homeCountry &&
+                !sells(homeCountry) &&
+                searchForm.country !== homeCountry
+            "
+            class="mt-3 text-xs text-muted-foreground"
+        >
+            Numbers in {{ countryName(homeCountry) }} can't be bought here yet,
+            so another country is shown.
+        </p>
+        <NumberSearchLoader
+            v-if="searchForm.processing && suppliers.length"
+            :key="searchForm.country"
+            :country="countryName(searchForm.country)"
+        />
+
+        <p
+            v-if="page.props.flash?.error && !searchForm.processing"
             class="mt-3 text-sm text-rose-600 dark:text-rose-300"
         >
             {{ page.props.flash.error }}
         </p>
-        <div v-if="shown?.document_types.length" class="mt-4 space-y-2">
+        <div
+            v-if="shown?.document_types.length && !searchForm.processing"
+            class="mt-4 space-y-2"
+        >
             <p class="text-sm text-muted-foreground">
                 This country asks for identity documents before it gives out a
                 number.
@@ -184,32 +207,47 @@ const verify = (type: string) =>
             >
         </div>
         <p
-            v-else-if="shown && !shown.offers.length"
+            v-else-if="shown && !shown.offers.length && !searchForm.processing"
             class="mt-4 text-sm text-muted-foreground"
         >
             No numbers on sale right now.
         </p>
-        <ul v-if="shown?.offers.length" class="mt-4 space-y-2">
+        <ul
+            v-if="shown?.offers.length && !searchForm.processing"
+            class="mt-4 space-y-2"
+        >
             <li
                 v-for="(n, i) in shown.offers"
                 :key="n.e164"
                 class="flex animate-rise items-center justify-between rounded-xl border bg-muted/50 p-3 text-sm"
                 :style="{ '--i': i }"
             >
-                <span class="tabular-nums"
-                    >{{ n.e164 }}
-                    <span class="text-muted-foreground"
-                        >· {{ money(n.monthlyCostCents) }}/month<template
-                            v-if="n.setupCostCents"
+                <span class="flex min-w-0 items-center gap-3">
+                    <span
+                        class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"
+                        ><Phone class="size-4"
+                    /></span>
+                    <span class="min-w-0">
+                        <span class="block font-medium tabular-nums">{{
+                            n.e164
+                        }}</span>
+                        <span class="block text-xs text-muted-foreground"
+                            >{{ money(n.monthlyCostCents) }}/month<template
+                                v-if="n.setupCostCents"
+                            >
+                                + {{ money(n.setupCostCents) }} setup</template
+                            ></span
                         >
-                            +
-                            {{ money(n.setupCostCents) }}
-                            setup</template
-                        ></span
-                    ></span
-                >
-                <Button size="sm" class="rounded-full" @click="buy(n)"
-                    >Buy</Button
+                    </span>
+                </span>
+                <Button
+                    size="sm"
+                    class="rounded-full"
+                    :disabled="buying !== null"
+                    @click="buy(n)"
+                    ><Spinner v-if="buying === n.e164" />{{
+                        buying === n.e164 ? 'Buying…' : 'Buy'
+                    }}</Button
                 >
             </li>
         </ul>

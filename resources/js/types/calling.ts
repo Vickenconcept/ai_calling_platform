@@ -77,7 +77,11 @@ export type AgentTemplate = {
     objective: string;
     opening_line: string;
     questions: string[];
+    facts: string[];
+    restrictions: string;
 };
+
+export type Industry = { key: string; label: string; goals: string[] };
 
 export type AgentFields = {
     name: string;

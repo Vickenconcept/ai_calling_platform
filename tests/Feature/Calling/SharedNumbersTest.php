@@ -78,8 +78,10 @@ class SharedNumbersTest extends TestCase
         ]);
 
         $buy()->assertForbidden();
-        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-own");
+        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-own")->assertSessionHasErrors(['country', 'business', 'reason']);
+        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-own", ['country' => 'NG', 'business' => 'Chidi Homes', 'reason' => 'Sales'])->assertSessionHas('success');
         $this->assertNotNull($team->refresh()->own_numbers_requested_at);
+        $this->assertSame('Chidi Homes', $team->own_number_request['business']);
 
         $this->actingAs($admin)->put("/admin/workspaces/{$team->id}/own-numbers", ['enabled' => true])->assertRedirect();
 
@@ -168,5 +170,16 @@ class SharedNumbersTest extends TestCase
 
         $contact = Contact::withoutGlobalScopes()->sole();
         $this->assertSame(['Ngozi "N" Eze, Lagos', '+2348022222222', 'granted'], [$contact->name, $contact->phone_e164, $contact->consent_status]);
+    }
+
+    public function test_numbers_stay_out_of_sight_until_the_account_may_have_its_own(): void
+    {
+        [$user, $team] = $this->tenant();
+        $see = fn (bool $expected) => $this->actingAs($user->fresh())->get("/{$team->slug}/dashboard")
+            ->assertInertia(fn ($page) => $page->where('auth.ownNumbers', $expected));
+
+        $see(false);
+        $team->forceFill(['own_numbers_enabled' => true])->save();
+        $see(true);
     }
 }

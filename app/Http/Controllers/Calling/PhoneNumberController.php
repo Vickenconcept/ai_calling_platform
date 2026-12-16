@@ -152,7 +152,12 @@ class PhoneNumberController extends Controller
     public function requestOwn(Request $request)
     {
         abort_unless($this->canManage($request), 403);
-        OwnNumberAccess::request($request->attributes->get('team'));
+        $details = $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'business' => ['required', 'string', 'max:191'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        OwnNumberAccess::request($request->attributes->get('team'), $details);
 
         return back()->with('success', 'Request sent. We will switch it on for you.');
     }

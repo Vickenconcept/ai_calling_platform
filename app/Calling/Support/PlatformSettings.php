@@ -17,6 +17,8 @@ class PlatformSettings
         'calls_paused' => 'calling.kill_switch',
         'shared_numbers' => 'calling.numbers.shared_enabled',
         'own_numbers_for_all' => 'calling.numbers.own_for_all',
+        'trial_days' => 'calling.trial.days',
+        'trial_minutes' => 'calling.trial.minutes',
     ];
 
     private const CACHE = 'calling:platform-settings';

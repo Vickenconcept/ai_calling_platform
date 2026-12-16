@@ -96,7 +96,7 @@ class NumberController extends Controller
     public function ownNumbers(Request $request, Team $team): RedirectResponse
     {
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
-        $team->forceFill(['own_numbers_enabled' => $data['enabled'], 'own_numbers_requested_at' => null])->save();
+        $team->forceFill(['own_numbers_enabled' => $data['enabled'], 'own_numbers_requested_at' => null, 'own_number_request' => null])->save();
 
         return back()->with('success', $data['enabled'] ? "{$team->name} can now get its own number." : "Private numbers are off for {$team->name}.");
     }

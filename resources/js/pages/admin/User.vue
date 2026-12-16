@@ -29,16 +29,40 @@ const props = defineProps<{
         name: string;
         role: string;
         balance_cents: number;
+        trial: {
+            active: boolean;
+            days_left: number;
+            minutes_used: number;
+            minutes_limit: number;
+        } | null;
+        setup: {
+            industry?: string;
+            occupation?: string | null;
+            business_name?: string;
+            role?: string | null;
+        } | null;
         numbers: string[];
         agents: number;
         calls: number;
         own_numbers_enabled: boolean;
         own_for_all: boolean;
         requested: boolean;
+        request: {
+            country?: string;
+            business?: string;
+            reason?: string;
+        } | null;
         shared: string[];
     }[];
 }>();
 
+const days = ref<Record<number, string>>({});
+const setTrial = (team: number, count: number) =>
+    router.post(
+        `/admin/workspaces/${team}/trial`,
+        { days: count },
+        { preserveScroll: true, onSuccess: () => (days.value[team] = '') },
+    );
 const form = useForm({
     name: props.account.name,
     email: props.account.email,
@@ -204,6 +228,54 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                         >
                     </form>
 
+                    <div
+                        class="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm"
+                    >
+                        <p class="mr-auto text-muted-foreground">
+                            <template v-if="w.trial?.active"
+                                >Free trial: {{ w.trial.days_left }} days left,
+                                {{ w.trial.minutes_used }} minutes
+                                used</template
+                            >
+                            <template v-else-if="w.trial"
+                                >Free trial ended</template
+                            >
+                            <template v-else>No free trial</template>
+                        </p>
+                        <Input
+                            v-model="days[w.id]"
+                            type="number"
+                            min="1"
+                            max="365"
+                            placeholder="Days"
+                            class="w-24"
+                        />
+                        <Button
+                            size="sm"
+                            :disabled="!days[w.id]"
+                            @click="setTrial(w.id, Number(days[w.id]))"
+                            >Add days</Button
+                        >
+                        <Button
+                            v-if="w.trial?.active"
+                            size="sm"
+                            variant="outline"
+                            @click="setTrial(w.id, 0)"
+                            >End trial</Button
+                        >
+                    </div>
+
+                    <p
+                        v-if="w.setup"
+                        class="mt-3 text-sm text-muted-foreground"
+                    >
+                        {{ w.setup.business_name }} ·
+                        {{ w.setup.occupation ?? w.setup.industry
+                        }}<template v-if="w.setup.role">
+                            · {{ w.setup.role }}</template
+                        >
+                    </p>
+
                     <div class="mt-4 border-t pt-4 text-sm">
                         <p class="text-muted-foreground">
                             Calls from: {{ callsFrom(w) }}
@@ -224,6 +296,14 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                                 @click="allow(w.id, false)"
                                 >Decline</Button
                             >
+                            <p
+                                v-if="w.request"
+                                class="w-full text-muted-foreground"
+                            >
+                                {{ w.request.business }} ·
+                                {{ w.request.country }} ·
+                                {{ w.request.reason }}
+                            </p>
                         </div>
                         <p
                             v-if="!w.requested"

@@ -21,6 +21,8 @@ const props = defineProps<{
         number_monthly_cents: number;
         number_markup_percent: number;
         calls_paused: boolean;
+        trial_days: number;
+        trial_minutes: number;
     };
     services: { label: string; role: string; ready: boolean }[];
 }>();
@@ -31,6 +33,8 @@ const form = useForm({
     number_monthly: props.settings.number_monthly_cents / 100,
     number_markup_percent: props.settings.number_markup_percent,
     calls_paused: props.settings.calls_paused,
+    trial_days: props.settings.trial_days,
+    trial_minutes: props.settings.trial_minutes,
 });
 const save = () =>
     form
@@ -47,7 +51,7 @@ const save = () =>
     <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
             title="Platform"
-            description="Prices and the emergency stop."
+            description="Prices, the free trial and the emergency stop."
         />
         <div><SectionTabs :tabs="adminTabs" /></div>
 
@@ -88,6 +92,29 @@ const save = () =>
                 <p class="text-sm text-muted-foreground">
                     A number sells for the supplier's cost plus the markup, and
                     never below the lowest price.
+                </p>
+                <h2 class="mt-2 text-lg font-semibold">Free trial</h2>
+                <div class="grid items-end gap-4 sm:grid-cols-3">
+                    <div class="grid gap-2">
+                        <Label>Free days for a new account</Label>
+                        <Input
+                            v-model="form.trial_days"
+                            type="number"
+                            min="0"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Free call minutes</Label>
+                        <Input
+                            v-model="form.trial_minutes"
+                            type="number"
+                            min="0"
+                        />
+                    </div>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    0 days gives no trial. 0 minutes means no limit inside the
+                    days, and you pay the carrier for every call.
                 </p>
                 <label class="flex items-center gap-2 text-sm">
                     <Toggle v-model="form.calls_paused" />

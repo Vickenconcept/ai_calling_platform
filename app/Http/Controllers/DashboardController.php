@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Trial;
+use App\Calling\Numbers\CallingNumbers;
 use App\Calling\Support\DashboardSummary;
 use App\Models\TeamInvitation;
 use Illuminate\Http\Request;
@@ -33,6 +35,8 @@ class DashboardController extends Controller
             'pendingInvitations' => $pendingInvitations,
             ...$summary->forCurrentWorkspace(),
             'balanceCents' => $credits->balanceCents($team->id),
+            'trial' => app(Trial::class)->status($team->id),
+            'sharedNumber' => app(CallingNumbers::class)->sharedInUse($team->id)?->e164,
         ]);
     }
 }

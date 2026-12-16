@@ -21,6 +21,10 @@ use Illuminate\Support\Carbon;
  * @property bool $is_personal
  * @property bool $own_numbers_enabled
  * @property Carbon|null $own_numbers_requested_at
+ * @property array<string, string|null>|null $own_number_request
+ * @property bool $needs_setup
+ * @property array<string, string|null>|null $setup_profile
+ * @property Carbon|null $trial_ends_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -108,6 +112,10 @@ class Team extends Model
             'is_personal' => 'boolean',
             'own_numbers_enabled' => 'boolean',
             'own_numbers_requested_at' => 'datetime',
+            'own_number_request' => 'array',
+            'needs_setup' => 'boolean',
+            'setup_profile' => 'array',
+            'trial_ends_at' => 'datetime',
         ];
     }
 

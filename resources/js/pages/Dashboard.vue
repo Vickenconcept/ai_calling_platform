@@ -18,6 +18,7 @@ import {
     Wallet,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AccountNotices from '@/components/calling/AccountNotices.vue';
 import GaugeArc from '@/components/calling/charts/GaugeArc.vue';
 import LineChart from '@/components/calling/charts/LineChart.vue';
 import MiniBars from '@/components/calling/charts/MiniBars.vue';
@@ -59,6 +60,13 @@ const props = defineProps<{
         at: string | null;
     }[];
     balanceCents: number;
+    trial: {
+        active: boolean;
+        days_left: number;
+        minutes_used: number;
+        minutes_limit: number;
+    } | null;
+    sharedNumber: string | null;
 }>();
 
 defineOptions({
@@ -80,9 +88,9 @@ const firstName = computed(
     () => String(page.props.auth.user?.name ?? '').split(' ')[0],
 );
 
-// A number only shows as a step when the workspace has nothing to call from.
+// A number is only a step for an account that may get one and has nothing to call from.
 const steps = computed(() => [
-    ...(props.setup.numbers
+    ...(props.setup.numbers || !page.props.auth.ownNumbers
         ? []
         : [
               {
@@ -212,6 +220,8 @@ const when = (iso: string | null) =>
         class="mx-auto grid w-full max-w-[1500px] gap-6 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
     >
         <div class="flex min-w-0 flex-col gap-8">
+            <AccountNotices :trial="trial" :shared-number="sharedNumber" />
+
             <section
                 class="relative animate-rise overflow-hidden rounded-3xl border bg-gradient-to-br from-sky-500/15 via-indigo-500/10 to-violet-500/15 p-6 sm:p-8"
             >

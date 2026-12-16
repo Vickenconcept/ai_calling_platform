@@ -13,6 +13,8 @@ export type User = {
 export type Auth = {
     user: User;
     isAdmin: boolean;
+    /** Whether numbers of their own are any of this account's business. */
+    ownNumbers: boolean;
 };
 
 export type Passkey = {

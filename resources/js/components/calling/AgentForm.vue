@@ -13,6 +13,7 @@ import { computed, reactive, watch } from 'vue';
 import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import CountrySelect from '@/components/calling/CountrySelect.vue';
 import SearchSelect from '@/components/calling/SearchSelect.vue';
+import SelectField from '@/components/calling/SelectField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +23,7 @@ import type { AgentFields, AgentTemplate, VoiceProfile } from '@/types';
 
 const props = defineProps<{
     templates: Record<string, AgentTemplate>;
+    industryOptions: { value: string; label: string }[];
     voiceProfiles: VoiceProfile[];
     countryLanguages: Record<string, string[]>;
 }>();
@@ -52,9 +54,20 @@ const speeds = [
     { value: 'fast', label: 'Fast' },
 ];
 
+const industry = defineModel<string>('industry', { required: true });
+// Another field of work brings other words: untouched text follows it.
+watch(
+    () => props.templates,
+    (next, before) =>
+        swap(before[form.value.use_case], next[form.value.use_case]),
+);
+
 function pick(key: string) {
-    const before = props.templates[form.value.use_case];
-    const next = props.templates[key];
+    swap(props.templates[form.value.use_case], props.templates[key]);
+    form.value.use_case = key;
+}
+
+function swap(before: AgentTemplate | undefined, next: AgentTemplate) {
     // Words the user wrote stay; only untouched starting text is swapped.
     const untouched = (value: string, original?: string) =>
         !value.trim() || value === original;
@@ -75,7 +88,13 @@ function pick(key: string) {
         form.value.questions = [...next.questions];
     }
 
-    form.value.use_case = key;
+    if (untouched(form.value.facts, before?.facts.join('\n'))) {
+        form.value.facts = next.facts.join('\n');
+    }
+
+    if (untouched(form.value.restrictions, before?.restrictions)) {
+        form.value.restrictions = next.restrictions;
+    }
 }
 
 const preview = computed(() =>
@@ -124,6 +143,10 @@ const textarea =
             <h2 class="mb-3 text-lg font-semibold">
                 What should your agent do?
             </h2>
+            <div class="mb-3 grid max-w-xs gap-1.5">
+                <Label>Field of work</Label>
+                <SelectField v-model="industry" :options="industryOptions" />
+            </div>
             <div
                 role="radiogroup"
                 aria-label="Agent type"

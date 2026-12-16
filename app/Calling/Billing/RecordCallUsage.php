@@ -12,19 +12,24 @@ class RecordCallUsage implements OutboxHandler
     public function handle(array $payload, ?int $teamId): void
     {
         $call = Call::withoutGlobalScopes()->find($payload['call_id'] ?? 0);
-        if (! $call || $call->is_test || ! $call->duration_seconds) {
+        if (! $call || ! $call->duration_seconds) {
+            return;
+        }
+        // Inside the free trial a call costs nothing; its minutes, test calls included, count against the free ones.
+        $free = app(Trial::class)->covers((int) $call->team_id, $call->created_at);
+        if ($call->is_test && ! $free) {
             return;
         }
 
         $minutes = (int) ceil($call->duration_seconds / 60); // billed per started minute
         UsageEntry::withoutGlobalScopes()->firstOrCreate(
-            ['call_id' => $call->id, 'type' => 'call_minutes'],
+            ['call_id' => $call->id, 'type' => $free ? Trial::USAGE : 'call_minutes'],
             [
                 'team_id' => $call->team_id,
                 'quantity' => $minutes,
-                'amount_cents' => -$minutes * (int) config('calling.billing.price_cents_per_minute'),
+                'amount_cents' => $free ? 0 : -$minutes * (int) config('calling.billing.price_cents_per_minute'),
                 'provider_cost_cents' => (int) $call->provider_cost_cents,
-                'description' => "Call to {$call->to_number}",
+                'description' => ($free ? 'Free trial call to ' : 'Call to ').$call->to_number,
             ],
         );
     }

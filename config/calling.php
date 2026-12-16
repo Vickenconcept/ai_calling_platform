@@ -121,6 +121,11 @@ return [
         'csv_max_rows' => 5000,
     ],
 
+    // Free calls for a new account. Days 0 gives no trial; minutes 0 puts no limit inside the days.
+    'trial' => [
+        'days' => (int) env('CALLING_TRIAL_DAYS', 7),
+        'minutes' => (int) env('CALLING_TRIAL_MINUTES', 60),
+    ],
     'billing' => [
         // Price charged per started minute, in cents. Placeholder until real provider costs are known.
         'price_cents_per_minute' => (int) env('CALLING_PRICE_CENTS_PER_MINUTE', 15),

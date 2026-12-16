@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Trial;
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PlatformSettings;
@@ -42,9 +43,20 @@ class AdminController extends Controller
             'number_monthly_cents' => ['required', 'integer', 'min:0', 'max:100000'],
             'number_markup_percent' => ['required', 'integer', 'min:0', 'max:1000'],
             'calls_paused' => ['required', 'boolean'],
+            'trial_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:365'],
+            'trial_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
         ]));
 
         return back()->with('success', 'Settings saved.');
+    }
+
+    /** Gives a workspace more free days, or ends its trial (days 0). */
+    public function trial(Request $request, Team $team, Trial $trial): RedirectResponse
+    {
+        $days = (int) $request->validate(['days' => ['required', 'integer', 'min:0', 'max:365']])['days'];
+        $days ? $trial->extend($team, $days) : $trial->end($team);
+
+        return back()->with('success', $days ? "{$team->name} has {$days} more free days." : "Free trial ended for {$team->name}.");
     }
 
     public function credit(Request $request, Team $team, Credits $credits): RedirectResponse

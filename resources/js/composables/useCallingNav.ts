@@ -29,11 +29,6 @@ export function useCallingNav() {
     ]);
     const setupTabs = computed<Tab[]>(() => [
         {
-            label: 'Phone numbers',
-            href: `${base.value}/calling/numbers`,
-            match: '/calling/numbers',
-        },
-        {
             label: 'Settings',
             href: `${base.value}/calling/integrations`,
             match: '/calling/integrations',
@@ -42,6 +37,13 @@ export function useCallingNav() {
             label: 'Billing & usage',
             href: `${base.value}/calling/billing`,
             match: '/calling/billing',
+        },
+        {
+            label: page.props.auth.ownNumbers
+                ? 'Phone numbers'
+                : 'Request a number',
+            href: `${base.value}/calling/numbers`,
+            match: '/calling/numbers',
         },
     ]);
 
