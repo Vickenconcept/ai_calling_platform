@@ -1,0 +1,290 @@
+<?php
+
+namespace App\Calling\Numbers;
+
+use App\Calling\Billing\Credits;
+use App\Calling\Contracts\TelephonyProvider;
+use App\Calling\Data\AgentRef;
+use App\Calling\Data\AvailableNumber;
+use App\Calling\Data\NumberSearchCriteria;
+use App\Calling\Enums\CallStatus;
+use App\Calling\Enums\ProviderKind;
+use App\Calling\Exceptions\NumberSetupException;
+use App\Calling\Exceptions\ProviderException;
+use App\Calling\Exceptions\ProviderUnavailable;
+use App\Calling\Exceptions\UnsupportedOperation;
+use App\Calling\Registry\ProviderRegistry;
+use App\Jobs\ConnectNumberJob;
+use App\Models\Agent;
+use App\Models\Call;
+use App\Models\Campaign;
+use App\Models\PhoneNumber;
+use App\Models\Team;
+use App\Models\UsageEntry;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * Gets numbers from any carrier and connects them to the voice provider. Buying and connecting
+ * are separate steps: a paid number is recorded first, and connecting is queued and retried,
+ * so a voice provider outage never loses a number or blocks the purchase.
+ */
+class NumberProvisioner
+{
+    public function __construct(
+        private readonly ProviderRegistry $registry,
+        private readonly NumberRouting $routing,
+        private readonly Credits $credits,
+    ) {}
+
+    /**
+     * Numbers on sale. They are remembered for 30 minutes: only these can be bought, at this price.
+     *
+     * @return list<AvailableNumber>
+     */
+    public function search(int $teamId, string $carrierKey, string $country): array
+    {
+        $this->assertOffered($carrierKey, $country);
+        $found = $this->registry->telephonyFor($teamId, $carrierKey)->searchNumbers(new NumberSearchCriteria($country));
+
+        $minimum = (int) config('calling.numbers.monthly_fee_cents');
+        // Our price: the carrier's cost plus the markup, never under the minimum.
+        $markedUp = fn (int $cents) => (int) ceil($cents * (100 + (int) config('calling.numbers.markup_percent')) / 100);
+
+        return array_map(function (AvailableNumber $n) use ($teamId, $carrierKey, $minimum, $markedUp) {
+            $offer = new AvailableNumber(
+                $n->e164, $n->country, $n->type, max($minimum, $markedUp($n->monthlyCostCents)),
+                $markedUp($n->setupCostCents), $n->capabilities, $n->providerOfferId,
+            );
+            Cache::put($this->offerKey($teamId, $carrierKey, $n->e164), (array) $offer, now()->addMinutes(30));
+
+            return $offer;
+        }, $found);
+    }
+
+    /** Spends money at the carrier. */
+    public function purchase(int $teamId, string $carrierKey, string $e164): PhoneNumber
+    {
+        if (! config('calling.numbers.allow_purchase')) {
+            throw new NumberSetupException('Getting new numbers is not enabled.');
+        }
+        $offer = Cache::get($this->offerKey($teamId, $carrierKey, $e164));
+        if (! $offer) {
+            throw new NumberSetupException('That offer has expired. Search again.');
+        }
+        $this->assertOffered($carrierKey, $offer['country']);
+        $carrier = $this->registry->telephonyFor($teamId, $carrierKey);
+        $managed = ! $this->registry->configFor($teamId, ProviderKind::Telephony, $carrierKey)->isByo();
+        $fee = (int) $offer['monthlyCostCents'];
+
+        $lock = Cache::lock("calling:number-purchase:{$teamId}", 90);
+        if (! $lock->get()) {
+            throw new NumberSetupException('Another number is being bought. Wait a moment.');
+        }
+
+        try {
+            $this->assertNotHeld($teamId, $e164);
+            if (PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('e164', $e164)->exists()) {
+                throw new NumberSetupException('You already have that number.');
+            }
+            if ($managed && ! $this->isPlatformTeam($teamId)) {
+                $this->assertCanAfford($teamId, $fee + (int) $offer['setupCostCents']);
+            }
+
+            // Recorded before paying, so a lost reply can never leave a paid number unknown.
+            $number = PhoneNumber::create([
+                'team_id' => $teamId, 'e164' => $e164, 'country' => $offer['country'], 'telephony_provider' => $carrierKey,
+                'source' => $managed ? 'managed' : 'purchased', 'monthly_cost_cents' => $fee, 'status' => 'ordering',
+            ]);
+
+            try {
+                $bought = $carrier->buyNumber(new AvailableNumber(...[...$offer, 'reference' => "aicp-team{$teamId}-".sha1($e164)]));
+            } catch (ProviderUnavailable|UnsupportedOperation $e) {
+                $number->delete(); // Nothing was sent.
+
+                throw $e;
+            } catch (ProviderException $e) {
+                if (! $e->retryable) {
+                    $number->delete(); // The carrier said no.
+
+                    throw $e;
+                }
+                report($e);
+                $number->update(['last_error' => 'The provider did not confirm the order. We are checking; do not buy it again.']);
+                $this->queueConnect($number);
+
+                return $number;
+            }
+
+            $number->update(['provider_number_id' => $bought->providerNumberId, 'status' => 'connecting']);
+            $this->charge($number, (int) $offer['setupCostCents']);
+        } finally {
+            $lock->release();
+        }
+
+        $this->queueConnect($number);
+
+        return $number->refresh();
+    }
+
+    public function queueConnect(PhoneNumber $number): void
+    {
+        // With a synchronous queue the job runs here; its failure is recorded on the number, not thrown at the buyer.
+        rescue(function () use ($number) {
+            ConnectNumberJob::dispatch($number->id);
+        });
+    }
+
+    /** Carrier line -> voice provider. Safe to run again. */
+    public function connect(PhoneNumber $number): void
+    {
+        if ($number->status === 'active' && $number->voice_provider) {
+            return;
+        }
+        $carrier = $this->carrier($number);
+
+        if ($number->source !== 'byo' && ! $number->provider_number_id) {
+            $id = $carrier->findNumberId($number->e164)
+                ?? throw new ProviderException('The carrier has not confirmed this order.');
+            $number->update(['provider_number_id' => $id, 'status' => 'connecting']);
+            $this->charge($number);
+        }
+
+        $voice = $this->registry->voiceAgentFor($number->team_id);
+        if (! $voice->capabilities()['sip_import']) {
+            $number->update(['status' => 'active', 'last_error' => null]);
+
+            return;
+        }
+
+        $carrierId = (string) $number->provider_number_id;
+        if ($number->sip_reference) {
+            $carrier->removeSipTrunk($carrierId, $number->sip_reference); // Left over from an earlier try.
+            $number->update(['sip_reference' => null]);
+        }
+
+        $trunk = $carrier->sipTrunk($carrierId);
+        if (! $trunk) {
+            $number->update(['status' => 'needs_setup', 'last_error' => 'This number needs more setup before it can make calls.']);
+
+            return;
+        }
+
+        try {
+            $voice->importNumber($number->e164, $trunk);
+            $answering = $number->inbound_agent_id ? Agent::withoutGlobalScopes()->find($number->inbound_agent_id) : null;
+            if ($answering?->provider_agent_id) {
+                $voice->setInboundAgent($number->e164, new AgentRef($answering->provider_agent_id));
+            }
+        } catch (Throwable $e) {
+            rescue(fn () => $carrier->removeSipTrunk($carrierId, $trunk->reference));
+
+            throw $e;
+        }
+
+        $number->update(['status' => 'active', 'sip_reference' => $trunk->reference, 'voice_provider' => $voice->key(), 'last_error' => null]);
+    }
+
+    /** Chooses which agent picks up when someone calls the number; null means nobody. */
+    public function setAnswering(PhoneNumber $number, ?Agent $agent): void
+    {
+        if ($number->status !== 'active' || ! $number->voice_provider) {
+            throw new NumberSetupException('Connect this number first.');
+        }
+        if ($agent && ($agent->status !== 'published' || $agent->voice_provider !== $number->voice_provider)) {
+            throw new NumberSetupException('Publish that agent first. It must use the same voice provider as the number.');
+        }
+
+        $this->registry->voiceAgentFor($number->team_id, $number->voice_provider)
+            ->setInboundAgent($number->e164, $agent ? new AgentRef((string) $agent->provider_agent_id) : null);
+        $number->update(['inbound_agent_id' => $agent?->id]);
+    }
+
+    /** Disconnects, and gives back a number bought through the app so it stops being billed. */
+    public function remove(PhoneNumber $number): void
+    {
+        if (Campaign::withoutGlobalScopes()->where('phone_number_id', $number->id)->where('status', 'running')->exists()) {
+            throw new NumberSetupException('A running campaign uses this number. Pause it first.');
+        }
+        if (Call::withoutGlobalScopes()->where('from_number', $number->e164)
+            ->when(! $number->shared, fn ($query) => $query->where('team_id', $number->team_id))
+            ->whereIn('status', [CallStatus::Queued->value, CallStatus::Dialing->value, CallStatus::InProgress->value])->exists()) {
+            throw new NumberSetupException('A call from this number is still going. Try again when it ends.');
+        }
+
+        try {
+            if ($number->voice_provider) {
+                $this->registry->voiceAgentFor($number->team_id, $number->voice_provider)->deleteNumber($number->e164);
+                $number->update(['voice_provider' => null, 'status' => 'error']);
+            }
+            if ($number->source !== 'byo') {
+                $carrier = $this->carrier($number);
+                $carrierId = $number->provider_number_id ?: $carrier->findNumberId($number->e164);
+                if ($carrierId) {
+                    $carrier->removeSipTrunk($carrierId, $number->sip_reference);
+                    $carrier->releaseNumber($carrierId);
+                }
+            }
+        } catch (Throwable $e) {
+            $number->update(['status' => 'error', 'last_error' => 'Removing did not finish. Remove it again.']);
+
+            throw $e;
+        }
+
+        $number->delete();
+    }
+
+    public function assertCanAfford(int $teamId, int $cents): void
+    {
+        if (! config('calling.billing.allow_negative_balance') && $this->credits->balanceCents($teamId) < $cents) {
+            throw new NumberSetupException('This number costs '.number_format($cents / 100, 2).' to start. Add credit first.');
+        }
+    }
+
+    /** Setup fee and first month's rental, for numbers on the platform's carrier account. */
+    public function charge(PhoneNumber $number, int $setupCents = 0): void
+    {
+        $total = $number->monthly_cost_cents + $setupCents;
+        if ($number->source !== 'managed' || $total <= 0 || $this->isPlatformTeam($number->team_id)) {
+            return;
+        }
+        UsageEntry::withoutGlobalScopes()->create([
+            'team_id' => $number->team_id, 'type' => 'number_rental', 'quantity' => 1,
+            'amount_cents' => -$total, 'description' => "Number {$number->e164}, first month".($setupCents ? ' and setup' : ''),
+        ]);
+    }
+
+    /** The platform pays the carrier directly, so its administrators' workspaces need no credit for numbers. */
+    private function isPlatformTeam(int $teamId): bool
+    {
+        return (bool) Team::query()->find($teamId)?->members->contains(fn (User $user) => $user->isPlatformAdmin());
+    }
+
+    public function assertNotHeld(int $teamId, string $e164): void
+    {
+        if (PhoneNumber::withoutGlobalScopes()->where('e164', $e164)->where('team_id', '!=', $teamId)->exists()) {
+            throw new NumberSetupException('That number is already in use.');
+        }
+    }
+
+    public function assertOffered(string $carrierKey, string $country): void
+    {
+        if (! in_array($carrierKey, $this->routing->carriersFor($country), true)) {
+            throw new NumberSetupException('That provider does not supply numbers for this country.');
+        }
+    }
+
+    private function carrier(PhoneNumber $number): TelephonyProvider
+    {
+        return $this->registry->telephony(
+            $number->telephony_provider,
+            $this->registry->configFor($number->team_id, ProviderKind::Telephony, $number->telephony_provider),
+        );
+    }
+
+    private function offerKey(int $teamId, string $carrierKey, string $e164): string
+    {
+        return "calling:offer:{$teamId}:{$carrierKey}:{$e164}";
+    }
+}

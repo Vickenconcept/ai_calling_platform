@@ -7,7 +7,10 @@ use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Tenancy\TenantContext;
+use App\Models\Agent;
 use App\Models\Call;
+use App\Models\Contact;
+use App\Models\PhoneNumber;
 
 /** Applies a normalised provider event to the matching call. Safe to run twice for the same event. */
 class CallEventProcessor
@@ -18,14 +21,47 @@ class CallEventProcessor
         private readonly TenantContext $tenant,
     ) {}
 
-    public function process(ParsedEvent $event): void
+    /** @param  int|null  $teamId  set when the event arrived on one workspace's own webhook address */
+    public function process(ParsedEvent $event, ?int $teamId = null): void
     {
-        $call = Call::withoutGlobalScopes()->where('provider_call_id', $event->callId)->first();
+        $call = Call::withoutGlobalScopes()->where('provider_call_id', $event->callId)->first()
+            ?? $this->incoming($event, $teamId);
         if (! $call) {
             return; // not ours (or the call row is not written yet; the inbox row keeps it for a retry)
         }
 
         $this->tenant->run($call->team_id, fn () => $this->apply($call, $event));
+    }
+
+    /** The first we hear of an incoming call is the event itself, so it is recorded here. */
+    private function incoming(ParsedEvent $event, ?int $teamId): ?Call
+    {
+        if (! $event->inbound || $event->callId === '') {
+            return null;
+        }
+        $number = PhoneNumber::withoutGlobalScopes()->where('e164', $event->inbound['to'])->whereNotNull('inbound_agent_id')
+            ->when($teamId, fn ($q) => $q->where('team_id', $teamId))
+            ->first();
+        if (! $number) {
+            return null;
+        }
+        $agent = Agent::withoutGlobalScopes()->find($number->inbound_agent_id);
+        $caller = $event->inbound['from'];
+
+        return Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
+            'team_id' => $number->team_id,
+            'direction' => 'inbound',
+            'agent_id' => $agent?->id,
+            'agent_version' => $agent?->version,
+            'contact_id' => Contact::withoutGlobalScopes()->where('team_id', $number->team_id)->where('phone_e164', $caller)->value('id'),
+            'telephony_provider' => $number->telephony_provider,
+            'voice_provider' => $number->voice_provider,
+            'provider_call_id' => $event->callId,
+            'from_number' => $number->e164,
+            'to_number' => mb_substr($caller ?: 'unknown', 0, 32),
+            'status' => CallStatus::InProgress->value,
+            'started_at' => now(),
+        ]);
     }
 
     private function apply(Call $call, ParsedEvent $event): void

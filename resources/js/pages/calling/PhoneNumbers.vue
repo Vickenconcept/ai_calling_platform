@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Phone, Plus, Search, Trash2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Phone, RotateCw, Search, Trash2 } from '@lucide/vue';
+import { computed, onMounted, ref } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
-import CountrySelect from '@/components/calling/CountrySelect.vue';
+import BuyNumberModal from '@/components/calling/BuyNumberModal.vue';
+import type { Carrier } from '@/components/calling/BuyNumberModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
+import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,72 +25,80 @@ defineOptions({
 
 const props = defineProps<{
     numbers: PhoneNumber[];
-    carriers: {
-        key: string;
-        label: string;
-        capabilities: {
-            search: boolean;
-            purchase: boolean;
-            sip: boolean;
-            countries: string[];
-        };
+    carriers: Carrier[];
+    agents: { id: number; name: string }[];
+    routing: { default: string[]; countries: Record<string, string[]> };
+    orders: {
+        id: number;
+        country: string;
+        status: string;
+        note: string | null;
+        verification_url: string;
     }[];
+    canManage: boolean;
+    sharedNumbers: { id: number; e164: string }[];
+    canGetOwn: boolean;
+    requestedOwn: boolean;
+    testNumber: string | null;
 }>();
 const { teamUrl } = useTeamUrl();
 const { setupTabs } = useCallingNav();
 const page = usePage();
-const addOpen = ref(false);
+const isAdmin = computed(() => page.props.auth.isAdmin);
+const mineOpen = ref(false);
 const buyOpen = ref(false);
 
-const { country: homeCountry, info } = useRegion();
-const form = useForm({
-    e164: '',
-    label: '',
-    telephony_provider: props.carriers[0]?.key ?? 'custom_sip',
+const { info } = useRegion();
+const mine = useForm({
+    test_number: props.testNumber ?? '',
+    confirm_test_number: false,
 });
-const carrierOptions = computed(() =>
-    props.carriers.map((c) => ({ value: c.key, label: c.label })),
-);
+const saveMine = () =>
+    mine.put(teamUrl('/calling/settings'), {
+        preserveScroll: true,
+        onSuccess: (done) => {
+            if (!done.props.flash?.error) {
+                mineOpen.value = false;
+            }
+        },
+    });
 const carrierLabel = (key: string) =>
     props.carriers.find((c) => c.key === key)?.label ?? key;
-const found = computed(
-    () =>
-        (page.props.flash?.numbers_found ?? []) as {
-            e164: string;
-            country: string;
-            monthlyCostCents: number;
-        }[],
-);
-const searchForm = useForm({ country: homeCountry.value ?? 'US' });
-
-const add = () =>
-    form.post(teamUrl('/calling/numbers'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            addOpen.value = false;
-            form.reset('e164', 'label');
-        },
-    });
-const search = () =>
-    searchForm.post(teamUrl('/calling/numbers/search'), {
-        preserveScroll: true,
-    });
-const buy = (n: { e164: string; country: string; monthlyCostCents: number }) =>
-    confirm(
-        `Buy ${n.e164} for ${(n.monthlyCostCents / 100).toFixed(2)} per month? This is billed to you.`,
-    ) &&
+onMounted(() => {
+    if (new URLSearchParams(window.location.search).has('get')) {
+        buyOpen.value = props.canManage && props.canGetOwn;
+    }
+});
+const answerOptions = computed(() => [
+    { value: 'none', label: 'Nobody' },
+    ...props.agents.map((a) => ({ value: String(a.id), label: a.name })),
+]);
+const setAnswering = (n: PhoneNumber, value: string) =>
+    router.put(
+        teamUrl(`/calling/numbers/${n.id}/answering`),
+        { agent_id: value === 'none' ? null : Number(value) },
+        { preserveScroll: true },
+    );
+const requestOwn = () =>
     router.post(
-        teamUrl('/calling/numbers/purchase'),
-        {
-            e164: n.e164,
-            country: n.country,
-            monthly_cost_cents: n.monthlyCostCents,
-            confirm_purchase: true,
-        },
-        { preserveScroll: true, onSuccess: () => (buyOpen.value = false) },
+        teamUrl('/calling/numbers/request-own'),
+        {},
+        { preserveScroll: true },
+    );
+// Without a working number of its own, a workspace calls from the shared ones.
+const usingShared = computed(
+    () =>
+        !props.numbers.some((n) => n.status === 'active') &&
+        props.sharedNumbers.length > 0,
+);
+const retry = (n: PhoneNumber) =>
+    router.post(
+        teamUrl(`/calling/numbers/${n.id}/connect`),
+        {},
+        { preserveScroll: true },
     );
 const remove = (n: PhoneNumber) =>
-    confirm(`Remove ${n.e164}?`) &&
+    confirm(`Remove ${n.e164}? A number bought here is given up.`) &&
     router.delete(teamUrl(`/calling/numbers/${n.id}`), {
         preserveScroll: true,
     });
@@ -102,29 +112,99 @@ const remove = (n: PhoneNumber) =>
             description="The numbers your agents call from."
         >
             <Button
+                v-if="canManage && canGetOwn"
                 variant="outline"
                 class="rounded-full"
                 @click="buyOpen = true"
                 ><Search />Get a new number</Button
             >
             <Button
-                class="rounded-full shadow-lg shadow-primary/30"
-                @click="addOpen = true"
-                ><Plus />Add my number</Button
+                variant="outline"
+                class="rounded-full"
+                @click="mineOpen = true"
+                ><Phone />My test phone</Button
             >
         </PageHeader>
         <div><SectionTabs :tabs="setupTabs" /></div>
 
+        <p class="text-sm text-muted-foreground">
+            {{
+                testNumber
+                    ? `Test calls ring your phone: ${testNumber}.`
+                    : 'Add your own phone under "My test phone" to hear your agent.'
+            }}
+        </p>
+
+        <div v-if="usingShared" class="surface p-5">
+            <h2 class="font-semibold">You're ready to call</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+                There is nothing to set up. Your calls go out from
+                <span class="font-medium text-foreground tabular-nums">{{
+                    sharedNumbers.map((n) => n.e164).join(', ')
+                }}</span>.
+            </p>
+            <template v-if="canManage && !canGetOwn">
+                <p
+                    v-if="requestedOwn"
+                    class="mt-3 text-sm text-muted-foreground"
+                >
+                    You asked for your own number. We will switch it on for you.
+                </p>
+                <Button
+                    v-else
+                    variant="outline"
+                    class="mt-3 rounded-full"
+                    @click="requestOwn"
+                    >Ask for my own number</Button
+                >
+            </template>
+        </div>
+
+        <ul v-if="orders.length" class="space-y-2">
+            <li
+                v-for="o in orders"
+                :key="o.id"
+                class="flex flex-wrap items-center gap-3 surface p-4 text-sm"
+            >
+                <span class="font-medium">{{ o.country }} number</span>
+                <StatusBadge :status="o.status" />
+                <span class="text-muted-foreground">{{ o.note }}</span>
+                <a
+                    v-if="o.status === 'awaiting_documents'"
+                    :href="o.verification_url"
+                    class="ml-auto font-medium text-primary underline"
+                    >Send documents</a
+                >
+            </li>
+        </ul>
+
         <EmptyState
-            v-if="!numbers.length"
-            title="No numbers yet"
-            description="Use a number you already own, or get a new one."
+            v-if="!numbers.length && !usingShared"
+            :title="canGetOwn ? 'No numbers yet' : 'Calling is not ready yet'"
+            :description="
+                canGetOwn
+                    ? 'Get a number for your agent to call from.'
+                    : 'We are setting up the calling number. Please check back soon.'
+            "
         >
-            <Button class="rounded-full" @click="addOpen = true"
-                ><Plus />Add my number</Button
+            <Button
+                v-if="canManage && canGetOwn"
+                class="rounded-full"
+                @click="buyOpen = true"
+                ><Search />Get a new number</Button
+            >
+            <Button
+                v-else-if="canManage && !canGetOwn && !requestedOwn"
+                variant="outline"
+                class="rounded-full"
+                @click="requestOwn"
+                >Ask for my own number</Button
             >
         </EmptyState>
-        <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div
+            v-if="numbers.length"
+            class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+        >
             <div
                 v-for="(n, i) in numbers"
                 :key="n.id"
@@ -141,14 +221,45 @@ const remove = (n: PhoneNumber) =>
                 <div class="mt-3 text-lg font-semibold tabular-nums">
                     {{ n.e164 }}
                 </div>
+                <p
+                    v-if="n.last_error"
+                    class="mb-1 text-sm text-amber-600 dark:text-amber-300"
+                >
+                    {{ n.last_error }}
+                </p>
+                <div
+                    v-if="canManage && n.status === 'active'"
+                    class="my-2 grid gap-1"
+                >
+                    <Label>Who answers incoming calls</Label>
+                    <SelectField
+                        :model-value="String(n.inbound_agent_id ?? 'none')"
+                        :options="answerOptions"
+                        @update:model-value="
+                            (value) => setAnswering(n, String(value))
+                        "
+                    />
+                </div>
                 <div
                     class="flex items-center justify-between text-sm text-muted-foreground"
                 >
                     <span
-                        >{{ n.label ?? 'No label' }} ·
-                        {{ carrierLabel(n.telephony_provider) }}</span
+                        >{{ n.label ?? 'No label'
+                        }}<template v-if="isAdmin">
+                            · {{ carrierLabel(n.telephony_provider) }}</template
+                        ></span
                     >
                     <Button
+                        v-if="canManage && n.status !== 'active'"
+                        size="icon-sm"
+                        variant="ghost"
+                        class="ml-auto rounded-full"
+                        aria-label="Retry connecting"
+                        @click="retry(n)"
+                        ><RotateCw
+                    /></Button>
+                    <Button
+                        v-if="canManage"
                         size="icon-sm"
                         variant="ghost"
                         class="rounded-full"
@@ -161,80 +272,52 @@ const remove = (n: PhoneNumber) =>
         </div>
 
         <AppModal
-            v-model:open="addOpen"
-            title="Add a number you own"
-            description="No money is spent."
+            v-model:open="mineOpen"
+            title="My test phone"
+            description="Your own phone. Agents ring it when you press Test call."
         >
-            <form id="number-form" class="grid gap-4" @submit.prevent="add">
-                <div class="grid gap-2">
-                    <Label>Phone number</Label
-                    ><Input
-                        v-model="form.e164"
-                        :placeholder="`+${info?.dial ?? '1'} …`"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Label</Label
-                    ><Input v-model="form.label" placeholder="Sales line" />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Carrier</Label
-                    ><SelectField
-                        v-model="form.telephony_provider"
-                        :options="carrierOptions"
-                    />
-                </div>
+            <form id="mine-form" class="grid gap-3" @submit.prevent="saveMine">
+                <Label>Your phone number</Label>
+                <Input
+                    v-model="mine.test_number"
+                    type="tel"
+                    autocomplete="tel"
+                    :placeholder="`+${info?.dial ?? '1'} …`"
+                />
+                <label class="flex items-center gap-2 text-sm">
+                    <Toggle v-model="mine.confirm_test_number" />
+                    This is my own phone
+                </label>
+                <p
+                    v-if="page.props.flash?.error"
+                    role="alert"
+                    class="text-sm text-destructive"
+                >
+                    {{ page.props.flash.error }}
+                </p>
             </form>
             <template #footer>
-                <Button variant="ghost" @click="addOpen = false">Cancel</Button>
+                <Button variant="ghost" @click="mineOpen = false"
+                    >Cancel</Button
+                >
                 <Button
                     type="submit"
-                    form="number-form"
-                    :disabled="form.processing"
+                    form="mine-form"
                     class="rounded-full"
-                    >Add number</Button
+                    :disabled="
+                        mine.processing ||
+                        !mine.test_number ||
+                        !mine.confirm_test_number
+                    "
+                    >Save</Button
                 >
             </template>
         </AppModal>
 
-        <AppModal
+        <BuyNumberModal
             v-model:open="buyOpen"
-            title="Get a new number"
-            description="Search first. Nothing is bought until you confirm."
-        >
-            <form class="flex items-end gap-2" @submit.prevent="search">
-                <div class="grid gap-2">
-                    <Label>Country</Label
-                    ><CountrySelect v-model="searchForm.country" class="w-56" />
-                </div>
-                <Button
-                    type="submit"
-                    :disabled="searchForm.processing"
-                    class="rounded-full"
-                    ><Search />Search</Button
-                >
-            </form>
-            <ul v-if="found.length" class="mt-4 space-y-2">
-                <li
-                    v-for="(n, i) in found"
-                    :key="n.e164"
-                    class="flex animate-rise items-center justify-between rounded-xl border p-3 text-sm"
-                    :style="{ '--i': i }"
-                >
-                    <span class="tabular-nums"
-                        >{{ n.e164 }}
-                        <span class="text-muted-foreground"
-                            >·
-                            {{
-                                (n.monthlyCostCents / 100).toFixed(2)
-                            }}/month</span
-                        ></span
-                    >
-                    <Button size="sm" class="rounded-full" @click="buy(n)"
-                        >Buy</Button
-                    >
-                </li>
-            </ul>
-        </AppModal>
+            :carriers="carriers"
+            :routing="routing"
+        />
     </div>
 </template>

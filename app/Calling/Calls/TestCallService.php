@@ -4,10 +4,15 @@ namespace App\Calling\Calls;
 
 use App\Calling\Enums\CallStatus;
 use App\Calling\Exceptions\TestCallRefused;
+use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Numbers\NumberRouting;
+use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Support\PhoneRegions;
 use App\Jobs\PlaceCallJob;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\CallingSetting;
+use App\Models\Contact;
 use App\Models\PhoneNumber;
 use Illuminate\Support\Str;
 
@@ -20,7 +25,13 @@ class TestCallService
 {
     public const MAX_PER_HOUR = 5;
 
-    public function start(int $teamId, Agent $agent): Call
+    public function __construct(
+        private readonly NumberRouting $routing,
+        private readonly ProviderRegistry $registry,
+        private readonly CallingNumbers $numbers,
+    ) {}
+
+    public function start(int $teamId, Agent $agent, ?int $numberId = null, ?int $contactId = null): Call
     {
         $settings = CallingSetting::forTeam($teamId);
 
@@ -33,9 +44,19 @@ class TestCallService
         if ((int) $agent->team_id !== $teamId || $agent->status !== 'published') {
             throw new TestCallRefused('Publish the agent first.');
         }
-        $from = PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('status', 'active')->orderBy('id')->first();
+        $country = PhoneRegions::country($settings->test_number);
+        $active = $this->numbers->available($teamId);
+        if ($numberId) {
+            $active = $active->where('id', $numberId);
+        }
+        if ($active->isEmpty()) {
+            throw new TestCallRefused('No phone number is ready to call from yet.');
+        }
+        // A number really connected to the voice provider beats a leftover sandbox one.
+        $voiceKey = $this->registry->voiceAgentFor($teamId, $agent->voice_provider)->key();
+        $from = $active->sortByDesc(fn (PhoneNumber $n) => $n->voice_provider === $voiceKey)->first(fn (PhoneNumber $n) => $this->routing->canCall($n->telephony_provider, $country));
         if (! $from) {
-            throw new TestCallRefused('Add an active phone number first.');
+            throw new TestCallRefused('None of your numbers can call that country. Get a local number for it first.');
         }
         $recent = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)->where('created_at', '>', now()->subHour())->count();
         if ($recent >= self::MAX_PER_HOUR) {
@@ -51,6 +72,8 @@ class TestCallService
             'telephony_provider' => $from->telephony_provider,
             'from_number' => $from->e164,
             'to_number' => $settings->test_number,
+            // Only this workspace's contacts; any other id is ignored.
+            'practice_contact_id' => $contactId ? Contact::withoutGlobalScopes()->where('team_id', $teamId)->whereKey($contactId)->value('id') : null,
             'status' => CallStatus::Queued->value,
             'scheduled_at' => now(),
         ]);

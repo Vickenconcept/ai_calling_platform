@@ -62,7 +62,7 @@
 }
 
 :root {
-    --background: oklch(0.975 0.012 250);
+    --background: oklch(0.955 0.016 252);
     --foreground: oklch(0.2 0.03 265);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.2 0.03 265);
@@ -78,8 +78,8 @@
     --accent-foreground: oklch(0.3 0.1 265);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
-    --border: oklch(0.915 0.02 255);
-    --input: oklch(0.9 0.025 255);
+    --border: oklch(0.885 0.025 255);
+    --input: oklch(0.86 0.03 255);
     --ring: oklch(0.65 0.14 262);
     --chart-1: oklch(0.55 0.2 265);
     --chart-2: oklch(0.7 0.15 195);
@@ -139,6 +139,7 @@
 
     body {
         @apply bg-background text-foreground;
+        -webkit-tap-highlight-color: transparent;
     }
 }
 
@@ -199,5 +200,31 @@
     .animate-orb,
     .animate-live {
         animation: none;
+    }
+}
+
+/* On a phone a wide table becomes one card per row. */
+@media (max-width: 639px) {
+    .table-cards,
+    .table-cards tbody,
+    .table-cards tr,
+    .table-cards td {
+        display: block;
+        width: 100%;
+    }
+
+    .table-cards thead {
+        display: none;
+    }
+
+    .table-cards tr {
+        padding: 0.75rem 1rem;
+    }
+
+    .table-cards td {
+        max-width: none;
+        padding: 0.125rem 0;
+        text-align: left;
+        white-space: normal;
     }
 }

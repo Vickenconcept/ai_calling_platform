@@ -2,98 +2,195 @@
 
 namespace App\Http\Controllers\Calling;
 
+use App\Calling\Contracts\VerifiesIdentity;
 use App\Calling\Data\AvailableNumber;
-use App\Calling\Data\NumberSearchCriteria;
 use App\Calling\Enums\ProviderKind;
+use App\Calling\Exceptions\NumberSetupException;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Exceptions\UnsupportedOperation;
+use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Numbers\CarrierList;
+use App\Calling\Numbers\NumberOrders;
+use App\Calling\Numbers\NumberProvisioner;
+use App\Calling\Numbers\NumberRouting;
+use App\Calling\Numbers\OwnNumberAccess;
 use App\Calling\Registry\ProviderRegistry;
-use App\Calling\Support\PhoneRegions;
+use App\Calling\Support\CustomerMessage;
+use App\Enums\TeamRole;
 use App\Http\Controllers\Controller;
+use App\Models\Agent;
 use App\Models\CallingSetting;
+use App\Models\NumberOrder;
 use App\Models\PhoneNumber;
+use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PhoneNumberController extends Controller
 {
-    public function index(ProviderRegistry $registry): Response
+    public function index(Request $request, ProviderRegistry $registry, NumberRouting $routing): Response
     {
+        $teamId = $request->attributes->get('team')->id;
+        $admin = $request->user()->isPlatformAdmin();
+        $team = $request->attributes->get('team');
+
         return Inertia::render('calling/PhoneNumbers', [
             'numbers' => PhoneNumber::query()->latest()->get(),
-            'carriers' => array_map(function (string $key) use ($registry) {
-                $p = $registry->telephony($key);
-
-                return ['key' => $key, 'label' => $p->label(), 'capabilities' => $p->capabilities()];
-            }, $registry->keys(ProviderKind::Telephony)),
+            'sharedNumbers' => app(CallingNumbers::class)->shared($teamId)->map->only(['id', 'e164'])->values(),
+            'canGetOwn' => OwnNumberAccess::allowed($team, $request->user()),
+            'requestedOwn' => $team->own_numbers_requested_at !== null,
+            'agents' => Agent::query()->where('status', 'published')->orderBy('name')->get(['id', 'name']),
+            'carriers' => app(CarrierList::class)->for($teamId, $admin),
+            'routing' => $routing->map(),
+            'testNumber' => CallingSetting::forTeam($teamId)->test_number,
+            'orders' => $this->canManage($request)
+                ? NumberOrder::query()->whereNot('status', NumberOrder::READY)->latest('id')->limit(10)->get()
+                : [],
+            'canManage' => $this->canManage($request),
         ]);
     }
 
-    /** Adds a number the tenant already owns (bring your own carrier). No money is spent. */
-    public function store(Request $request, ProviderRegistry $registry)
+    public function search(Request $request, ProviderRegistry $registry, NumberProvisioner $numbers)
     {
-        $data = $request->validate([
-            'e164' => ['required', 'string', 'max:32'],
-            'label' => ['nullable', 'string', 'max:120'],
-            'telephony_provider' => ['required', 'string'],
-        ]);
-        $e164 = PhoneRegions::normalize($data['e164'], CallingSetting::forTeam($request->attributes->get('team')->id)->country);
-        if (! $e164 || ! $registry->has(ProviderKind::Telephony, $data['telephony_provider'])) {
-            return back()->with('error', 'Enter the number in international format, for example +14155550123.');
-        }
+        $this->authorizeOwnNumbers($request);
+        $data = $this->validateOrder($request, $registry);
+        $teamId = $request->attributes->get('team')->id;
 
-        PhoneNumber::updateOrCreate(['e164' => $e164], [
-            'label' => $data['label'] ?? null, 'country' => PhoneRegions::country($e164),
-            'telephony_provider' => $data['telephony_provider'], 'source' => 'byo', 'status' => 'active',
-        ]);
+        return $this->attempt(function () use ($registry, $numbers, $data, $teamId) {
+            // Checked first, so a provider is never even asked about a country it does not serve.
+            $numbers->assertOffered($data['telephony_provider'], $data['country']);
+            $carrier = $registry->telephonyFor($teamId, $data['telephony_provider']);
+            // Countries that ask for documents sell no number until they are checked.
+            $documents = $carrier instanceof VerifiesIdentity ? $carrier->typesNeedingDocuments($data['country']) : [];
+            $found = $documents ? [] : $numbers->search($teamId, $carrier->key(), $data['country']);
 
-        return back()->with('success', 'Number added.');
-    }
-
-    public function search(Request $request, ProviderRegistry $registry)
-    {
-        $data = $request->validate(['country' => ['required', 'string', 'size:2'], 'telephony_provider' => ['nullable', 'string']]);
-
-        try {
-            $provider = $registry->telephonyFor($request->attributes->get('team')->id, $data['telephony_provider'] ?? null);
-            $found = $provider->searchNumbers(new NumberSearchCriteria(strtoupper($data['country'])));
-        } catch (UnsupportedOperation|ProviderNotConfigured|ProviderException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with('numbers_found', array_map(fn (AvailableNumber $n) => (array) $n, $found));
+            return back()->with('number_search', [
+                'provider' => $carrier->key(),
+                'country' => $data['country'],
+                'offers' => array_map(fn (AvailableNumber $n) => (array) $n, $found),
+                'document_types' => $documents,
+            ]);
+        });
     }
 
     /** Spends money at the carrier, so it only runs with an explicit confirm flag. */
-    public function purchase(Request $request, ProviderRegistry $registry)
+    public function purchase(Request $request, ProviderRegistry $registry, NumberProvisioner $numbers)
     {
+        abort_unless($this->canManage($request), 403);
+        $this->authorizeOwnNumbers($request);
         $data = $request->validate([
-            'e164' => ['required', 'string'], 'country' => ['required', 'string', 'size:2'],
-            'monthly_cost_cents' => ['required', 'integer', 'min:0'], 'telephony_provider' => ['nullable', 'string'],
+            'e164' => ['required', 'string', 'max:32'],
+            'telephony_provider' => ['required', 'string', Rule::in($registry->keys(ProviderKind::Telephony))],
             'confirm_purchase' => ['accepted'],
+            'share' => ['sometimes', 'boolean'],
         ]);
 
-        try {
-            $provider = $registry->telephonyFor($request->attributes->get('team')->id, $data['telephony_provider'] ?? null);
-            $bought = $provider->buyNumber(new AvailableNumber($data['e164'], strtoupper($data['country']), monthlyCostCents: $data['monthly_cost_cents']));
-        } catch (UnsupportedOperation|ProviderNotConfigured|ProviderException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        return $this->attempt(function () use ($request, $numbers, $data) {
+            $number = $numbers->purchase($request->attributes->get('team')->id, $data['telephony_provider'], $data['e164']);
+            if ($request->boolean('share') && $request->user()->isPlatformAdmin()) {
+                $number->update(['shared' => true]);
+            }
 
-        PhoneNumber::create([
-            'e164' => $bought->e164, 'country' => $bought->country, 'telephony_provider' => $provider->key(),
-            'provider_number_id' => $bought->providerNumberId, 'source' => 'managed', 'monthly_cost_cents' => $bought->monthlyCostCents, 'status' => 'active',
-        ]);
-
-        return back()->with('success', 'Number purchased.');
+            return back()->with('success', $number->status === 'active' ? 'Your new number is ready.' : 'Number ordered. We are connecting it.');
+        });
     }
 
-    public function destroy(PhoneNumber $number)
+    /** Sends the customer to the carrier's identity check. */
+    public function verify(Request $request, ProviderRegistry $registry, NumberOrders $orders)
     {
-        $number->delete();
+        abort_unless($this->canManage($request), 403);
+        $this->authorizeOwnNumbers($request);
+        $data = $this->validateOrder($request, $registry) + $request->validate(['number_type' => ['required', 'in:local,national,mobile']]);
+        $team = $request->attributes->get('team');
+
+        return $this->attempt(fn () => Inertia::location($orders->start(
+            $team->id, $data['telephony_provider'], $data['country'], $data['number_type'],
+            route('calling.numbers.index', ['current_team' => $team->slug]),
+        )->verification_url));
+    }
+
+    public function connect(Request $request, PhoneNumber $number, NumberProvisioner $numbers)
+    {
+        abort_unless($this->canManage($request), 403);
+        if ($number->status !== 'active') {
+            $number->update(['status' => $number->provider_number_id || $number->source === 'byo' ? 'connecting' : 'ordering', 'last_error' => null]);
+            $numbers->queueConnect($number);
+        }
 
         return back();
+    }
+
+    public function answering(Request $request, PhoneNumber $number, NumberProvisioner $numbers)
+    {
+        abort_unless($this->canManage($request), 403);
+        $data = $request->validate(['agent_id' => ['nullable', 'integer']]);
+        // Tenant scoped: another workspace's agent is not found.
+        $agent = ($data['agent_id'] ?? null) ? Agent::query()->findOrFail($data['agent_id']) : null;
+
+        return $this->attempt(function () use ($numbers, $number, $agent) {
+            $numbers->setAnswering($number, $agent);
+
+            return back()->with('success', $agent ? "{$agent->name} now answers {$number->e164}." : 'Incoming calls are no longer answered.');
+        });
+    }
+
+    public function destroy(Request $request, PhoneNumber $number, NumberProvisioner $numbers)
+    {
+        abort_unless($this->canManage($request), 403);
+
+        return $this->attempt(function () use ($number, $numbers) {
+            $numbers->remove($number);
+
+            return back()->with('success', 'Number removed.');
+        });
+    }
+
+    /** Asks the platform admin to switch on private numbers for this workspace. */
+    public function requestOwn(Request $request)
+    {
+        abort_unless($this->canManage($request), 403);
+        OwnNumberAccess::request($request->attributes->get('team'));
+
+        return back()->with('success', 'Request sent. We will switch it on for you.');
+    }
+
+    private function authorizeOwnNumbers(Request $request): void
+    {
+        abort_unless(OwnNumberAccess::allowed($request->attributes->get('team'), $request->user()), 403, 'Private numbers are not switched on for this workspace.');
+    }
+
+    /** @return array{country: string, telephony_provider: string} */
+    private function validateOrder(Request $request, ProviderRegistry $registry): array
+    {
+        $data = $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'telephony_provider' => ['required', 'string', Rule::in($registry->keys(ProviderKind::Telephony))],
+        ]);
+
+        return ['country' => strtoupper($data['country'])] + $data;
+    }
+
+    /** A failing provider produces a message about that provider only; the rest of the page keeps working. */
+    private function attempt(Closure $action): mixed
+    {
+        try {
+            return $action();
+        } catch (NumberSetupException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (UnsupportedOperation|ProviderNotConfigured $e) {
+            return back()->with('error', CustomerMessage::for(request()->user(), $e));
+        } catch (ProviderException $e) {
+            report($e);
+
+            return back()->with('error', CustomerMessage::UNAVAILABLE);
+        }
+    }
+
+    private function canManage(Request $request): bool
+    {
+        return (bool) $request->user()->teamRole($request->attributes->get('team'))?->isAtLeast(TeamRole::Admin);
     }
 }

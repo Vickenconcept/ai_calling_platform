@@ -9,6 +9,7 @@ use App\Models\CallingSetting;
 use App\Models\Contact;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\CreatesTenants;
 use Tests\TestCase;
 
@@ -59,6 +60,23 @@ class TestCallAndImportTest extends TestCase
         $this->assertCount(1, FakeVoiceAgentProvider::$calls);
         $this->assertSame('+2348031234567', FakeVoiceAgentProvider::$calls[0]->to);
         $this->assertTrue(FakeVoiceAgentProvider::$calls[0]->metadata['test']);
+    }
+
+    public function test_the_test_window_saves_a_confirmed_number_calls_it_and_follows_the_call_to_the_end(): void
+    {
+        [$user, $team, $agent] = $this->ready();
+        $url = "/{$team->slug}/calling/agents/{$agent->id}/test-call";
+
+        $this->actingAs($user)->postJson($url, ['test_number' => '08031234567'])->assertJsonValidationErrors('confirm_test_number');
+        $this->assertDatabaseCount('calls', 0);
+
+        $id = $this->actingAs($user)->postJson($url, ['test_number' => '08031234567', 'confirm_test_number' => true])->assertOk()->json('id');
+
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/test-calls/{$id}")
+            ->assertOk()->assertJson(['to_number' => '+2348031234567', 'status' => 'completed', 'summary' => 'Sandbox call summary.']);
+
+        [$outsider, $otherTeam] = $this->tenant();
+        $this->actingAs($outsider)->getJson("/{$otherTeam->slug}/calling/test-calls/{$id}")->assertNotFound();
     }
 
     public function test_changing_the_test_number_requires_confirming_again(): void
@@ -136,12 +154,37 @@ class TestCallAndImportTest extends TestCase
     public function test_integration_credentials_are_never_sent_to_the_browser(): void
     {
         [$user, $team] = $this->tenant();
-        $this->actingAs($user)->put("/{$team->slug}/calling/integrations/voice_agent/retell", ['mode' => 'byo', 'enabled' => true, 'is_default' => true, 'credentials' => ['api_key' => 'super-secret-key']])->assertSessionHas('success');
+        $this->actingAs($user)->put("/admin/services/{$team->id}/voice_agent/retell", [])->assertNotFound();
+        $this->actingAs($user)->get("/{$team->slug}/calling/integrations")->assertInertia(fn ($page) => $page->missing('voiceProviders')->missing('telephonyProviders'));
+        config(['app.admin_email' => $user->email]);
 
-        $response = $this->actingAs($user)->get("/{$team->slug}/calling/integrations");
+        $this->actingAs($user)->put("/admin/services/{$team->id}/voice_agent/retell", ['mode' => 'byo', 'enabled' => true, 'is_default' => true, 'credentials' => ['api_key' => 'super-secret-key']])->assertSessionHas('success');
+
+        $response = $this->actingAs($user)->get("/admin/services?workspace={$team->id}");
 
         $response->assertOk();
         $this->assertStringNotContainsString('super-secret-key', $response->getContent());
         $response->assertInertia(fn ($p) => $p->where('voiceProviders.0.has_credentials', true)->where('voiceProviders.0.mode', 'byo'));
+    }
+
+    public function test_a_test_call_can_use_a_chosen_line_and_practise_on_a_contact_without_changing_them(): void
+    {
+        Queue::fake();
+        [$user, $team] = $this->tenant();
+        $agent = $this->agent($team);
+        $this->number($team);
+        $second = $this->number($team, ['e164' => '+14155550122']);
+        $contact = $this->contact($team);
+
+        $this->actingAs($user)->postJson("/{$team->slug}/calling/agents/{$agent->id}/test-call", [
+            'test_number' => '+14155550111', 'confirm_test_number' => true,
+            'phone_number_id' => $second->id, 'contact_id' => $contact->id,
+        ])->assertOk();
+
+        $call = Call::withoutGlobalScopes()->where('team_id', $team->id)->sole();
+        $this->assertSame($second->e164, $call->from_number);
+        $this->assertSame('+14155550111', $call->to_number);
+        $this->assertSame($contact->id, $call->practice_contact_id);
+        $this->assertNull($call->contact_id);
     }
 }

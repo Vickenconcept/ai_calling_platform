@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import {
+    CircleAlert,
+    CircleCheck,
+    CircleDashed,
+    CircleX,
+    Clock,
+    LoaderCircle,
+} from '@lucide/vue';
 import { computed } from 'vue';
 
 const props = defineProps<{ status: string | null }>();
@@ -16,13 +24,29 @@ const tone = computed(() => {
             'appointment_booked',
             'granted',
             'default',
+            'admin',
         ].includes(s)
     ) {
-        return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+        return {
+            class: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+            icon: CircleCheck,
+        };
     }
 
-    if (['in_progress', 'dialing', 'queued'].includes(s)) {
-        return 'bg-sky-500/12 text-sky-700 dark:text-sky-300';
+    if (
+        [
+            'in_progress',
+            'dialing',
+            'queued',
+            'ordering',
+            'connecting',
+            'in_review',
+        ].includes(s)
+    ) {
+        return {
+            class: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+            icon: LoaderCircle,
+        };
     }
 
     if (
@@ -33,16 +57,49 @@ const tone = computed(() => {
             'revoked',
             'cancelled',
             'do not call',
+            'error',
+            'declined',
+            'suspended',
         ].includes(s)
     ) {
-        return 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
+        return {
+            class: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+            icon: CircleX,
+        };
     }
 
-    if (['paused', 'coming soon', 'callback_requested'].includes(s)) {
-        return 'bg-amber-500/15 text-amber-700 dark:text-amber-300';
+    if (
+        [
+            'paused',
+            'callback_requested',
+            'needs_setup',
+            'awaiting_documents',
+            'action_needed',
+            'unverified',
+        ].includes(s)
+    ) {
+        return {
+            class: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+            icon: CircleAlert,
+        };
     }
 
-    return 'bg-muted text-muted-foreground';
+    return {
+        class: 'bg-muted text-muted-foreground',
+        icon: s === 'draft' ? CircleDashed : Clock,
+    };
+});
+const labels: Record<string, string> = {
+    published: 'Live',
+    unknown: 'No consent yet',
+    granted: 'Agreed',
+    revoked: 'Withdrew consent',
+};
+const label = computed(() => {
+    const s = props.status ?? '';
+    const text = labels[s] ?? s.replaceAll('_', ' ');
+
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : '—';
 });
 const live = computed(() =>
     ['in_progress', 'dialing'].includes(props.status ?? ''),
@@ -51,13 +108,14 @@ const live = computed(() =>
 
 <template>
     <span
-        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
-        :class="tone"
+        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
+        :class="tone.class"
     >
         <span
             v-if="live"
             class="size-1.5 animate-live rounded-full bg-emerald-500"
         />
-        {{ (status ?? '—').replaceAll('_', ' ') }}
+        <component :is="tone.icon" v-else class="size-3" />
+        {{ label }}
     </span>
 </template>

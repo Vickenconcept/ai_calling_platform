@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { FileSpreadsheet, Search, Upload } from '@lucide/vue';
+import {
+    Ban,
+    FileSpreadsheet,
+    Search,
+    ShieldCheck,
+    Upload,
+    UserPlus,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
+import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 import type { Contact, Paginated } from '@/types';
 
@@ -21,6 +30,16 @@ const props = defineProps<{
 const { teamUrl } = useTeamUrl();
 const page = usePage();
 const open = ref(false);
+const adding = ref(false);
+const person = useForm({ name: '', phone: '', consent: false });
+const add = () =>
+    person.post(teamUrl('/calling/contacts'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            person.reset();
+            adding.value = false;
+        },
+    });
 const dragging = ref(false);
 
 const form = useForm<{ file: File | null }>({ file: null });
@@ -75,10 +94,13 @@ const consent = (c: Contact) =>
             title="Contacts"
             :description="`${props.contacts.total} contacts · ${suppressed} on the do-not-call list`"
         >
+            <Button variant="outline" class="rounded-full" @click="open = true"
+                ><Upload />Import CSV</Button
+            >
             <Button
                 class="rounded-full shadow-lg shadow-primary/30"
-                @click="open = true"
-                ><Upload />Import CSV</Button
+                @click="adding = true"
+                ><UserPlus />Add contact</Button
             >
         </PageHeader>
 
@@ -97,66 +119,69 @@ const consent = (c: Contact) =>
         <EmptyState
             v-if="!contacts.data.length"
             title="No contacts yet"
-            description="Upload a CSV to add your first contacts."
+            description="Add one person, or upload a whole list as a CSV file."
         >
-            <Button class="rounded-full" @click="open = true"
+            <Button class="rounded-full" @click="adding = true"
+                ><UserPlus />Add contact</Button
+            >
+            <Button variant="outline" class="rounded-full" @click="open = true"
                 ><Upload />Import CSV</Button
             >
         </EmptyState>
-        <div v-else class="animate-rise overflow-x-auto surface" style="--i: 1">
-            <table class="w-full text-sm">
-                <thead
-                    class="bg-muted/50 text-left text-xs tracking-wide text-muted-foreground uppercase"
+        <div v-else class="animate-rise surface" style="--i: 1">
+            <ul class="divide-y">
+                <li
+                    v-for="c in contacts.data"
+                    :key="c.id"
+                    class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-accent/40 sm:px-5"
                 >
-                    <tr>
-                        <th class="px-5 py-3">Name</th>
-                        <th class="px-5 py-3">Number</th>
-                        <th class="px-5 py-3">Company</th>
-                        <th class="px-5 py-3">Consent</th>
-                        <th class="px-5 py-3" />
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="c in contacts.data"
-                        :key="c.id"
-                        class="border-t transition-colors hover:bg-accent/50"
+                    <InitialsAvatar :name="c.name ?? c.phone_e164" />
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate font-medium">
+                            {{ c.name ?? c.phone_e164 }}
+                        </p>
+                        <p
+                            class="truncate text-sm text-muted-foreground tabular-nums"
+                        >
+                            {{ c.name ? c.phone_e164 : 'No name'
+                            }}{{ c.company ? ` · ${c.company}` : '' }}
+                        </p>
+                        <StatusBadge
+                            class="mt-1 sm:!hidden"
+                            :status="
+                                c.do_not_call ? 'do not call' : c.consent_status
+                            "
+                        />
+                    </div>
+                    <StatusBadge
+                        class="!hidden sm:!inline-flex"
+                        :status="
+                            c.do_not_call ? 'do not call' : c.consent_status
+                        "
+                    />
+                    <div
+                        v-if="!c.do_not_call"
+                        class="flex w-full gap-1 pl-13 sm:w-auto sm:pl-0"
                     >
-                        <td class="px-5 py-3 font-medium">
-                            {{ c.name ?? '—' }}
-                        </td>
-                        <td class="px-5 py-3 tabular-nums">
-                            {{ c.phone_e164 }}
-                        </td>
-                        <td class="px-5 py-3">{{ c.company ?? '—' }}</td>
-                        <td class="px-5 py-3">
-                            <StatusBadge
-                                :status="
-                                    c.do_not_call
-                                        ? 'do not call'
-                                        : c.consent_status
-                                "
-                            />
-                        </td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap">
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                :disabled="c.do_not_call"
-                                @click="consent(c)"
-                                >Mark consent</Button
-                            >
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                :disabled="c.do_not_call"
-                                @click="dnc(c)"
-                                >Do not call</Button
-                            >
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+                        <Button
+                            v-if="c.consent_status !== 'granted'"
+                            size="sm"
+                            variant="outline"
+                            class="rounded-full"
+                            title="This person agreed to be called"
+                            @click="consent(c)"
+                            ><ShieldCheck />They agreed</Button
+                        >
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            class="rounded-full text-muted-foreground"
+                            @click="dnc(c)"
+                            ><Ban />Do not call</Button
+                        >
+                    </div>
+                </li>
+            </ul>
             <div
                 v-if="contacts.last_page > 1"
                 class="flex items-center justify-end gap-2 border-t p-3 text-sm"
@@ -181,6 +206,45 @@ const consent = (c: Contact) =>
                 >
             </div>
         </div>
+
+        <AppModal
+            v-model:open="adding"
+            title="Add a contact"
+            description="One person your agent can call."
+        >
+            <form id="person-form" class="grid gap-3" @submit.prevent="add">
+                <Label for="person-name">Name (optional)</Label>
+                <Input id="person-name" v-model="person.name" />
+                <Label for="person-phone">Phone number</Label>
+                <Input
+                    id="person-phone"
+                    v-model="person.phone"
+                    type="tel"
+                    required
+                />
+                <p v-if="person.errors.phone" class="text-sm text-destructive">
+                    {{ person.errors.phone }}
+                </p>
+                <label class="flex items-center gap-2 text-sm">
+                    <input
+                        v-model="person.consent"
+                        type="checkbox"
+                        class="size-4 accent-primary"
+                    />
+                    They agreed to be called
+                </label>
+            </form>
+            <template #footer>
+                <Button variant="ghost" @click="adding = false">Cancel</Button>
+                <Button
+                    type="submit"
+                    form="person-form"
+                    class="rounded-full"
+                    :disabled="!person.phone || person.processing"
+                    ><UserPlus />Add contact</Button
+                >
+            </template>
+        </AppModal>
 
         <AppModal
             v-model:open="open"

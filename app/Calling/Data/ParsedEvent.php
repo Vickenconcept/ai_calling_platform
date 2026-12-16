@@ -14,5 +14,7 @@ final readonly class ParsedEvent
         public string $callId,
         public array $payload = [],
         public ?CallState $state = null,
+        /** @var array{from: string, to: string}|null set when someone called one of our numbers */
+        public ?array $inbound = null,
     ) {}
 }

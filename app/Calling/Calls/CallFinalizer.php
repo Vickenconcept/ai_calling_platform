@@ -83,6 +83,14 @@ class CallFinalizer
     {
         $contact = Contact::withoutGlobalScopes()->find($call->contact_id);
         if (! $contact) {
+            // Someone not on any list rang in and asked not to be called.
+            if ($call->direction === 'inbound' && str_starts_with($call->to_number, '+')) {
+                Suppression::withoutGlobalScopes()->firstOrCreate(
+                    ['team_id' => $call->team_id, 'phone_e164' => $call->to_number],
+                    ['reason' => 'opted_out', 'source' => 'call'],
+                );
+            }
+
             return;
         }
         $contact->forceFill(['do_not_call' => true, 'consent_status' => ConsentStatus::Revoked->value, 'consent_at' => now()])->save();

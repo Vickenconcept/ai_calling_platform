@@ -20,6 +20,7 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            impersonating: boolean;
             sidebarOpen: boolean;
             currentTeam: Team | null;
             teams: Team[];
@@ -35,7 +36,7 @@ declare module '@inertiajs/core' {
             flash: {
                 success?: string | null;
                 error?: string | null;
-                numbers_found?: unknown[] | null;
+                number_search?: unknown;
                 import_errors?: string[] | null;
             };
             [key: string]: unknown;

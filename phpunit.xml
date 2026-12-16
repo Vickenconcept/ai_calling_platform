@@ -19,6 +19,15 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Tests never see the developer's calling settings or real provider keys. -->
+        <env name="ADMIN_EMAIL" value="" force="true"/>
+        <env name="CALLING_VOICE_PROVIDER" value="fake" force="true"/>
+        <env name="CALLING_TELEPHONY_PROVIDER" value="fake" force="true"/>
+        <env name="CALLING_ALLOW_NEGATIVE_BALANCE" value="false" force="true"/>
+        <env name="CALLING_WEBHOOK_BASE_URL" value="" force="true"/>
+        <env name="RETELL_API_KEY" value="" force="true"/>
+        <env name="ZERNIO_API_KEY" value="" force="true"/>
+        <env name="PRESSONE_API_KEY" value="" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

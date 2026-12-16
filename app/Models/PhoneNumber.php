@@ -12,6 +12,11 @@ class PhoneNumber extends Model
 
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return ['shared' => 'boolean'];
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';

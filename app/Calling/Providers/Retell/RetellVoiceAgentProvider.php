@@ -95,7 +95,9 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
             'general_prompt' => $spec->prompt,
             'general_tools' => $tools,
             'start_speaker' => 'agent',
-            'begin_message' => (string) ($spec->openingLine ?? ''),
+            // Outgoing calls pass their own greeting; an incoming call uses the default one.
+            'begin_message' => filled($spec->openingLine) ? '{{greeting}}' : '',
+            'default_dynamic_variables' => filled($spec->openingLine) ? ['greeting' => (string) $spec->inboundGreeting] : null,
         ];
         $llmId = $existing?->extra['llm_id'] ?? null;
 
@@ -190,6 +192,13 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
         $this->guard(fn () => $this->check($this->http()->post('/import-phone-number', $body), 'import number'));
     }
 
+    public function setInboundAgent(string $e164, ?AgentRef $agent): void
+    {
+        $this->guard(fn () => $this->check($this->http()->patch('/update-phone-number/'.$e164, [
+            'inbound_agents' => $agent ? [['agent_id' => $agent->agentId, 'weight' => 1]] : null,
+        ]), 'set answering agent'));
+    }
+
     public function deleteNumber(string $e164): void
     {
         $this->guard(function () use ($e164) {
@@ -275,7 +284,11 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
             default => CallEventType::Unknown,
         };
 
-        return new ParsedEvent("retell:{$event}:{$callId}", $type, $callId, $payload, $callId !== '' ? self::stateFromCall($call) : null);
+        $inbound = ($call['direction'] ?? null) === 'inbound'
+            ? ['from' => (string) ($call['from_number'] ?? ''), 'to' => (string) ($call['to_number'] ?? '')]
+            : null;
+
+        return new ParsedEvent("retell:{$event}:{$callId}", $type, $callId, $payload, $callId !== '' ? self::stateFromCall($call) : null, $inbound);
     }
 
     /** @param  array<string, mixed>  $call */
@@ -283,7 +296,8 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
     {
         $status = match ($call['call_status'] ?? null) {
             'ongoing' => CallStatus::InProgress,
-            'ended' => CallStatus::Completed,
+            // 'not_connected' is a call that never got through; its disconnection reason says why.
+            'ended', 'not_connected' => CallStatus::Completed,
             'error' => CallStatus::Failed,
             default => CallStatus::Dialing,
         };

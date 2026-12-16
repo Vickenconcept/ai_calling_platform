@@ -26,7 +26,7 @@ defineProps<{
     <Head title="Call" />
     <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
-            :title="`Call to ${call.contact?.name ?? call.to_number}`"
+            :title="`Call ${call.direction === 'inbound' ? 'from' : 'to'} ${call.contact?.name ?? call.to_number}`"
             :description="`${call.agent?.name ?? 'Agent'} · ${new Date(call.created_at).toLocaleString()}`"
         >
             <StatusBadge :status="call.outcome ?? call.status" />

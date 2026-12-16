@@ -24,6 +24,9 @@ class FakeVoiceAgentProvider implements VoiceAgentProvider
     /** @var list<AgentSpec> */
     public static array $agents = [];
 
+    /** @var array<string, ?string> number => answering agent id */
+    public static array $inbound = [];
+
     /** When set, startCall throws this (to test retries and the circuit breaker). */
     public static ?ProviderException $failWith = null;
 
@@ -31,6 +34,7 @@ class FakeVoiceAgentProvider implements VoiceAgentProvider
     {
         self::$calls = [];
         self::$agents = [];
+        self::$inbound = [];
         self::$failWith = null;
     }
 
@@ -69,6 +73,11 @@ class FakeVoiceAgentProvider implements VoiceAgentProvider
     }
 
     public function importNumber(string $e164, SipTrunk $trunk, ?AgentRef $outboundAgent = null): void {}
+
+    public function setInboundAgent(string $e164, ?AgentRef $agent): void
+    {
+        self::$inbound[$e164] = $agent?->agentId;
+    }
 
     public function deleteNumber(string $e164): void {}
 
@@ -126,6 +135,7 @@ class FakeVoiceAgentProvider implements VoiceAgentProvider
             $callId,
             $payload,
             new CallState($callId, $status, $payload['disconnection_reason'] ?? null, $payload['duration'] ?? null, $payload['summary'] ?? null, $payload['transcript'] ?? [], $payload['recording_url'] ?? null, $payload['analysis'] ?? []),
+            ($payload['direction'] ?? null) === 'inbound' ? ['from' => (string) ($payload['from_number'] ?? ''), 'to' => (string) ($payload['to_number'] ?? '')] : null,
         );
     }
 }

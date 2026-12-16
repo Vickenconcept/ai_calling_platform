@@ -24,7 +24,8 @@ defineProps<{
     }[];
 }>();
 const { setupTabs } = useCallingNav();
-const money = (c: number) => (c / 100).toFixed(2);
+const money = (c: number) =>
+    `${c < 0 ? '-' : ''}$${(Math.abs(c) / 100).toFixed(2)}`;
 </script>
 
 <template>
@@ -58,7 +59,24 @@ const money = (c: number) => (c / 100).toFixed(2);
                 :hint="`${money(month.spentCents)} spent`"
             />
         </div>
-        <EmptyState v-if="!entries.length" title="No usage yet" />
+        <div v-if="balanceCents <= 0" class="flex gap-3 surface p-5">
+            <span
+                class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                ><Wallet class="size-5"
+            /></span>
+            <div>
+                <h2 class="font-semibold">Your balance is empty</h2>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    Ask us to add credit to your account. It shows here as soon
+                    as it is added.
+                </p>
+            </div>
+        </div>
+        <EmptyState
+            v-if="!entries.length"
+            title="No usage yet"
+            description="Each billed call is listed here."
+        />
         <div v-else class="animate-rise overflow-x-auto surface" style="--i: 3">
             <table class="w-full text-sm">
                 <thead

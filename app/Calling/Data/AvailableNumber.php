@@ -13,5 +13,7 @@ final readonly class AvailableNumber
         public int $setupCostCents = 0,
         public array $capabilities = ['voice'],
         public ?string $providerOfferId = null,
+        /** Our idempotency reference for the order, for carriers that accept one. */
+        public ?string $reference = null,
     ) {}
 }

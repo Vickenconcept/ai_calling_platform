@@ -13,7 +13,7 @@ class CallController extends Controller
     {
         return Inertia::render('calling/LiveCalls', [
             'calls' => Call::query()->active()->with(['contact:id,name', 'campaign:id,name', 'agent:id,name'])->latest()->limit(50)
-                ->get(['id', 'campaign_id', 'contact_id', 'agent_id', 'to_number', 'from_number', 'status', 'is_test', 'started_at', 'created_at']),
+                ->get(['id', 'campaign_id', 'contact_id', 'agent_id', 'to_number', 'from_number', 'status', 'is_test', 'direction', 'started_at', 'created_at']),
         ]);
     }
 
@@ -21,7 +21,7 @@ class CallController extends Controller
     {
         return Inertia::render('calling/CallHistory', [
             'calls' => Call::query()->whereNotIn('status', ['queued', 'dialing', 'in_progress'])->with(['contact:id,name', 'campaign:id,name'])->latest()
-                ->paginate(25, ['id', 'campaign_id', 'contact_id', 'to_number', 'status', 'outcome', 'duration_seconds', 'summary', 'is_test', 'created_at']),
+                ->paginate(25, ['id', 'campaign_id', 'contact_id', 'to_number', 'status', 'outcome', 'duration_seconds', 'summary', 'is_test', 'direction', 'created_at']),
         ]);
     }
 

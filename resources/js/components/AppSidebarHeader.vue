@@ -33,10 +33,10 @@ const saveCountry = (code: string) => {
 
 <template>
     <header
-        class="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border/70 bg-background/80 px-6 backdrop-blur-md md:px-4"
+        class="sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-2 border-b border-sidebar-border/70 bg-background/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md"
     >
         <div class="flex items-center gap-2">
-            <SidebarTrigger class="-ml-1" />
+            <SidebarTrigger class="-ml-1 hidden md:inline-flex" />
             <Breadcrumbs
                 v-if="breadcrumbs && breadcrumbs.length > 0"
                 :breadcrumbs="breadcrumbs"
@@ -46,7 +46,7 @@ const saveCountry = (code: string) => {
             <CountrySelect
                 v-if="countries.length"
                 :model-value="country ?? ''"
-                class="w-48"
+                class="w-36 sm:w-48"
                 @update:model-value="saveCountry"
             />
             <Button
@@ -54,12 +54,12 @@ const saveCountry = (code: string) => {
                 size="icon"
                 class="rounded-full"
                 aria-label="Toggle theme"
-            @click="
-                updateAppearance(
-                    resolvedAppearance === 'dark' ? 'light' : 'dark',
-                )
-            "
-        >
+                @click="
+                    updateAppearance(
+                        resolvedAppearance === 'dark' ? 'light' : 'dark',
+                    )
+                "
+            >
                 <Sun v-if="resolvedAppearance === 'dark'" class="size-4" />
                 <Moon v-else class="size-4" />
             </Button>

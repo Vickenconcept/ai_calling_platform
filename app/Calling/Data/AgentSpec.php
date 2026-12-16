@@ -17,6 +17,7 @@ final readonly class AgentSpec
         public string $speakingSpeed = 'normal',
         public ?string $transferNumber = null,
         public ?string $webhookUrl = null,
+        public ?string $inboundGreeting = null,
         public bool $recordingEnabled = false,
         public array $tools = [],
         public array $options = [],

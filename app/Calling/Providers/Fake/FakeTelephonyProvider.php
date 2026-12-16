@@ -23,6 +23,12 @@ class FakeTelephonyProvider implements TelephonyProvider
     /** @var list<string> */
     public static array $bought = [];
 
+    /** @var list<string> */
+    public static array $released = [];
+
+    /** When set, buyNumber throws this (to test failure handling). */
+    public static ?\Throwable $failWith = null;
+
     /** @var list<CallRequest> */
     public static array $calls = [];
 
@@ -30,6 +36,8 @@ class FakeTelephonyProvider implements TelephonyProvider
     {
         self::$bought = [];
         self::$calls = [];
+        self::$released = [];
+        self::$failWith = null;
     }
 
     public function key(): string
@@ -68,12 +76,25 @@ class FakeTelephonyProvider implements TelephonyProvider
 
     public function buyNumber(AvailableNumber $number): PurchasedNumber
     {
+        if (self::$failWith) {
+            throw self::$failWith;
+        }
         self::$bought[] = $number->e164;
 
         return new PurchasedNumber('fake-num-'.substr(md5($number->e164), 0, 8), $number->e164, $number->country, $number->monthlyCostCents, $this->sipTrunk('x'));
     }
 
-    public function releaseNumber(string $providerNumberId): void {}
+    public function releaseNumber(string $providerNumberId): void
+    {
+        self::$released[] = $providerNumberId;
+    }
+
+    public function removeSipTrunk(string $providerNumberId, ?string $reference): void {}
+
+    public function findNumberId(string $e164): ?string
+    {
+        return in_array($e164, self::$bought, true) ? 'fake-num-'.substr(md5($e164), 0, 8) : null;
+    }
 
     public function sipTrunk(string $providerNumberId): ?SipTrunk
     {

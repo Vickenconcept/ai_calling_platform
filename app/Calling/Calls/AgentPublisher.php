@@ -36,6 +36,10 @@ class AgentPublisher
             prompt: $prompt,
             voice: $voice,
             openingLine: $agent->opening_line,
+            // A receptionist is written to answer; other opening lines assume we did the calling.
+            inboundGreeting: $agent->use_case === 'receptionist' && $agent->opening_line
+                ? $agent->fillNames($agent->opening_line)
+                : "Hello, thank you for calling {$agent->business_name}. This is {$agent->name}. How can I help you?",
             speakingSpeed: $agent->speaking_speed,
             transferNumber: $agent->transfer_number,
             webhookUrl: $webhookBase !== '' ? $webhookBase.'/webhooks/voice/'.$provider->key() : null,

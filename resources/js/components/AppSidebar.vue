@@ -6,6 +6,8 @@ import {
     Megaphone,
     PhoneCall,
     Settings2,
+    ShieldCheck,
+    UserCog,
     Users,
 } from '@lucide/vue';
 import { computed } from 'vue';
@@ -32,7 +34,7 @@ const dashboardUrl = computed(() =>
     page.props.currentTeam ? dashboard(page.props.currentTeam.slug).url : '/',
 );
 
-const { base, isActive } = useCallingNav();
+const { base, path, isActive } = useCallingNav();
 const c = computed(() => `${base.value}/calling`);
 
 const homeItems = computed<NavItem[]>(() => [
@@ -81,11 +83,28 @@ const workspaceItems = computed<NavItem[]>(() => [
         ),
     },
 ]);
+const adminItems = computed<NavItem[]>(() => [
+    {
+        title: 'Customers',
+        href: '/admin/users',
+        icon: UserCog,
+        isActive: isActive('/admin/users'),
+    },
+    {
+        title: 'Platform',
+        href: '/admin/numbers',
+        icon: ShieldCheck,
+        // The whole segment: a workspace address can begin with "admin" too.
+        isActive:
+            /^\/admin(\/|$)/.test(path.value) &&
+            !path.value.startsWith('/admin/users'),
+    },
+]);
 </script>
 
 <template>
     <Sidebar collapsible="icon" variant="inset">
-        <SidebarHeader>
+        <SidebarHeader class="pt-[calc(0.5rem+env(safe-area-inset-top))]">
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
@@ -106,9 +125,14 @@ const workspaceItems = computed<NavItem[]>(() => [
             <NavMain label="Home" :items="homeItems" />
             <NavMain label="Calling" :items="callingItems" />
             <NavMain label="Workspace" :items="workspaceItems" />
+            <NavMain
+                v-if="page.props.auth.isAdmin"
+                label="Administration"
+                :items="adminItems"
+            />
         </SidebarContent>
 
-        <SidebarFooter>
+        <SidebarFooter class="pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
             <NavUser />
         </SidebarFooter>
     </Sidebar>

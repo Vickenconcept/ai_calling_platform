@@ -5,6 +5,7 @@ namespace App\Calling\Campaigns;
 use App\Calling\Calls\CallPlacer;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Enums\CallStatus;
+use App\Calling\Numbers\CallingNumbers;
 use App\Jobs\PlaceCallJob;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -21,7 +22,11 @@ use Illuminate\Support\Str;
  */
 class CampaignScheduler
 {
-    public function __construct(private readonly ComplianceGate $gate, private readonly CallPlacer $placer) {}
+    public function __construct(
+        private readonly ComplianceGate $gate,
+        private readonly CallPlacer $placer,
+        private readonly CallingNumbers $numbers,
+    ) {}
 
     /** @return array{queued: int, blocked: int, deferred: int} */
     public function dispatchDue(?CarbonInterface $now = null): array
@@ -34,7 +39,7 @@ class CampaignScheduler
         Campaign::withoutGlobalScopes()
             ->where('status', 'running')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
-            ->with(['agent', 'phoneNumber'])
+            ->with('agent')
             ->each(function (Campaign $campaign) use (&$stats, $now) {
                 foreach ($this->dispatchForCampaign($campaign, $now) as $k => $v) {
                     $stats[$k] += $v;
@@ -51,9 +56,11 @@ class CampaignScheduler
         $now = $now ? Carbon::instance($now) : now();
         $stats = ['queued' => 0, 'blocked' => 0, 'deferred' => 0];
 
-        if (! $campaign->agent || $campaign->agent->status !== 'published' || ! $campaign->phoneNumber || ! $campaign->phoneNumber->isActive()) {
+        $available = $this->numbers->available($campaign->team_id);
+        if (! $campaign->agent || $campaign->agent->status !== 'published' || $available->isEmpty()) {
             return $stats; // not ready: waits, nothing is dialed
         }
+        $chosen = $campaign->phone_number_id;
 
         $slots = $this->slots($campaign, $now);
         if ($slots <= 0) {
@@ -70,6 +77,8 @@ class CampaignScheduler
             if ($slots <= 0) {
                 break;
             }
+            // The compliance check and the call both use the number picked for this person.
+            $campaign->setRelation('phoneNumber', $this->numbers->forCall($campaign->team_id, $chosen, (string) $cc->contact?->phone_e164, $available));
             $decision = $this->gate->check($campaign, $cc, $cc->contact, $now);
 
             if ($decision->blocked()) {

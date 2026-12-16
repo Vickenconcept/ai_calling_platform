@@ -1,7 +1,13 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\Admin\NumberController;
+use App\Http\Controllers\Admin\ServiceController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Teams\TeamInvitationController;
+use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Support\Facades\Route;
@@ -19,5 +25,32 @@ Route::middleware(['auth'])->group(function () {
     Route::post('invitations/{invitation}/accept', [TeamInvitationController::class, 'accept'])->name('invitations.accept');
     Route::delete('invitations/{invitation}', [TeamInvitationController::class, 'decline'])->name('invitations.decline');
 });
+
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePlatformAdmin::class])->group(function () {
+    Route::get('/', [AdminController::class, 'index'])->name('index');
+    Route::put('settings', [AdminController::class, 'settings'])->name('settings');
+    Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');
+
+    Route::get('numbers', [NumberController::class, 'index'])->name('numbers.index');
+    Route::put('numbers/settings', [NumberController::class, 'settings'])->name('numbers.settings');
+    Route::post('numbers/{number}/connect', [NumberController::class, 'connect'])->middleware('throttle:10,1')->name('numbers.connect');
+    Route::delete('numbers/{number}', [NumberController::class, 'destroy'])->name('numbers.destroy');
+    Route::put('numbers/{number}', [NumberController::class, 'share'])->name('numbers.share');
+    Route::put('workspaces/{team:id}/own-numbers', [NumberController::class, 'ownNumbers'])->name('workspaces.own-numbers');
+
+    Route::get('services', [ServiceController::class, 'index'])->name('services.index');
+    Route::put('services/{team:id}/{kind}/{provider}', [ServiceController::class, 'update'])->name('services.update');
+
+    Route::get('users', [UserController::class, 'index'])->name('users.index');
+    Route::post('users', [UserController::class, 'store'])->name('users.store');
+    Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
+    Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::put('users/{user}/suspension', [UserController::class, 'suspend'])->name('users.suspend');
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('users.impersonate');
+});
+
+// Outside the admin group: while impersonating, the signed-in user is the customer.
+Route::post('impersonation/stop', [ImpersonationController::class, 'stop'])->middleware('auth')->name('impersonation.stop');
 
 require __DIR__.'/settings.php';

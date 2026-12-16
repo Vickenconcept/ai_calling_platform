@@ -54,6 +54,13 @@ interface VoiceAgentProvider
      */
     public function importNumber(string $e164, SipTrunk $trunk, ?AgentRef $outboundAgent = null): void;
 
+    /**
+     * Who picks up when someone calls an imported number; null means nobody.
+     *
+     * @throws ProviderException
+     */
+    public function setInboundAgent(string $e164, ?AgentRef $agent): void;
+
     /** @throws ProviderException */
     public function deleteNumber(string $e164): void;
 

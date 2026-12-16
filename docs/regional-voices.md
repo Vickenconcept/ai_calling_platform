@@ -16,4 +16,4 @@ confirmation, not code):**
 1. Audition Retell's voice list and any imported third-party voices (ElevenLabs/Cartesia custom voices) for Nigerian English; fill in `voice_id`.
 2. Test whether Retell's multilingual mode handles Pidgin acceptably.
 3. For Yoruba, Igbo and Hausa evaluate a second voice-agent provider (register it as another `VoiceAgentProvider`), or a custom voice/ASR pipeline.
-4. Confirm each carrier (KrosAI, PressOne) can reach Retell over SIP with acceptable audio quality and latency from Nigeria.
+4. Confirm with a live call that PressOne Signals can reach Retell over SIP with acceptable audio quality and latency from Nigeria.

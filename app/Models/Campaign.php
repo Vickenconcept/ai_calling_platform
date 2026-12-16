@@ -19,6 +19,14 @@ class Campaign extends Model
         return ['calling_days' => 'array', 'starts_at' => 'datetime', 'ends_at' => 'datetime'];
     }
 
+    /** @param  list<int>  $contactIds  Already checked to belong to this workspace. */
+    public function attachContacts(array $contactIds): void
+    {
+        foreach ($contactIds as $id) {
+            CampaignContact::firstOrCreate(['campaign_id' => $this->id, 'contact_id' => $id], ['team_id' => $this->team_id]);
+        }
+    }
+
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class);

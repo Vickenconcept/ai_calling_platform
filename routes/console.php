@@ -2,10 +2,12 @@
 
 use App\Jobs\DispatchDueCampaignsJob;
 use App\Jobs\DispatchOutboxJob;
+use App\Jobs\SyncNumberOrdersJob;
 use App\Models\TeamInvitation;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::job(new DispatchDueCampaignsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new DispatchOutboxJob)->everyMinute()->withoutOverlapping();
+Schedule::job(new SyncNumberOrdersJob)->everyFiveMinutes()->withoutOverlapping();
 // Starter-kit housekeeping: drop team invitations that have expired.
 Schedule::call(fn () => TeamInvitation::query()->whereNotNull('expires_at')->where('expires_at', '<', now())->delete())->daily()->name('prune-expired-team-invitations');

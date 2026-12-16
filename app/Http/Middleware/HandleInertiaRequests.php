@@ -43,13 +43,15 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $user,
+                'isAdmin' => (bool) $user?->isPlatformAdmin(),
             ],
+            'impersonating' => fn () => $request->hasSession() && $request->session()->has('impersonator_id'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'currentTeam' => fn () => $user?->currentTeam ? $user->toUserTeam($user->currentTeam) : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
-                'numbers_found' => $request->session()->get('numbers_found'),
+                'number_search' => $request->session()->get('number_search'),
                 'import_errors' => $request->session()->get('import_errors'),
             ],
             // Home country is only a default for what is shown first; every country stays selectable.

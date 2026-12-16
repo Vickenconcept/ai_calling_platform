@@ -4,6 +4,7 @@ namespace App\Calling\Compliance;
 
 use App\Calling\Billing\Credits;
 use App\Calling\Enums\ConsentStatus;
+use App\Calling\Numbers\NumberRouting;
 use App\Calling\Support\PhoneRegions;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -25,7 +26,7 @@ use Illuminate\Support\Carbon;
  */
 class ComplianceGate
 {
-    public function __construct(private readonly Credits $credits) {}
+    public function __construct(private readonly Credits $credits, private readonly NumberRouting $routing) {}
 
     public function check(Campaign $campaign, CampaignContact $cc, Contact $contact, ?CarbonInterface $now = null, ?int $ignoreCallId = null): GateDecision
     {
@@ -69,6 +70,9 @@ class ComplianceGate
             if ($allowed && ! in_array($country, $allowed, true)) {
                 return GateDecision::block('country_not_allowed');
             }
+        }
+        if ($campaign->phoneNumber && ! $this->routing->canCall($campaign->phoneNumber->telephony_provider, $country)) {
+            return GateDecision::block('number_cannot_reach_country');
         }
         if ($cc->attempts >= $campaign->max_attempts) {
             return GateDecision::block('max_attempts');

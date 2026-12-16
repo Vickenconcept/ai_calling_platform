@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { Clock, Pause, Play, Plus } from '@lucide/vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Bot, Clock, Pause, Phone, Play, Plus, UserPlus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
+import TestCallModal from '@/components/calling/TestCallModal.vue';
+import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,6 +28,8 @@ type Row = {
     calling_hours_start: string;
     calling_hours_end: string;
     timezone: string;
+    agent_id: number;
+    phone_number_id: number;
 };
 const props = defineProps<{
     campaigns: Row[];
@@ -33,6 +37,8 @@ const props = defineProps<{
     numbers: { id: number; e164: string; label: string | null }[];
     defaults: Record<string, string | number | number[]>;
     contactCount: number;
+    contacts: { id: number; name: string | null }[];
+    testNumber: string | null;
 }>();
 const { teamUrl } = useTeamUrl();
 const open = ref(false);
@@ -44,7 +50,7 @@ const { info } = useRegion();
 const form = useForm({
     name: '',
     agent_id: '',
-    phone_number_id: '',
+    phone_number_id: 'auto',
     timezone: info.value?.tz ?? String(d.timezone),
     calling_hours_start: String(d.calling_hours_start),
     calling_hours_end: String(d.calling_hours_end),
@@ -68,33 +74,50 @@ const days = [
 const agentOptions = computed(() =>
     props.agents.map((a) => ({ value: String(a.id), label: a.name })),
 );
-const numberOptions = computed(() =>
-    props.numbers.map((n) => ({
+const numberOptions = computed(() => [
+    { value: 'auto', label: 'Automatic' },
+    ...props.numbers.map((n) => ({
         value: String(n.id),
         label: n.label ? `${n.label} (${n.e164})` : n.e164,
     })),
-);
+]);
 const toggleDay = (n: number) =>
     (form.calling_days = form.calling_days.includes(n)
         ? form.calling_days.filter((x) => x !== n)
         : [...form.calling_days, n].sort());
 const basicsReady = computed(
-    () => !!form.name && !!form.agent_id && !!form.phone_number_id,
+    () => !!form.name && !!form.agent_id && props.numbers.length > 0,
 );
 const errors = computed(() => Object.values(form.errors));
+
+const testing = ref<{ id: number; name: string } | null>(null);
+const testLine = ref<number | null>(null);
+const test = (c?: Row) => {
+    testLine.value = c?.phone_number_id ?? null;
+    testing.value =
+        props.agents.find((a) => a.id === c?.agent_id) ??
+        props.agents[0] ??
+        null;
+};
 
 const startNew = () => {
     step.value = 0;
     open.value = true;
 };
 const create = () =>
-    form.post(teamUrl('/calling/campaigns'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            open.value = false;
-            form.reset('name');
-        },
-    });
+    form
+        .transform((data) => ({
+            ...data,
+            phone_number_id:
+                data.phone_number_id === 'auto' ? null : data.phone_number_id,
+        }))
+        .post(teamUrl('/calling/campaigns'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                open.value = false;
+                form.reset('name');
+            },
+        });
 const act = (c: Row, action: 'start' | 'pause') =>
     router.post(
         teamUrl(`/calling/campaigns/${c.id}/${action}`),
@@ -113,6 +136,14 @@ const progress = (c: Row) =>
             description="Call a list on a schedule, with retries and safe limits."
         >
             <Button
+                v-if="agents.length"
+                variant="outline"
+                class="rounded-full"
+                @click="test()"
+                ><Phone />Test call</Button
+            >
+            <Button
+                v-if="campaigns.length"
                 class="rounded-full shadow-lg shadow-primary/30"
                 @click="startNew"
                 ><Plus />New campaign</Button
@@ -122,9 +153,25 @@ const progress = (c: Row) =>
         <EmptyState
             v-if="!campaigns.length"
             title="No campaigns yet"
-            description="You need a published agent, a phone number and contacts."
+            :description="
+                !agents.length
+                    ? 'First, set your agent live: open AI Agents and press Go live.'
+                    : !contactCount
+                      ? 'Next, add the people your agent should call.'
+                      : 'A campaign calls your contacts for you.'
+            "
         >
-            <Button class="rounded-full" @click="startNew"
+            <Button v-if="!agents.length" as-child class="rounded-full"
+                ><Link :href="teamUrl('/calling/agents')"
+                    ><Bot />Go to AI Agents</Link
+                ></Button
+            >
+            <Button v-else-if="!contactCount" as-child class="rounded-full"
+                ><Link :href="teamUrl('/calling/contacts')"
+                    ><UserPlus />Add contacts</Link
+                ></Button
+            >
+            <Button v-else class="rounded-full" @click="startNew"
                 ><Plus />New campaign</Button
             >
         </EmptyState>
@@ -158,7 +205,7 @@ const progress = (c: Row) =>
                     <span>{{ c.completed }} / {{ c.total }} done</span
                     ><span>{{ c.pending }} waiting</span>
                 </div>
-                <div class="mt-4">
+                <div class="mt-4 flex gap-2">
                     <Button
                         v-if="c.status !== 'running'"
                         size="sm"
@@ -174,9 +221,27 @@ const progress = (c: Row) =>
                         @click="act(c, 'pause')"
                         ><Pause />Pause</Button
                     >
+                    <Button
+                        v-if="agents.some((a) => a.id === c.agent_id)"
+                        size="sm"
+                        variant="outline"
+                        class="rounded-full"
+                        @click="test(c)"
+                        ><Phone />Test call</Button
+                    >
                 </div>
             </div>
         </div>
+
+        <TestCallModal
+            :agent="testing"
+            :agents="agents"
+            :numbers="numbers"
+            :number-id="testLine"
+            :contacts="contacts"
+            :saved-number="testNumber"
+            @close="testing = null"
+        />
 
         <AppModal
             v-model:open="open"
@@ -217,7 +282,7 @@ const progress = (c: Row) =>
                     />
                 </div>
                 <div class="grid gap-2">
-                    <Label>Agent (published)</Label
+                    <Label>Agent (live ones only)</Label
                     ><SelectField
                         v-model="form.agent_id"
                         :options="agentOptions"
@@ -229,16 +294,18 @@ const progress = (c: Row) =>
                     ><SelectField
                         v-model="form.phone_number_id"
                         :options="numberOptions"
-                        placeholder="Choose a number"
+                        placeholder="Automatic"
                     />
+                    <p
+                        v-if="!numbers.length"
+                        class="text-sm text-muted-foreground"
+                    >
+                        No number is ready to call from yet.
+                    </p>
                 </div>
                 <label class="flex items-center gap-2 text-sm sm:col-span-2"
-                    ><input
-                        v-model="form.all_contacts"
-                        type="checkbox"
-                        class="accent-primary"
-                    />
-                    Add all {{ contactCount }} contacts</label
+                    ><Toggle v-model="form.all_contacts" /> Add all
+                    {{ contactCount }} contacts</label
                 >
             </div>
             <div

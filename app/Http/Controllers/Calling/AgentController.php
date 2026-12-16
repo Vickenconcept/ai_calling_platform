@@ -3,16 +3,24 @@
 namespace App\Http\Controllers\Calling;
 
 use App\Calling\Calls\AgentPublisher;
+use App\Calling\Calls\AgentRemover;
 use App\Calling\Calls\TestCallService;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Exceptions\TestCallRefused;
+use App\Calling\Numbers\CallingNumbers;
 use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Support\CustomerMessage;
+use App\Calling\Support\PhoneRegions;
 use App\Calling\Voice\VoiceProfileCatalog;
 use App\Calling\Voice\VoiceProfileResolver;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Calling\SaveAgentRequest;
 use App\Models\Agent;
+use App\Models\CallingSetting;
+use App\Models\Contact;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,58 +28,116 @@ class AgentController extends Controller
 {
     public function index(Request $request, VoiceProfileCatalog $catalog, VoiceProfileResolver $resolver, ProviderRegistry $registry): Response
     {
-        $provider = $registry->voiceAgentFor($request->attributes->get('team')->id)->key();
+        try {
+            $provider = $registry->voiceAgentFor($request->attributes->get('team')->id)->key();
+        } catch (ProviderNotConfigured) {
+            // The page still opens without a key; publishing is what explains what is missing.
+            $provider = (string) config('calling.default_voice_provider');
+        }
 
         return Inertia::render('calling/Agents', [
-            'agents' => Agent::query()->latest()->get(['id', 'name', 'business_name', 'use_case', 'voice_profile_id', 'status', 'version', 'voice_provider', 'opening_line', 'objective']),
+            'testNumber' => CallingSetting::forTeam($request->attributes->get('team')->id)->test_number,
+            'numbers' => app(CallingNumbers::class)->available($request->attributes->get('team')->id)
+                ->map->only(['id', 'e164', 'label'])->values(),
+            'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
+            'agents' => Agent::query()->latest()->get(['id', 'name', 'business_name', 'use_case', 'voice_profile_id', 'status', 'version', 'voice_provider', 'opening_line', 'objective', 'knowledge', 'qualification_questions', 'restrictions', 'transfer_number', 'personality', 'speaking_speed']),
+            'templates' => config('agent_templates'),
             'countryLanguages' => array_map(fn (array $c) => $c['languages'], config('countries')),
             'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'languages' => $p->languages, 'support' => $resolver->resolve($p->id, $provider)->support], $catalog->all()),
         ]);
     }
 
-    public function store(Request $request)
+    /** Saving puts the agent live: there is no separate step to remember. */
+    public function store(SaveAgentRequest $request, AgentPublisher $publisher)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:191'],
-            'business_name' => ['required', 'string', 'max:191'],
-            'use_case' => ['required', 'string', 'max:60'],
-            'objective' => ['nullable', 'string', 'max:2000'],
-            'voice_profile_id' => ['nullable', 'string', 'max:60'],
-            'opening_line' => ['nullable', 'string', 'max:500'],
-            'transfer_number' => ['nullable', 'string', 'max:32'],
-        ]);
+        $agent = Agent::create($request->validated());
 
-        Agent::create($data);
+        try {
+            $warnings = $publisher->publish($agent->refresh());
+        } catch (ProviderNotConfigured|ProviderException $e) {
+            report($e);
 
-        return back()->with('success', 'Agent saved. Publish it to make it callable.');
+            return back()->with('error', 'Saved, but it is not live yet. Press Go live to try again.');
+        }
+
+        return back()->with('success', 'Your agent is live.'.($warnings ? ' '.implode(' ', $warnings) : ''));
     }
 
-    public function publish(Agent $agent, AgentPublisher $publisher)
+    /** A published agent is pushed to the voice provider again, so what you see is what it says. */
+    public function update(SaveAgentRequest $request, Agent $agent, AgentPublisher $publisher)
+    {
+        $agent->update($request->validated());
+
+        if ($agent->status !== 'published') {
+            return back()->with('success', 'Agent saved.');
+        }
+
+        try {
+            $warnings = $publisher->publish($agent);
+        } catch (ProviderNotConfigured|ProviderException $e) {
+            report($e);
+
+            return back()->with('error', 'Saved, but the live agent could not be updated. Press Republish to try again.');
+        }
+
+        return back()->with('success', 'Agent saved and updated.'.($warnings ? ' '.implode(' ', $warnings) : ''));
+    }
+
+    public function publish(Request $request, Agent $agent, AgentPublisher $publisher)
     {
         try {
             $warnings = $publisher->publish($agent);
         } catch (ProviderNotConfigured|ProviderException $e) {
-            return back()->with('error', $e->getMessage());
+            report($e);
+
+            return back()->with('error', CustomerMessage::for($request->user(), $e));
         }
 
         return back()->with('success', 'Agent published.'.($warnings ? ' '.implode(' ', $warnings) : ''));
     }
 
-    /** Calls the owner's own saved number. There is no way to pass a destination. */
+    /**
+     * Calls the owner's own saved number. A number typed in the test window is saved first, and only
+     * when the owner confirms it is theirs; there is no way to pass any other destination.
+     */
     public function testCall(Request $request, Agent $agent, TestCallService $tests)
     {
-        try {
-            $tests->start($request->attributes->get('team')->id, $agent);
-        } catch (TestCallRefused $e) {
-            return back()->with('error', $e->getMessage());
+        $teamId = $request->attributes->get('team')->id;
+        if ($request->filled('test_number')) {
+            $request->validate(['test_number' => ['string', 'max:32'], 'confirm_test_number' => ['accepted']]);
+            $settings = CallingSetting::forTeam($teamId);
+            $number = PhoneRegions::normalize($request->string('test_number')->toString(), $settings->country)
+                ?? throw ValidationException::withMessages(['test_number' => 'Enter your phone number with + and the country code.']);
+            $settings->forceFill(['test_number' => $number, 'test_number_confirmed_at' => now()])->save();
         }
 
-        return back()->with('success', 'Test call queued. Your phone will ring shortly.');
+        $choice = $request->validate(['phone_number_id' => ['nullable', 'integer'], 'contact_id' => ['nullable', 'integer']]);
+
+        try {
+            $call = $tests->start($teamId, $agent, $choice['phone_number_id'] ?? null, $choice['contact_id'] ?? null);
+        } catch (TestCallRefused|ProviderNotConfigured $e) {
+            $message = $e instanceof TestCallRefused ? $e->getMessage() : CustomerMessage::for($request->user(), $e);
+            if ($request->expectsJson()) {
+                throw ValidationException::withMessages(['call' => $message]);
+            }
+
+            return back()->with('error', $message);
+        }
+
+        return $request->expectsJson()
+            ? response()->json(['id' => $call->id])
+            : back()->with('success', 'Test call queued. Your phone will ring shortly.');
     }
 
-    public function destroy(Agent $agent)
+    public function destroy(Agent $agent, AgentRemover $remover)
     {
-        $agent->delete();
+        try {
+            $remover->remove($agent);
+        } catch (ProviderException|ProviderNotConfigured $e) {
+            report($e);
+
+            return back()->with('error', 'Could not stop this agent answering your number. Try again.');
+        }
 
         return back();
     }

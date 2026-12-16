@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { Head, useForm } from '@inertiajs/vue3';
+import PageHeader from '@/components/calling/PageHeader.vue';
+import SectionTabs from '@/components/calling/SectionTabs.vue';
+import StatusBadge from '@/components/calling/StatusBadge.vue';
+import Toggle from '@/components/calling/Toggle.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useCallingNav } from '@/composables/useCallingNav';
+
+const { adminTabs } = useCallingNav();
+
+defineOptions({
+    layout: { breadcrumbs: [{ title: 'Platform', href: '/admin/numbers' }] },
+});
+
+const props = defineProps<{
+    settings: {
+        price_cents_per_minute: number;
+        number_monthly_cents: number;
+        number_markup_percent: number;
+        calls_paused: boolean;
+    };
+    services: { label: string; role: string; ready: boolean }[];
+}>();
+
+// Prices are typed in dollars and stored in cents.
+const form = useForm({
+    per_minute: props.settings.price_cents_per_minute / 100,
+    number_monthly: props.settings.number_monthly_cents / 100,
+    number_markup_percent: props.settings.number_markup_percent,
+    calls_paused: props.settings.calls_paused,
+});
+const save = () =>
+    form
+        .transform(({ per_minute, number_monthly, ...data }) => ({
+            ...data,
+            price_cents_per_minute: Math.round(Number(per_minute) * 100),
+            number_monthly_cents: Math.round(Number(number_monthly) * 100),
+        }))
+        .put('/admin/settings', { preserveScroll: true });
+</script>
+
+<template>
+    <Head title="Prices" />
+    <div class="flex flex-1 flex-col gap-6 p-6">
+        <PageHeader
+            title="Platform"
+            description="Prices and the emergency stop."
+        />
+        <div><SectionTabs :tabs="adminTabs" /></div>
+
+        <div class="grid gap-6 lg:grid-cols-3">
+            <form
+                class="grid gap-4 surface p-6 lg:col-span-2"
+                @submit.prevent="save"
+            >
+                <h2 class="text-lg font-semibold">Prices</h2>
+                <div class="grid items-end gap-4 sm:grid-cols-3">
+                    <div class="grid gap-2">
+                        <Label>Per call minute ($)</Label>
+                        <Input
+                            v-model="form.per_minute"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Lowest number price per month ($)</Label>
+                        <Input
+                            v-model="form.number_monthly"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Markup on number cost (%)</Label>
+                        <Input
+                            v-model="form.number_markup_percent"
+                            type="number"
+                            min="0"
+                        />
+                    </div>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    A number sells for the supplier's cost plus the markup, and
+                    never below the lowest price.
+                </p>
+                <label class="flex items-center gap-2 text-sm">
+                    <Toggle v-model="form.calls_paused" />
+                    Stop all calls on the platform
+                </label>
+                <p
+                    v-for="(message, key) in form.errors"
+                    :key="key"
+                    role="alert"
+                    class="text-sm text-destructive"
+                >
+                    {{ message }}
+                </p>
+                <div>
+                    <Button
+                        type="submit"
+                        class="rounded-full"
+                        :disabled="form.processing"
+                        >Save</Button
+                    >
+                </div>
+            </form>
+
+            <div class="surface p-6">
+                <h2 class="mb-3 text-lg font-semibold">Services</h2>
+                <ul class="space-y-3">
+                    <li
+                        v-for="s in services"
+                        :key="s.label"
+                        class="flex items-center justify-between gap-2 text-sm"
+                    >
+                        <span>
+                            <span class="font-medium">{{ s.label }}</span>
+                            <span class="block text-muted-foreground">{{
+                                s.role
+                            }}</span>
+                        </span>
+                        <StatusBadge
+                            :status="s.ready ? 'active' : 'needs_setup'"
+                        />
+                    </li>
+                </ul>
+                <p class="mt-4 text-sm text-muted-foreground">
+                    API keys are set in .env.
+                </p>
+            </div>
+        </div>
+    </div>
+</template>

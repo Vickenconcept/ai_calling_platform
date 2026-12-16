@@ -1,7 +1,13 @@
 import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
-export type Tab = { label: string; href: string; match: string };
+export type Tab = {
+    label: string;
+    href: string;
+    match: string;
+    /** Active only on this very page, for a tab whose path starts the others'. */
+    exact?: boolean;
+};
 
 /** One definition of the product's sections, shared by the sidebar and the in-page tab bars. */
 export function useCallingNav() {
@@ -28,7 +34,7 @@ export function useCallingNav() {
             match: '/calling/numbers',
         },
         {
-            label: 'Integrations',
+            label: 'Settings',
             href: `${base.value}/calling/integrations`,
             match: '/calling/integrations',
         },
@@ -39,8 +45,18 @@ export function useCallingNav() {
         },
     ]);
 
+    const adminTabs: Tab[] = [
+        { label: 'Numbers', href: '/admin/numbers', match: '/admin/numbers' },
+        { label: 'Prices', href: '/admin', match: '/admin', exact: true },
+        {
+            label: 'Services',
+            href: '/admin/services',
+            match: '/admin/services',
+        },
+    ];
+
     const isActive = (...matches: string[]) =>
         matches.some((m) => path.value.includes(m));
 
-    return { base, callTabs, setupTabs, isActive };
+    return { base, path, callTabs, setupTabs, adminTabs, isActive };
 }

@@ -52,8 +52,27 @@ interface TelephonyProvider
     /** @throws UnsupportedOperation|ProviderException */
     public function releaseNumber(string $providerNumberId): void;
 
-    /** SIP details a voice-agent provider needs to dial through this number. Null when the provider has no SIP route. */
+    /**
+     * SIP details a voice-agent provider needs to dial through this number, creating the route at the
+     * carrier if it needs one. Null when the provider has no SIP route.
+     *
+     * @throws ProviderException
+     */
     public function sipTrunk(string $providerNumberId): ?SipTrunk;
+
+    /**
+     * Undoes whatever sipTrunk() created. `reference` is the SipTrunk reference it returned.
+     *
+     * @throws ProviderException
+     */
+    public function removeSipTrunk(string $providerNumberId, ?string $reference): void;
+
+    /**
+     * The carrier's id for a number this account holds, or null. Used to recover a purchase whose reply was lost.
+     *
+     * @throws ProviderException
+     */
+    public function findNumberId(string $e164): ?string;
 
     /**
      * Carrier-originated call (for setups where the carrier dials and bridges to the agent).

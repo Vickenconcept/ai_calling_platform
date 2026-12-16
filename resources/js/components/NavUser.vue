@@ -18,7 +18,8 @@ import UserMenuContent from '@/components/UserMenuContent.vue';
 import type { Team } from '@/types';
 
 const page = usePage();
-const user = page.props.auth.user;
+// The sidebar outlives a visit, and the user changes when an admin signs in as someone.
+const user = computed(() => page.props.auth.user);
 const { isMobile, state } = useSidebar();
 
 const currentTeam = computed(() => page.props.currentTeam as Team | null);

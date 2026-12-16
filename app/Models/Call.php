@@ -34,6 +34,12 @@ class Call extends Model
         return $this->belongsTo(Contact::class);
     }
 
+    /** Who a test call pretends to be ringing. */
+    public function practiceContact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class, 'practice_contact_id');
+    }
+
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class);
@@ -47,6 +53,6 @@ class Call extends Model
     /** Test calls do not count against campaign limits. */
     public function scopeCountsAsCall($query)
     {
-        return $query->where('is_test', false)->where('status', '!=', 'cancelled');
+        return $query->where('is_test', false)->where('direction', 'outbound')->where('status', '!=', 'cancelled');
     }
 }

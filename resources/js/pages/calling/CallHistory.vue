@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
+import { ChevronRight, PhoneCall } from '@lucide/vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
+import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
@@ -14,7 +16,14 @@ defineProps<{ calls: Paginated<CallRow> }>();
 const { callTabs } = useCallingNav();
 const { teamUrl } = useTeamUrl();
 const duration = (s: number | null) =>
-    s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '—';
+    s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+const when = (iso: string) =>
+    new Date(iso).toLocaleString('en', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
 const goTo = (page: number) => router.get(teamUrl('/calling/calls'), { page });
 </script>
 
@@ -26,57 +35,66 @@ const goTo = (page: number) => router.get(teamUrl('/calling/calls'), { page });
             description="Every finished call with its recording, transcript and summary."
         />
         <div><SectionTabs :tabs="callTabs" /></div>
-        <EmptyState v-if="!calls.data.length" title="No finished calls yet" />
-        <div v-else class="animate-rise overflow-x-auto surface">
-            <table class="w-full text-sm">
-                <thead
-                    class="bg-muted/50 text-left text-xs tracking-wide text-muted-foreground uppercase"
-                >
-                    <tr>
-                        <th class="px-5 py-3">When</th>
-                        <th class="px-5 py-3">Contact</th>
-                        <th class="px-5 py-3">Outcome</th>
-                        <th class="px-5 py-3">Length</th>
-                        <th class="px-5 py-3">Summary</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="c in calls.data"
-                        :key="c.id"
-                        class="border-t transition-colors hover:bg-accent/50"
+        <EmptyState
+            v-if="!calls.data.length"
+            title="No finished calls yet"
+            description="Each call lands here with its recording and summary."
+        >
+            <Button as-child class="rounded-full"
+                ><Link :href="teamUrl('/calling/campaigns')"
+                    ><PhoneCall />Start calling</Link
+                ></Button
+            >
+        </EmptyState>
+        <div v-else class="animate-rise surface">
+            <ul class="divide-y">
+                <li v-for="c in calls.data" :key="c.id">
+                    <Link
+                        :href="teamUrl(`/calling/calls/${c.id}`)"
+                        class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40 sm:px-5"
                     >
-                        <td class="px-5 py-3">
-                            <Link
-                                :href="teamUrl(`/calling/calls/${c.id}`)"
-                                class="font-medium text-primary underline-offset-4 hover:underline"
+                        <InitialsAvatar
+                            :name="c.contact?.name ?? c.to_number"
+                        />
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate font-medium"
+                                >{{ c.contact?.name ?? c.to_number
+                                }}<span
+                                    v-if="c.is_test"
+                                    class="ml-1 text-xs text-muted-foreground"
+                                    >(test)</span
+                                ></span
+                            >
+                            <span
+                                class="block truncate text-sm text-muted-foreground"
                                 >{{
-                                    new Date(c.created_at).toLocaleString()
-                                }}</Link
+                                    [
+                                        c.direction === 'inbound'
+                                            ? 'Incoming'
+                                            : null,
+                                        when(c.created_at),
+                                        duration(c.duration_seconds),
+                                        c.summary,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')
+                                }}</span
                             >
-                        </td>
-                        <td class="px-5 py-3">
-                            {{ c.contact?.name ?? c.to_number
-                            }}<span
-                                v-if="c.is_test"
-                                class="ml-1 text-xs text-muted-foreground"
-                                >(test)</span
-                            >
-                        </td>
-                        <td class="px-5 py-3">
-                            <StatusBadge :status="c.outcome ?? c.status" />
-                        </td>
-                        <td class="px-5 py-3 tabular-nums">
-                            {{ duration(c.duration_seconds) }}
-                        </td>
-                        <td
-                            class="max-w-xs truncate px-5 py-3 text-muted-foreground"
-                        >
-                            {{ c.summary ?? '—' }}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+                            <StatusBadge
+                                class="mt-1 sm:!hidden"
+                                :status="c.outcome ?? c.status"
+                            />
+                        </span>
+                        <StatusBadge
+                            class="!hidden sm:!inline-flex"
+                            :status="c.outcome ?? c.status"
+                        />
+                        <ChevronRight
+                            class="size-4 shrink-0 text-muted-foreground"
+                        />
+                    </Link>
+                </li>
+            </ul>
             <div
                 v-if="calls.last_page > 1"
                 class="flex items-center justify-end gap-2 border-t p-3 text-sm"

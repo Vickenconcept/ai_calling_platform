@@ -10,5 +10,6 @@ final readonly class SipTrunk
         public ?string $username = null,
         public ?string $password = null,
         public string $transport = 'TCP',
+        public ?string $reference = null,
     ) {}
 }

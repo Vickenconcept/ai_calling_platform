@@ -36,7 +36,7 @@ class ProcessProviderEventJob implements ShouldQueue
 
         try {
             $provider = $ingestor->provider(ProviderKind::from($event->kind), $event->provider, $event->team_id);
-            $processor->process($provider->parseWebhook((array) $event->payload));
+            $processor->process($provider->parseWebhook((array) $event->payload), $event->team_id);
         } catch (Throwable $e) {
             $event->forceFill(['status' => 'failed', 'attempts' => $event->attempts + 1, 'error' => mb_substr($e->getMessage(), 0, 500)])->save();
 

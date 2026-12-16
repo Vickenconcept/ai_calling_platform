@@ -75,6 +75,8 @@ export default defineConfigWithVueTs(
     {
         ignores: [
             'vendor',
+            'android',
+            'mobile',
             'node_modules',
             'public',
             'bootstrap/ssr',

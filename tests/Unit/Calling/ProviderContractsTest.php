@@ -5,7 +5,6 @@ namespace Tests\Unit\Calling;
 use App\Calling\Contracts\TelephonyProvider;
 use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\AgentSpec;
-use App\Calling\Data\AvailableNumber;
 use App\Calling\Data\CallRequest;
 use App\Calling\Data\NumberSearchCriteria;
 use App\Calling\Data\ProviderConfig;
@@ -18,10 +17,8 @@ use App\Calling\Exceptions\UnsupportedOperation;
 use App\Calling\Providers\Fake\FakeTelephonyProvider;
 use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
 use App\Calling\Providers\Retell\RetellVoiceAgentProvider;
-use App\Calling\Providers\Telephony\CustomSipTelephonyProvider;
-use App\Calling\Providers\Telephony\KrosAiTelephonyProvider;
 use App\Calling\Providers\Telephony\PressOneSignalsTelephonyProvider;
-use App\Calling\Providers\Telephony\VonageTelephonyProvider;
+use App\Calling\Providers\Telephony\ZernioTelephonyProvider;
 use App\Calling\Resilience\CircuitBreaker;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -37,10 +34,8 @@ class ProviderContractsTest extends TestCase
 
         return [
             'fake' => [fn () => new FakeTelephonyProvider],
-            'krosai' => [fn () => new KrosAiTelephonyProvider($sip)],
             'pressone' => [fn () => new PressOneSignalsTelephonyProvider($sip)],
-            'vonage' => [fn () => new VonageTelephonyProvider($sip)],
-            'custom_sip' => [fn () => new CustomSipTelephonyProvider($sip)],
+            'zernio' => [fn () => new ZernioTelephonyProvider($sip)],
         ];
     }
 
@@ -62,21 +57,6 @@ class ProviderContractsTest extends TestCase
             $this->expectException(UnsupportedOperation::class);
             $p->searchNumbers(new NumberSearchCriteria('NG'));
         }
-    }
-
-    public function test_sip_capable_providers_expose_the_trunk_from_config(): void
-    {
-        $trunk = (new CustomSipTelephonyProvider(new ProviderConfig('byo', ['sip_username' => 'u', 'sip_password' => 'p'], ['sip_termination_uri' => 'sip.example.test'])))->sipTrunk('x');
-
-        $this->assertSame('sip.example.test', $trunk->terminationUri);
-        $this->assertSame('u', $trunk->username);
-        $this->assertNull((new CustomSipTelephonyProvider(new ProviderConfig))->sipTrunk('x'));
-    }
-
-    public function test_stub_carriers_refuse_to_buy_numbers(): void
-    {
-        $this->expectException(UnsupportedOperation::class);
-        (new KrosAiTelephonyProvider(new ProviderConfig))->buyNumber(new AvailableNumber('+2348000000000', 'NG'));
     }
 
     public function test_fake_telephony_searches_and_buys_without_network(): void

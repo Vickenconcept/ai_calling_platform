@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Calling\Support;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/** What the admin can change without touching .env. A saved value replaces the config default. */
+class PlatformSettings
+{
+    /** setting => config key */
+    public const KEYS = [
+        'price_cents_per_minute' => 'calling.billing.price_cents_per_minute',
+        'number_monthly_cents' => 'calling.numbers.monthly_fee_cents',
+        'number_markup_percent' => 'calling.numbers.markup_percent',
+        'allow_number_purchase' => 'calling.numbers.allow_purchase',
+        'calls_paused' => 'calling.kill_switch',
+        'shared_numbers' => 'calling.numbers.shared_enabled',
+        'own_numbers_for_all' => 'calling.numbers.own_for_all',
+    ];
+
+    private const CACHE = 'calling:platform-settings';
+
+    private const SWITCHES = ['allow_number_purchase', 'calls_paused', 'shared_numbers', 'own_numbers_for_all'];
+
+    /** The .env value of the emergency stop, kept so that lifting the admin stop returns to it. */
+    private static ?bool $envStop = null;
+
+    public static function apply(): void
+    {
+        self::$envStop ??= (bool) config('calling.kill_switch');
+        // Before the first migration there is nothing to read, and the app must still boot.
+        $saved = rescue(fn () => Cache::rememberForever(self::CACHE, fn () => DB::table('platform_settings')->pluck('value', 'key')->all()), [], false);
+
+        foreach (self::KEYS as $key => $config) {
+            if (! isset($saved[$key])) {
+                continue;
+            }
+            $value = in_array($key, self::SWITCHES, true) ? (bool) $saved[$key] : (int) $saved[$key];
+            // The emergency stop in .env can be added to here, never lifted.
+            config([$config => $key === 'calls_paused' ? self::$envStop || $value : $value]);
+        }
+    }
+
+    /** @param  array<string, int|bool>  $values */
+    public static function save(array $values): void
+    {
+        foreach (array_intersect_key($values, self::KEYS) as $key => $value) {
+            DB::table('platform_settings')->updateOrInsert(['key' => $key], ['value' => (string) (int) $value]);
+        }
+        Cache::forget(self::CACHE);
+        self::apply();
+    }
+
+    /** @return array<string, int|bool> */
+    public static function current(): array
+    {
+        return array_map(fn (string $config) => config($config), self::KEYS);
+    }
+}

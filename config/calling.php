@@ -27,17 +27,47 @@ return [
             ],
         ],
         'telephony' => [
-            'krosai' => [
-                'credentials' => ['api_key' => env('KROSAI_API_KEY'), 'sip_username' => env('KROSAI_SIP_USERNAME'), 'sip_password' => env('KROSAI_SIP_PASSWORD')],
-                'options' => ['sip_termination_uri' => env('KROSAI_SIP_URI')],
+            'zernio' => [
+                'credentials' => ['api_key' => env('ZERNIO_API_KEY')],
+                'options' => [
+                    'base_url' => env('ZERNIO_VOICE_BASE_URL', 'https://zernio.com/api'),
+                    // The Zernio account is shared with other products: only numbers filed under this profile are ours.
+                    'profile_id' => env('ZERNIO_PROFILE_ID'),
+                    'profile_name' => env('ZERNIO_PROFILE_NAME') ?: (env('APP_ENV') === 'local' ? 'AI Calling Local' : 'AI Calling'),
+                    'retell_sip_host' => env('ZERNIO_RETELL_SIP_HOST', 'sip.retellai.com'),
+                    'retell_sip_port' => (int) env('ZERNIO_RETELL_SIP_PORT', 5060),
+                    'retell_sip_transport' => env('ZERNIO_RETELL_SIP_TRANSPORT', 'tcp'),
+                ],
             ],
             'pressone' => [
-                'credentials' => ['api_key' => env('PRESSONE_API_KEY'), 'sip_username' => env('PRESSONE_SIP_USERNAME'), 'sip_password' => env('PRESSONE_SIP_PASSWORD')],
-                'options' => ['sip_termination_uri' => env('PRESSONE_SIP_URI')],
+                'credentials' => ['api_key' => env('PRESSONE_API_KEY')],
+                'options' => [
+                    'base_url' => env('PRESSONE_BASE_URL', 'https://api.signals.pressone.africa'),
+                    'sip_termination_uri' => env('PRESSONE_SIP_URI', 'sip.trunk.pressone.co'),
+                    // Signals prices in naira; workspaces are charged in US cents. Keep this current.
+                    'ngn_per_usd' => (int) env('PRESSONE_NGN_PER_USD', 1400),
+                ],
             ],
-            'vonage' => [
-                'credentials' => ['api_key' => env('VONAGE_API_KEY'), 'api_secret' => env('VONAGE_API_SECRET')],
-                'options' => [],
+        ],
+    ],
+
+    /*
+    | Getting numbers. Which carriers are offered depends on the country of the number wanted.
+    | Zernio does not sell or reach Nigerian numbers, so Nigeria is routed elsewhere. The same list says
+    | which carriers may dial into that country.
+    */
+    'numbers' => [
+        'allow_purchase' => (bool) env('CALLING_ALLOW_NUMBER_PURCHASE', true),
+        // Both are switches on the admin's Calling numbers page.
+        'shared_enabled' => true,
+        'own_for_all' => false,
+        'markup_percent' => (int) env('CALLING_NUMBER_MARKUP_PERCENT', 0),
+        // The least a workspace is charged a month for a number, in US cents.
+        'monthly_fee_cents' => (int) env('CALLING_NUMBER_MONTHLY_FEE_CENTS', 500),
+        'routing' => [
+            'default' => ['zernio'],
+            'countries' => [
+                'NG' => ['pressone'],
             ],
         ],
     ],

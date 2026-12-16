@@ -10,9 +10,14 @@
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
         "lint:check": "eslint .",
+        "mobile:sync": "cap sync",
+        "mobile:open": "cap open android",
         "types:check": "vue-tsc --noEmit"
     },
     "dependencies": {
+        "@capacitor/android": "^9.2.0",
+        "@capacitor/app": "^9.0.2",
+        "@capacitor/core": "^9.2.0",
         "@inertiajs/vite": "^3.0.0",
         "@inertiajs/vue3": "^3.0.0",
         "@laravel/passkeys": "^0.2.0",
@@ -30,17 +35,15 @@
         "vue-sonner": "^2.0.0"
     },
     "devDependencies": {
+        "@capacitor/cli": "^9.2.0",
+        "@eslint/js": "^9.19.0",
         "@laravel/vite-plugin-wayfinder": "^0.1.3",
+        "@stylistic/eslint-plugin": "^5.10.0",
         "@tailwindcss/vite": "^4.1.11",
         "@types/node": "^22.13.5",
         "@vitejs/plugin-vue": "^6.0.0",
-        "concurrently": "^10.0.3",
-        "typescript": "^5.2.2",
-        "vite": "^8.0.0",
-        "vue-tsc": "^3.3.13",
-        "@eslint/js": "^9.19.0",
-        "@stylistic/eslint-plugin": "^5.10.0",
         "@vue/eslint-config-typescript": "^14.3.0",
+        "concurrently": "^10.0.3",
         "eslint": "^9.17.0",
         "eslint-config-prettier": "^10.0.1",
         "eslint-import-resolver-typescript": "^4.4.4",
@@ -48,7 +51,10 @@
         "eslint-plugin-vue": "^9.32.0",
         "prettier": "^3.4.2",
         "prettier-plugin-tailwindcss": "^0.6.11",
-        "typescript-eslint": "^8.23.0"
+        "typescript": "^5.2.2",
+        "typescript-eslint": "^8.23.0",
+        "vite": "^8.0.0",
+        "vue-tsc": "^3.3.13"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",

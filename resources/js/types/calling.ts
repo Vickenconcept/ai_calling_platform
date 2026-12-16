@@ -15,6 +15,12 @@ export type Agent = {
     version: number;
     opening_line: string | null;
     objective: string | null;
+    knowledge: string[] | null;
+    qualification_questions: string[] | null;
+    restrictions: string | null;
+    transfer_number: string | null;
+    personality: string;
+    speaking_speed: string;
 };
 
 export type VoiceProfile = {
@@ -34,6 +40,8 @@ export type PhoneNumber = {
     telephony_provider: string;
     status: string;
     source: string;
+    last_error: string | null;
+    inbound_agent_id: number | null;
 };
 
 export type Contact = {
@@ -55,9 +63,34 @@ export type CallRow = {
     duration_seconds: number | null;
     summary: string | null;
     is_test: boolean;
+    direction?: 'inbound' | 'outbound';
     created_at: string;
     started_at?: string | null;
     contact?: { name: string | null } | null;
     campaign?: { name: string } | null;
     agent?: { name: string } | null;
+};
+
+export type AgentTemplate = {
+    label: string;
+    use_case: string;
+    objective: string;
+    opening_line: string;
+    questions: string[];
+};
+
+export type AgentFields = {
+    name: string;
+    business_name: string;
+    use_case: string;
+    objective: string;
+    voice_profile_id: string;
+    opening_line: string;
+    transfer_number: string;
+    /** One fact per line. */
+    facts: string;
+    questions: string[];
+    restrictions: string;
+    personality: string;
+    speaking_speed: string;
 };
