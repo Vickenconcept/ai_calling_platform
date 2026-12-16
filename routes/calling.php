@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Calling\AgentController;
+use App\Http\Controllers\Calling\AppointmentController;
 use App\Http\Controllers\Calling\BillingController;
 use App\Http\Controllers\Calling\CallController;
 use App\Http\Controllers\Calling\CampaignController;
@@ -49,6 +50,9 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('live', [CallController::class, 'live'])->name('live');
     Route::get('calls', [CallController::class, 'index'])->name('calls.index');
     Route::get('calls/{call}', [CallController::class, 'show'])->name('calls.show');
+
+    Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+    Route::put('appointments/{appointment}', [AppointmentController::class, 'update'])->middleware('throttle:60,1')->name('appointments.update');
 
     Route::get('insights', [InsightController::class, 'index'])->name('insights.index');
     Route::put('insights/issues', [InsightController::class, 'mark'])->middleware('throttle:60,1')->name('insights.mark');

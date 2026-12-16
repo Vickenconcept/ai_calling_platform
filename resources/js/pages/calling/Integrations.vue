@@ -25,6 +25,7 @@ const props = defineProps<{
         analysis_enabled: boolean;
         weekly_report_enabled: boolean;
         urgent_alerts_enabled: boolean;
+        appointment_reminders_enabled: boolean;
         test_number: string | null;
         test_number_confirmed_at: string | null;
     };
@@ -41,6 +42,7 @@ const safety = useForm({
     analysis_enabled: props.settings.analysis_enabled,
     weekly_report_enabled: props.settings.weekly_report_enabled,
     urgent_alerts_enabled: props.settings.urgent_alerts_enabled,
+    appointment_reminders_enabled: props.settings.appointment_reminders_enabled,
     kill_switch: props.settings.kill_switch,
 });
 const saveSafety = () =>
@@ -124,6 +126,10 @@ const saveSafety = () =>
                     Transcripts are sent to an AI service to be read. Tell the
                     people you call, and switch this off if you may not.
                 </p>
+                <label class="flex items-center gap-2 text-sm"
+                    ><Toggle v-model="safety.appointment_reminders_enabled" />
+                    Email me tomorrow's appointments</label
+                >
                 <label class="flex items-center gap-2 text-sm"
                     ><Toggle v-model="safety.weekly_report_enabled" /> Email me
                     a report every Monday</label

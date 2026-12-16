@@ -2,6 +2,7 @@
 
 namespace App\Calling\Insights;
 
+use App\Calling\Appointments\AppointmentBook;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\CallInsight;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
 class CallAnalysis
 {
     private const ALERTS_PER_DAY = 5;
+
+    public function __construct(private readonly AppointmentBook $book) {}
 
     public function allows(Call $call): bool
     {
@@ -38,7 +41,9 @@ class CallAnalysis
         $topics = CallInsight::withoutGlobalScopes()->where('team_id', $call->team_id)
             ->select('topic')->groupBy('topic')->orderByRaw('count(*) desc')->limit(40)->pluck('topic')->all();
 
-        $found = (new CallAnalyst($business, $lineOfWork, $topics))->prompt("Transcript:\n".$call->transcript);
+        $calledAt = $call->created_at->copy()->setTimezone($this->book->timezone($call->team_id));
+
+        $found = (new CallAnalyst($business, $lineOfWork, $topics, $calledAt))->prompt("Transcript:\n".$call->transcript);
 
         $said = $this->normalise(implode(' ', $this->callerLines($call)));
         // Words the caller never said are dropped, so every point can be traced back to the call.
@@ -72,6 +77,8 @@ class CallAnalysis
                     'occurred_at' => $call->created_at,
                 ]);
             }
+
+            $this->book->record($call, (array) ($found['appointment'] ?? []));
 
             return true;
         });

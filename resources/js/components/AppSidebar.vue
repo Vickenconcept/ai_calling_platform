@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    CalendarDays,
     Bot,
     LayoutGrid,
     Megaphone,
@@ -50,6 +51,12 @@ const homeItems = computed<NavItem[]>(() => [
         href: `${c.value}/insights`,
         icon: Sparkles,
         isActive: isActive('/calling/insights'),
+    },
+    {
+        title: 'Appointments',
+        href: `${c.value}/appointments`,
+        icon: CalendarDays,
+        isActive: isActive('/calling/appointments'),
     },
 ]);
 const callingItems = computed<NavItem[]>(() => [
