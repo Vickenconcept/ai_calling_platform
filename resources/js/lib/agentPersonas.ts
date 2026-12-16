@@ -41,5 +41,20 @@ const personas: Record<string, Persona> = {
 export const persona = (key?: string | null): Persona =>
     personas[key ?? ''] ?? personas.custom;
 
-export const avatar = (key?: string | null): string =>
-    `/images/agents/${key}.webp`;
+// Countries whose workspaces are shown Black agents.
+const african = new Set([
+    'NG',
+    'GH',
+    'KE',
+    'TZ',
+    'UG',
+    'RW',
+    'ZA',
+    'ET',
+    'SN',
+    'CI',
+    'CM',
+]);
+
+export const avatar = (key?: string | null, country?: string | null): string =>
+    `/images/agents/${african.has(country ?? '') ? 'african/' : ''}${key}.webp`;

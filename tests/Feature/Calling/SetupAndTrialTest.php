@@ -3,11 +3,13 @@
 namespace Tests\Feature\Calling;
 
 use App\Calling\Agents\AgentLibrary;
+use App\Calling\Agents\JobDesigner;
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\RecordCallUsage;
 use App\Calling\Billing\Trial;
 use App\Calling\Calls\TestCallService;
 use App\Calling\Exceptions\TestCallRefused;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -95,6 +97,36 @@ class SetupAndTrialTest extends TestCase
             $this->assertNotSame([], $library->templates($key), $key);
         }
         $this->assertStringContainsString('a viewing', $library->templates('real_estate')['appointment_setter']['objective']);
+    }
+
+    public function test_each_line_of_work_has_its_own_wording_for_every_job_it_offers(): void
+    {
+        foreach (config('industries') as $key => $industry) {
+            $this->assertSame([], array_diff($industry['goals'], array_keys((array) config("industry_jobs.{$key}"))), $key);
+        }
+        $library = app(AgentLibrary::class);
+        $this->assertSame('School fees reminder', $library->templates('school')['payment_reminder']['label']);
+        $this->assertStringContainsString('never ask for card', $library->templates('school')['payment_reminder']['objective']);
+        $this->assertSame('Refill reminders', $library->templates('pharmacy')['reminder']['label']);
+    }
+
+    public function test_jobs_are_designed_for_work_that_is_not_listed(): void
+    {
+        config(['ai.providers.openai.key' => 'test-key']);
+        $job = ['kind' => 'lead_qualifier', 'label' => 'Fish buyer calls', 'tagline' => 'Finds bulk buyers', 'objective' => 'Find who wants catfish.',
+            'opening_line' => 'Hello, {{agent_name}} from {{business_name}} about catfish.', 'questions' => ['How many kilos?']];
+        JobDesigner::fake(fn () => ['jobs' => [$job, ['kind' => 'survey', 'label' => 'No greeting', 'objective' => 'x', 'opening_line' => 'Hi']]]);
+        $user = $this->register();
+        $slug = $user->currentTeam->slug;
+
+        $this->actingAs($user)->get("/{$slug}/onboarding?occupation=Fish+farming", [
+            'X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'onboarding/Index', 'X-Inertia-Partial-Data' => 'designed',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        ])->assertJsonPath('props.designed.goals', ['lead_qualifier']);
+
+        $this->actingAs($user)->post("/{$slug}/onboarding", $this->answers(['industry' => 'other', 'occupation' => 'Fish farming', 'goal' => 'lead_qualifier']))->assertSessionHasNoErrors();
+        $this->assertSame('Find who wants catfish.', Agent::withoutGlobalScopes()->sole()->objective);
+        $this->assertArrayHasKey('jobs', $user->currentTeam->refresh()->setup_profile);
     }
 
     public function test_trial_calls_are_free_until_the_minutes_or_days_run_out(): void

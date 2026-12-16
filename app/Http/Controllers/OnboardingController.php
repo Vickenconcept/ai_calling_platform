@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Calling\Agents\AgentLibrary;
+use App\Calling\Agents\JobIdeas;
 use App\Calling\Billing\Trial;
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Exceptions\ProviderException;
@@ -15,6 +16,7 @@ use App\Models\CallingSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -23,7 +25,7 @@ use Inertia\Response;
 /** The setup wizard: a few questions, then a first agent that already speaks the language of the work. */
 class OnboardingController extends Controller
 {
-    public function show(Request $request, AgentLibrary $library, VoiceProfileCatalog $catalog, CallingNumbers $numbers, Trial $trial): Response|RedirectResponse
+    public function show(Request $request, AgentLibrary $library, VoiceProfileCatalog $catalog, CallingNumbers $numbers, Trial $trial, JobIdeas $ideas): Response|RedirectResponse
     {
         $team = $request->attributes->get('team');
         if (! $team->needs_setup) {
@@ -36,10 +38,17 @@ class OnboardingController extends Controller
             'voices' => array_values(array_map(fn ($p) => ['id' => $p->id, 'region' => $p->region], $catalog->all())),
             'sharedNumber' => $numbers->shared($team->id)->first()?->e164,
             'trial' => $trial->status($team->id),
+            // Only asked for once someone has typed a line of work that is not listed.
+            'designed' => Inertia::optional(function () use ($request, $library, $ideas, $team) {
+                $occupation = Str::limit($request->string('occupation')->trim()->value(), 120, '');
+                $jobs = $ideas->for($team->id, $occupation);
+
+                return $jobs ? ['goals' => array_keys($jobs), 'templates' => $library->templates(AgentLibrary::OTHER, $occupation, $jobs)] : null;
+            }),
         ]);
     }
 
-    public function store(Request $request, AgentLibrary $library, AgentPublisher $publisher): RedirectResponse
+    public function store(Request $request, AgentLibrary $library, AgentPublisher $publisher, JobIdeas $ideas): RedirectResponse
     {
         $team = $request->attributes->get('team');
         abort_unless($team->needs_setup, 403);
@@ -63,15 +72,16 @@ class OnboardingController extends Controller
                 ?? throw ValidationException::withMessages(['test_number' => 'Enter your phone number with + and the country code.']);
         }
 
-        $template = $library->templates($data['industry'], $data['occupation'] ?? null)[$data['goal']];
+        $jobs = $data['industry'] === AgentLibrary::OTHER ? $ideas->cached($data['occupation']) : [];
+        $template = $library->templates($data['industry'], $data['occupation'] ?? null, $jobs)[$data['goal']];
 
-        $agent = DB::transaction(function () use ($team, $data, $template, $phone) {
+        $agent = DB::transaction(function () use ($team, $data, $template, $phone, $jobs) {
             $settings = CallingSetting::forTeam($team->id);
             $settings->forceFill(['country' => $data['country']] + ($phone ? ['test_number' => $phone, 'test_number_confirmed_at' => now()] : []))->save();
 
             $team->forceFill([
                 'needs_setup' => false,
-                'setup_profile' => array_intersect_key($data, array_flip(['industry', 'occupation', 'business_name', 'role', 'country', 'goal'])),
+                'setup_profile' => array_intersect_key($data, array_flip(['industry', 'occupation', 'business_name', 'role', 'country', 'goal'])) + ($jobs ? ['jobs' => $jobs] : []),
             ])->save();
 
             return Agent::create([

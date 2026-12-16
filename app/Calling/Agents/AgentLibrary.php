@@ -11,9 +11,10 @@ class AgentLibrary
     /**
      * Every calling job, written for one line of work.
      *
-     * @return array<string, array{label: string, use_case: string, objective: string, opening_line: string, questions: list<string>, facts: list<string>, restrictions: string}>
+     * @param  array<string, array<int, mixed>>  $designed  jobs made for a line of work that is not listed (JobIdeas)
+     * @return array<string, array{label: string, tagline: string|null, use_case: string, objective: string, opening_line: string, questions: list<string>, facts: list<string>, restrictions: string}>
      */
-    public function templates(?string $industry, ?string $occupation = null): array
+    public function templates(?string $industry, ?string $occupation = null, array $designed = []): array
     {
         $key = $industry && config("industries.{$industry}") ? $industry : 'general';
         $field = config("industries.{$key}");
@@ -31,22 +32,33 @@ class AgentLibrary
             $field['terms'] !== '' ? "Words you will hear and should use correctly: {$field['terms']}." : null,
         ]));
 
-        return array_map(function (array $job) use ($field, $words, $facts) {
+        // The jobs as this line of work knows them; an unlisted one has its own, or borrows the general ones.
+        $own = $designed ?: (array) config('industry_jobs.'.($industry === self::OTHER ? 'general' : $key));
+
+        return collect(config('agent_templates'))->map(function (array $job, string $kind) use ($own, $field, $words, $facts) {
             $blank = $job['use_case'] === 'custom';
+            [$label, $tagline, $objective, $opening, $questions] = $own[$kind] ?? [
+                $job['label'],
+                null,
+                strtr($job['objective'], $words),
+                strtr($job['opening_line'], $words),
+                array_map(fn (string $q) => strtr($q, $words), $job['questions']),
+            ];
+            if ($kind === 'payment_reminder' && isset($own[$kind])) {
+                $objective .= ' Never pressure or threaten, and never ask for card or bank details.';
+            }
 
             return [
-                'label' => $job['label'],
+                'label' => $label,
+                'tagline' => $tagline,
                 'use_case' => $job['use_case'],
-                'objective' => strtr($job['objective'], $words),
-                'opening_line' => strtr($job['opening_line'], $words),
-                'questions' => $blank ? [] : array_slice(array_values(array_unique([
-                    ...array_map(fn (string $q) => strtr($q, $words), $job['questions']),
-                    ...$field['questions'],
-                ])), 0, 6),
+                'objective' => $objective,
+                'opening_line' => $opening,
+                'questions' => $blank ? [] : $questions,
                 'facts' => $facts,
                 'restrictions' => $field['rules'],
             ];
-        }, config('agent_templates'));
+        })->all();
     }
 
     /** @return list<array{key: string, label: string, goals: list<string>}> */

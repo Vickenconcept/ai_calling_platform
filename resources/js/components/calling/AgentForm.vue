@@ -177,13 +177,14 @@ const textarea =
                     /></span>
                     <AgentAvatar
                         :template="String(key)"
+                        :country="country"
                         class="relative size-16 transition duration-300 group-hover:scale-105"
                     />
                     <span class="relative mt-3 text-sm font-semibold">{{
                         t.label
                     }}</span>
                     <span class="relative mt-1 text-xs text-muted-foreground">{{
-                        persona(String(key)).tagline
+                        t.tagline || persona(String(key)).tagline
                     }}</span>
                 </button>
             </div>
@@ -262,6 +263,7 @@ const textarea =
                 <div class="relative flex items-center gap-3">
                     <AgentAvatar
                         :template="form.use_case"
+                        :country="country"
                         class="size-14 ring-white/20"
                     />
                     <div class="min-w-0">

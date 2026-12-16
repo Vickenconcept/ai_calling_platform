@@ -72,6 +72,7 @@ export type CallRow = {
 };
 
 export type AgentTemplate = {
+    tagline: string | null;
     label: string;
     use_case: string;
     objective: string;

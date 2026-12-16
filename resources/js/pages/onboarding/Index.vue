@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
@@ -53,6 +53,10 @@ const props = defineProps<{
     voices: { id: string; region: string }[];
     sharedNumber: string | null;
     trial: { days_left: number; minutes_limit: number } | null;
+    designed?: {
+        goals: string[];
+        templates: Record<string, AgentTemplate>;
+    } | null;
 }>();
 const { teamUrl } = useTeamUrl();
 const { country } = useRegion();
@@ -120,22 +124,44 @@ const steps = [
 const step = ref(0);
 const progress = computed(() => ((step.value + 1) / steps.length) * 100);
 
-const templates = computed(
-    () => props.library[form.industry] ?? props.library.general,
+// Jobs made for a typed-in line of work, once they have arrived.
+const own = computed(() =>
+    form.industry === 'other' ? (props.designed ?? null) : null,
 );
-// The jobs that matter most in this line of work come first.
+const designing = ref(false);
+const templates = computed(
+    () =>
+        own.value?.templates ??
+        props.library[form.industry] ??
+        props.library.general,
+);
+// Only the jobs that fit this line of work are offered.
 const goals = computed(() => {
+    if (own.value) {
+        return own.value.goals;
+    }
+
     const field = props.industries.find(
         (i) =>
             i.key === (form.industry === 'other' ? 'general' : form.industry),
     );
-    const first = field?.goals ?? [];
-    const rest = Object.keys(templates.value).filter(
-        (key) => key !== 'custom' && !first.includes(key),
-    );
 
-    return [...first, ...rest];
+    return field?.goals ?? [];
 });
+const design = () => {
+    designing.value = true;
+    router.reload({
+        only: ['designed'],
+        data: { occupation: form.occupation },
+        // Coming back to this step keeps the job already picked.
+        onSuccess: () => {
+            if (!goals.value.includes(form.goal)) {
+                form.goal = goals.value[0];
+            }
+        },
+        onFinish: () => (designing.value = false),
+    });
+};
 const opening = computed(() =>
     (templates.value[form.goal]?.opening_line ?? '')
         .replaceAll('{{agent_name}}', form.agent_name.trim() || 'your agent')
@@ -171,8 +197,12 @@ const next = () => {
         return;
     }
 
-    if (step.value === 1 && !form.goal) {
-        form.goal = goals.value[0];
+    if (step.value === 1) {
+        if (form.industry === 'other') {
+            design();
+        } else if (!form.goal) {
+            form.goal = goals.value[0];
+        }
     }
 
     if (step.value < steps.length - 1) {
@@ -331,6 +361,26 @@ const card = (active: boolean) => [
                     </div>
                 </div>
 
+                <div
+                    v-else-if="step === 2 && designing"
+                    class="mt-6 space-y-3"
+                    role="status"
+                >
+                    <p
+                        class="flex items-center gap-2 text-sm text-muted-foreground"
+                    >
+                        <LoaderCircle class="size-4 animate-spin" /> Designing
+                        agents for {{ form.occupation }}…
+                    </p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div
+                            v-for="n in 4"
+                            :key="n"
+                            class="h-20 animate-pulse rounded-2xl bg-muted"
+                        />
+                    </div>
+                </div>
+
                 <div v-else-if="step === 2" class="mt-6 space-y-5">
                     <div class="grid gap-3 sm:grid-cols-2">
                         <button
@@ -342,14 +392,21 @@ const card = (active: boolean) => [
                             class="flex items-center gap-3 p-3"
                             @click="form.goal = key"
                         >
-                            <AgentAvatar :template="key" class="size-12" />
+                            <AgentAvatar
+                                :template="key"
+                                :country="form.country"
+                                class="size-12"
+                            />
                             <span class="min-w-0 flex-1">
                                 <span class="block font-semibold">{{
                                     templates[key].label
                                 }}</span>
                                 <span
                                     class="block text-sm text-muted-foreground"
-                                    >{{ persona(key).tagline }}</span
+                                    >{{
+                                        templates[key].tagline ||
+                                        persona(key).tagline
+                                    }}</span
                                 >
                             </span>
                             <Check
@@ -454,7 +511,7 @@ const card = (active: boolean) => [
                 <Button
                     type="submit"
                     class="ml-auto rounded-full px-6"
-                    :disabled="!ready || form.processing"
+                    :disabled="!ready || form.processing || designing"
                 >
                     <template v-if="form.processing"
                         ><LoaderCircle class="size-4 animate-spin" />Creating
