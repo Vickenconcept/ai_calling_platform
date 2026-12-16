@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\Trial;
 use App\Calling\Enums\ProviderKind;
+use App\Calling\Payments\Payments;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PlatformSettings;
 use App\Http\Controllers\Controller;
@@ -16,7 +17,7 @@ use Inertia\Response;
 
 class AdminController extends Controller
 {
-    public function index(ProviderRegistry $registry): Response
+    public function index(ProviderRegistry $registry, Payments $payments): Response
     {
         $services = [];
         foreach ([ProviderKind::VoiceAgent, ProviderKind::Telephony] as $kind) {
@@ -28,6 +29,11 @@ class AdminController extends Controller
                 $provider = $kind === ProviderKind::VoiceAgent ? $registry->voiceAgent($key, $config) : $registry->telephony($key, $config);
                 $services[] = ['label' => $provider->label(), 'role' => $kind === ProviderKind::VoiceAgent ? 'AI voice' : 'Phone numbers and line', 'ready' => $provider->configured()];
             }
+        }
+
+        foreach (array_keys(config('calling.payments.gateways')) as $key) {
+            $gateway = $payments->gateway($key);
+            $services[] = ['label' => $gateway->label(), 'role' => 'Payments', 'ready' => $gateway->configured()];
         }
 
         return Inertia::render('admin/Index', [
@@ -43,6 +49,7 @@ class AdminController extends Controller
             'number_monthly_cents' => ['required', 'integer', 'min:0', 'max:100000'],
             'number_markup_percent' => ['required', 'integer', 'min:0', 'max:1000'],
             'calls_paused' => ['required', 'boolean'],
+            'ngn_per_usd' => ['sometimes', 'required', 'integer', 'min:1', 'max:100000'],
             'trial_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:365'],
             'trial_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             'analysis_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],

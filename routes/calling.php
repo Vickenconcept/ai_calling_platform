@@ -8,6 +8,7 @@ use App\Http\Controllers\Calling\ContactController;
 use App\Http\Controllers\Calling\InsightChatController;
 use App\Http\Controllers\Calling\InsightController;
 use App\Http\Controllers\Calling\IntegrationController;
+use App\Http\Controllers\Calling\PaymentController;
 use App\Http\Controllers\Calling\PhoneNumberController;
 use App\Http\Controllers\Calling\SettingsController;
 use App\Http\Controllers\Calling\TestCallController;
@@ -61,4 +62,6 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
 
     Route::get('billing', [BillingController::class, 'index'])->name('billing.index');
+    Route::post('billing/pay', [PaymentController::class, 'store'])->middleware('throttle:10,1')->name('billing.pay');
+    Route::get('billing/return', [PaymentController::class, 'show'])->middleware('throttle:20,1')->name('billing.return');
 });

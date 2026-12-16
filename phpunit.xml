@@ -28,6 +28,7 @@
         <env name="RETELL_API_KEY" value="" force="true"/>
         <env name="ZERNIO_API_KEY" value="" force="true"/>
         <env name="PRESSONE_API_KEY" value="" force="true"/>
+        <env name="PAYSTACK_SECRET_KEY" value="" force="true"/>
         <env name="OPENAI_API_KEY" value="" force="true"/>
         <env name="ANTHROPIC_API_KEY" value="" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

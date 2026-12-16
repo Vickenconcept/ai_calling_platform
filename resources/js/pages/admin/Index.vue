@@ -25,6 +25,7 @@ const props = defineProps<{
         trial_minutes: number;
         analysis_monthly_limit: number;
         chat_monthly_limit: number;
+        ngn_per_usd: number;
     };
     services: { label: string; role: string; ready: boolean }[];
 }>();
@@ -39,6 +40,7 @@ const form = useForm({
     trial_minutes: props.settings.trial_minutes,
     analysis_monthly_limit: props.settings.analysis_monthly_limit,
     chat_monthly_limit: props.settings.chat_monthly_limit,
+    ngn_per_usd: props.settings.ngn_per_usd,
 });
 const save = () =>
     form
@@ -97,6 +99,10 @@ const save = () =>
                     A number sells for the supplier's cost plus the markup, and
                     never below the lowest price.
                 </p>
+                <div class="grid gap-2 sm:max-w-xs">
+                    <Label>Naira charged per US dollar</Label>
+                    <Input v-model="form.ngn_per_usd" type="number" min="1" />
+                </div>
                 <h2 class="mt-2 text-lg font-semibold">Free trial</h2>
                 <div class="grid items-end gap-4 sm:grid-cols-3">
                     <div class="grid gap-2">

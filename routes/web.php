@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\ServiceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\SiteController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureTeamMembership;
@@ -14,7 +15,9 @@ use App\Http\Middleware\RequireSetup;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', [SiteController::class, 'home'])->name('home');
+Route::get('privacy', [SiteController::class, 'privacy'])->name('privacy');
+Route::get('terms', [SiteController::class, 'terms'])->name('terms');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class, SetTenantContext::class, RequireSetup::class])

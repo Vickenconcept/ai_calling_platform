@@ -3,6 +3,7 @@
 use App\Calling\Billing\RecordCallUsage;
 use App\Calling\Insights\QueueCallAnalysis;
 use App\Calling\Outbox\NotifyCallCompleted;
+use App\Calling\Payments\PaystackGateway;
 
 return [
     /*
@@ -132,6 +133,30 @@ return [
         // Price charged per started minute, in cents. Placeholder until real provider costs are known.
         'price_cents_per_minute' => (int) env('CALLING_PRICE_CENTS_PER_MINUTE', 15),
         'allow_negative_balance' => (bool) env('CALLING_ALLOW_NEGATIVE_BALANCE', false),
+    ],
+
+    /*
+    | Buying call credit. To add a gateway, write a class implementing PaymentGateway and list it here.
+    | Credit is kept in US cents; per_usd says what one dollar costs in each currency charged.
+    */
+    'payments' => [
+        'gateways' => [
+            'paystack' => PaystackGateway::class,
+        ],
+        'per_usd' => [
+            'NGN' => (int) env('CALLING_NGN_PER_USD', 1500),
+            'USD' => 1,
+        ],
+        'paystack' => [
+            'secret_key' => env('PAYSTACK_SECRET_KEY'),
+            'currency' => env('PAYSTACK_CURRENCY', 'NGN'),
+        ],
+    ],
+
+    // Who runs the platform, as named on the privacy policy and terms.
+    'company' => [
+        'name' => env('COMPANY_NAME'),
+        'email' => env('SUPPORT_EMAIL'),
     ],
 
     // Reading finished calls for complaints and requests. The limit is per workspace per month; 0 turns it off.

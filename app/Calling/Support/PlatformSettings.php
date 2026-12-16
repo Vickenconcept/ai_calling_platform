@@ -21,6 +21,7 @@ class PlatformSettings
         'trial_minutes' => 'calling.trial.minutes',
         'analysis_monthly_limit' => 'calling.analysis.monthly_limit',
         'chat_monthly_limit' => 'calling.analysis.chat_monthly_limit',
+        'ngn_per_usd' => 'calling.payments.per_usd.NGN',
     ];
 
     private const CACHE = 'calling:platform-settings';

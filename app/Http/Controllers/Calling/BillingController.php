@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Calling;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Payments\Payments;
 use App\Http\Controllers\Controller;
 use App\Models\Call;
 use App\Models\UsageEntry;
@@ -12,7 +13,7 @@ use Inertia\Response;
 
 class BillingController extends Controller
 {
-    public function index(Request $request, Credits $credits): Response
+    public function index(Request $request, Credits $credits, Payments $payments): Response
     {
         $teamId = $request->attributes->get('team')->id;
         $monthStart = now()->startOfMonth();
@@ -20,6 +21,8 @@ class BillingController extends Controller
 
         return Inertia::render('calling/Billing', [
             'balanceCents' => $credits->balanceCents($teamId),
+            'gateways' => $payments->available(),
+            'limits' => ['min' => PaymentController::MIN, 'max' => PaymentController::MAX],
             'pricePerMinuteCents' => (int) config('calling.billing.price_cents_per_minute'),
             'month' => [
                 'calls' => Call::query()->countsAsCall()->where('created_at', '>=', $monthStart)->count(),

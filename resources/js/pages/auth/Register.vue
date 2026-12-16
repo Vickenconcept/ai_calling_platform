@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login } from '@/routes';
+import { login, privacy, terms } from '@/routes';
 import { store } from '@/routes/register';
 import type { TeamInvitationContext } from '@/types';
 
@@ -109,6 +109,12 @@ defineOptions({
                 Create account
             </Button>
         </div>
+
+        <p class="text-center text-xs text-muted-foreground">
+            By creating an account you agree to our
+            <TextLink :href="terms()">Terms</TextLink> and
+            <TextLink :href="privacy()">Privacy policy</TextLink>.
+        </p>
 
         <div class="text-center text-sm text-muted-foreground">
             Already have an account?
