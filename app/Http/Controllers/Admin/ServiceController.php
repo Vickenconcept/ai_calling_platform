@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Support\PlatformSettings;
 use App\Calling\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\ProviderSetting;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,8 +41,22 @@ class ServiceController extends Controller
             'workspaces' => Team::query()->orderBy('name')->limit(500)->get(['id', 'name']),
             'voiceProviders' => $describe(ProviderKind::VoiceAgent),
             'telephonyProviders' => $describe(ProviderKind::Telephony),
+            'mainCarrier' => config('calling.numbers.main_carrier'),
             'webhookBase' => rtrim((string) config('calling.webhook_base_url'), '/') ?: null,
         ]);
+    }
+
+    /** Which carrier new numbers come from, for every workspace. Numbers already bought stay where they are. */
+    public function carrier(Request $request, ProviderRegistry $registry): RedirectResponse
+    {
+        $key = $request->validate(['carrier' => ['required', Rule::in(array_diff($registry->keys(ProviderKind::Telephony), ['fake']))]])['carrier'];
+        $carrier = $registry->telephony($key);
+        if (! $carrier->configured()) {
+            return back()->withErrors(['carrier' => "Add {$carrier->label()}'s keys to the server settings first."]);
+        }
+        PlatformSettings::save(['main_carrier' => $key]);
+
+        return back()->with('success', "New numbers now come from {$carrier->label()}.");
     }
 
     public function update(Request $request, Team $team, string $kind, string $provider, ProviderRegistry $registry, TenantContext $tenant): RedirectResponse

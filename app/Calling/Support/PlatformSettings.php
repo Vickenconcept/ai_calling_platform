@@ -22,11 +22,14 @@ class PlatformSettings
         'analysis_monthly_limit' => 'calling.analysis.monthly_limit',
         'chat_monthly_limit' => 'calling.analysis.chat_monthly_limit',
         'ngn_per_usd' => 'calling.payments.per_usd.NGN',
+        'main_carrier' => 'calling.numbers.main_carrier',
     ];
 
     private const CACHE = 'calling:platform-settings';
 
     private const SWITCHES = ['allow_number_purchase', 'calls_paused', 'shared_numbers', 'own_numbers_for_all'];
+
+    private const WORDS = ['main_carrier'];
 
     /** The .env value of the emergency stop, kept so that lifting the admin stop returns to it. */
     private static ?bool $envStop = null;
@@ -41,23 +44,27 @@ class PlatformSettings
             if (! isset($saved[$key])) {
                 continue;
             }
-            $value = in_array($key, self::SWITCHES, true) ? (bool) $saved[$key] : (int) $saved[$key];
+            $value = match (true) {
+                in_array($key, self::SWITCHES, true) => (bool) $saved[$key],
+                in_array($key, self::WORDS, true) => (string) $saved[$key],
+                default => (int) $saved[$key],
+            };
             // The emergency stop in .env can be added to here, never lifted.
             config([$config => $key === 'calls_paused' ? self::$envStop || $value : $value]);
         }
     }
 
-    /** @param  array<string, int|bool>  $values */
+    /** @param  array<string, int|bool|string>  $values */
     public static function save(array $values): void
     {
         foreach (array_intersect_key($values, self::KEYS) as $key => $value) {
-            DB::table('platform_settings')->updateOrInsert(['key' => $key], ['value' => (string) (int) $value]);
+            DB::table('platform_settings')->updateOrInsert(['key' => $key], ['value' => is_string($value) && in_array($key, self::WORDS, true) ? $value : (string) (int) $value]);
         }
         Cache::forget(self::CACHE);
         self::apply();
     }
 
-    /** @return array<string, int|bool> */
+    /** @return array<string, int|bool|string> */
     public static function current(): array
     {
         return array_map(fn (string $config) => config($config), self::KEYS);

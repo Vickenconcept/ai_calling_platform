@@ -3,6 +3,7 @@
 namespace App\Calling\Resilience;
 
 use App\Calling\Exceptions\ProviderException;
+use App\Calling\Support\FailureLog;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -18,9 +19,15 @@ trait GuardsProviderCalls
 
         return $breaker->run('provider:'.$this->key(), function () use ($callback) {
             try {
-                return $callback();
-            } catch (ConnectionException $e) {
-                throw new ProviderException($this->label().' unreachable: '.$e->getMessage(), true);
+                try {
+                    return $callback();
+                } catch (ConnectionException $e) {
+                    throw new ProviderException($this->label().' unreachable: '.$e->getMessage(), true);
+                }
+            } catch (ProviderException $e) {
+                FailureLog::record($e, $this->label());
+
+                throw $e;
             }
         });
     }

@@ -55,6 +55,7 @@ export function useCallingNav() {
             href: '/admin/services',
             match: '/admin/services',
         },
+        { label: 'Errors', href: '/admin/errors', match: '/admin/errors' },
     ];
 
     const isActive = (...matches: string[]) =>

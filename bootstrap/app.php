@@ -1,5 +1,6 @@
 <?php
 
+use App\Calling\Support\FailureLog;
 use App\Http\Middleware\BlockSuspendedUsers;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\ForceJsonResponse;
@@ -45,6 +46,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Also lists it, by part of the app, on the admin's Errors page. The log still gets it.
+        $exceptions->report(function (Throwable $e): void {
+            FailureLog::record($e);
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

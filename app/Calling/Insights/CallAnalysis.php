@@ -78,10 +78,13 @@ class CallAnalysis
                 ]);
             }
 
-            $this->book->record($call, (array) ($found['appointment'] ?? []));
-
             return true;
         });
+
+        // Saved apart, so trouble here never loses what was found on the call.
+        if ($stored) {
+            rescue(fn () => $this->book->record($call, (array) ($found['appointment'] ?? [])));
+        }
 
         if ($stored && ($found['urgent'] ?? false)) {
             $this->alert($call, $items->pluck('detail')->map(fn ($d) => (string) $d)->values()->all());

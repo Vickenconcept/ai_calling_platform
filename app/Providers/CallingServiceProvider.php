@@ -6,6 +6,7 @@ use App\Calling\Providers\Fake\FakeTelephonyProvider;
 use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
 use App\Calling\Providers\Retell\RetellVoiceAgentProvider;
 use App\Calling\Providers\Telephony\PressOneSignalsTelephonyProvider;
+use App\Calling\Providers\Telephony\SignalWireTelephonyProvider;
 use App\Calling\Providers\Telephony\ZernioTelephonyProvider;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
@@ -23,6 +24,7 @@ class CallingServiceProvider extends ServiceProvider
                 ->registerVoiceAgent('fake', fn ($c) => new FakeVoiceAgentProvider)
                 ->registerTelephony('zernio', fn ($c) => new ZernioTelephonyProvider($c))
                 ->registerTelephony('pressone', fn ($c) => new PressOneSignalsTelephonyProvider($c))
+                ->registerTelephony('signalwire', fn ($c) => new SignalWireTelephonyProvider($c))
                 ->registerTelephony('fake', fn ($c) => new FakeTelephonyProvider);
         });
     }

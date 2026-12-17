@@ -41,6 +41,20 @@ return [
                     'retell_sip_transport' => env('ZERNIO_RETELL_SIP_TRANSPORT', 'tcp'),
                 ],
             ],
+            'signalwire' => [
+                'credentials' => [
+                    'project_id' => env('SIGNALWIRE_PROJECT_ID'),
+                    'api_token' => env('SIGNALWIRE_API_TOKEN'),
+                    'sip_username' => env('SIGNALWIRE_SIP_USERNAME', 'retell'),
+                    'sip_password' => env('SIGNALWIRE_SIP_PASSWORD'),
+                ],
+                'options' => [
+                    'space' => env('SIGNALWIRE_SPACE'),
+                    'sip_domain' => env('SIGNALWIRE_SIP_DOMAIN'),
+                    'inbound_resource_id' => env('SIGNALWIRE_INBOUND_RESOURCE_ID'),
+                    'monthly_cents' => (int) env('SIGNALWIRE_NUMBER_CENTS', 50),
+                ],
+            ],
             'pressone' => [
                 'credentials' => ['api_key' => env('PRESSONE_API_KEY')],
                 'options' => [
@@ -66,6 +80,9 @@ return [
         'markup_percent' => (int) env('CALLING_NUMBER_MARKUP_PERCENT', 0),
         // The least a workspace is charged a month for a number, in US cents.
         'monthly_fee_cents' => (int) env('CALLING_NUMBER_MONTHLY_FEE_CENTS', 500),
+        // The carrier new numbers come from, chosen on the admin's Services page. Where it cannot sell
+        // (SignalWire is US only), the default below is used instead.
+        'main_carrier' => env('CALLING_MAIN_CARRIER', 'zernio'),
         'routing' => [
             'default' => ['zernio'],
             'countries' => [

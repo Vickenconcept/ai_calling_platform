@@ -35,7 +35,24 @@ const props = defineProps<{
     voiceProviders: Provider[];
     telephonyProviders: Provider[];
     webhookBase: string | null;
+    mainCarrier: string;
 }>();
+const carriers = computed(() =>
+    props.telephonyProviders
+        .filter((p) => p.key !== 'fake')
+        .map((p) => ({ value: p.key, label: p.label })),
+);
+const carrierError = ref('');
+const useCarrier = (carrier: string) =>
+    router.put(
+        '/admin/services/carrier',
+        { carrier },
+        {
+            preserveScroll: true,
+            onSuccess: () => (carrierError.value = ''),
+            onError: (errors) => (carrierError.value = errors.carrier),
+        },
+    );
 const choose = (id: string) => router.get('/admin/services', { workspace: id });
 
 const groups = computed(() => [
@@ -95,6 +112,27 @@ const saveProvider = () => {
             description="The voice and phone services behind the app. Customers never see this."
         />
         <div><SectionTabs :tabs="adminTabs" /></div>
+
+        <div class="grid gap-3 surface p-5 sm:max-w-md">
+            <Label>New numbers come from</Label>
+            <SelectField
+                :model-value="mainCarrier"
+                :options="carriers"
+                @update:model-value="useCarrier"
+            />
+            <p
+                v-if="carrierError"
+                role="alert"
+                class="text-sm text-destructive"
+            >
+                {{ carrierError }}
+            </p>
+            <p class="text-sm text-muted-foreground">
+                For every workspace. Numbers already bought stay where they are.
+                SignalWire sells US numbers only; other countries keep using
+                Zernio, and Nigeria keeps PressOne.
+            </p>
+        </div>
 
         <div class="grid gap-3 surface p-5 sm:max-w-md">
             <Label>Workspace to set up</Label>

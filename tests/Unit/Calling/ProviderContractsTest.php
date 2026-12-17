@@ -18,6 +18,7 @@ use App\Calling\Providers\Fake\FakeTelephonyProvider;
 use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
 use App\Calling\Providers\Retell\RetellVoiceAgentProvider;
 use App\Calling\Providers\Telephony\PressOneSignalsTelephonyProvider;
+use App\Calling\Providers\Telephony\SignalWireTelephonyProvider;
 use App\Calling\Providers\Telephony\ZernioTelephonyProvider;
 use App\Calling\Resilience\CircuitBreaker;
 use Illuminate\Http\Client\Request;
@@ -36,6 +37,7 @@ class ProviderContractsTest extends TestCase
             'fake' => [fn () => new FakeTelephonyProvider],
             'pressone' => [fn () => new PressOneSignalsTelephonyProvider($sip)],
             'zernio' => [fn () => new ZernioTelephonyProvider($sip)],
+            'signalwire' => [fn () => new SignalWireTelephonyProvider($sip)],
         ];
     }
 

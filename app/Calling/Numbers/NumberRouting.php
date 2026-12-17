@@ -13,13 +13,27 @@ class NumberRouting
     /** @return list<string> */
     public function carriersFor(string $country): array
     {
-        $keys = config('calling.numbers.routing.countries.'.strtoupper($country)) ?? config('calling.numbers.routing.default', []);
+        $keys = config('calling.numbers.routing.countries.'.strtoupper($country))
+            ?? ($this->sells((string) config('calling.numbers.main_carrier'), $country)
+                ? [config('calling.numbers.main_carrier')]
+                : config('calling.numbers.routing.default', []));
         // The sandbox is offered while it is the platform default, so the flow can be tried without keys.
         if (config('calling.default_telephony_provider') === 'fake') {
             $keys = ['fake', ...$keys];
         }
 
         return array_values(array_filter($keys, fn (string $key) => $this->registry->has(ProviderKind::Telephony, $key)));
+    }
+
+    /** A carrier that lists no countries sells wherever it is asked. */
+    private function sells(string $key, string $country): bool
+    {
+        if (! $this->registry->has(ProviderKind::Telephony, $key)) {
+            return false;
+        }
+        $countries = $this->registry->telephony($key)->capabilities()['countries'];
+
+        return $countries === [] || in_array(strtoupper($country), $countries, true);
     }
 
     /** Whether a number from this carrier may dial into a country that is restricted to certain carriers. */
@@ -33,7 +47,12 @@ class NumberRouting
     /** @return array{default: list<string>, countries: array<string, list<string>>} */
     public function map(): array
     {
-        $countries = array_keys((array) config('calling.numbers.routing.countries', []));
+        $main = (string) config('calling.numbers.main_carrier');
+        // A main carrier limited to some countries gets its own entry for each.
+        $countries = array_values(array_unique([
+            ...array_keys((array) config('calling.numbers.routing.countries', [])),
+            ...($this->registry->has(ProviderKind::Telephony, $main) ? $this->registry->telephony($main)->capabilities()['countries'] : []),
+        ]));
 
         return [
             'default' => $this->carriersFor('*'),

@@ -7,7 +7,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class PaystackGateway implements PaymentGateway
 {
@@ -37,13 +36,15 @@ class PaystackGateway implements PaymentGateway
                 'callback_url' => $returnUrl,
                 'metadata' => ['payment_id' => $payment->id],
             ]);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            report($e);
+
             throw new PaymentException('Paystack could not be reached. Try again in a moment.');
         }
 
         $url = $response->json('data.authorization_url');
         if ($response->failed() || blank($url)) {
-            Log::warning('Paystack could not start a payment.', ['payment_id' => $payment->id, 'status' => $response->status(), 'message' => $response->json('message')]);
+            report(new PaymentException('Paystack could not start a payment ('.$response->status().'): '.$response->json('message')));
 
             throw new PaymentException('The payment page could not be opened. Try again in a moment.');
         }
@@ -55,13 +56,17 @@ class PaystackGateway implements PaymentGateway
     {
         try {
             $response = $this->client()->get('/transaction/verify/'.rawurlencode($payment->reference));
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            report($e);
+
             throw new PaymentException('Paystack could not be reached.');
         }
 
         // Paystack answers 400 or 404 for a checkout nobody finished; only its own trouble is worth retrying.
         if ($response->serverError()) {
-            throw new PaymentException('Paystack could not confirm the payment yet.');
+            report($e = new PaymentException('Paystack could not confirm the payment yet.'));
+
+            throw $e;
         }
 
         $data = (array) $response->json('data');

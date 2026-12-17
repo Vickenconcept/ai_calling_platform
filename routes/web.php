@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\FailureController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\NumberController;
 use App\Http\Controllers\Admin\ServiceController;
@@ -36,6 +37,9 @@ Route::middleware(['auth'])->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePlatformAdmin::class])->group(function () {
     Route::get('/', [AdminController::class, 'index'])->name('index');
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
+    Route::put('services/carrier', [ServiceController::class, 'carrier'])->name('services.carrier');
+    Route::get('errors', [FailureController::class, 'index'])->name('errors');
+    Route::put('errors/{failure}', [FailureController::class, 'resolve'])->name('errors.resolve');
     Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');
     Route::post('workspaces/{team:id}/trial', [AdminController::class, 'trial'])->name('workspaces.trial');
 
