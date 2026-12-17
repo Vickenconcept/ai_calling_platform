@@ -129,8 +129,9 @@ const saveProvider = () => {
             </p>
             <p class="text-sm text-muted-foreground">
                 For every workspace. Numbers already bought stay where they are.
-                SignalWire sells US numbers only; other countries keep using
-                Zernio, and Nigeria keeps PressOne.
+                SignalWire covers the US, Canada, the UK, Australia, Ireland and
+                New Zealand. Other countries keep using Zernio, and Nigeria
+                keeps PressOne.
             </p>
         </div>
 

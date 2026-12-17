@@ -21,13 +21,16 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
- * SignalWire numbers (US). The voice agent calls out through a SIP address that the account owner
+ * SignalWire numbers. The voice agent calls out through a SIP address that the account owner
  * sets up once in SignalWire (see .env.example); incoming calls go to a script resource that
  * forwards them to the voice agent.
  */
 class SignalWireTelephonyProvider implements TelephonyProvider
 {
     use GuardsProviderCalls;
+
+    /** Where SignalWire says it supplies numbers. Outside the US and Canada the account must be enabled for it. */
+    private const COUNTRIES = ['US', 'CA', 'GB', 'AU', 'IE', 'NZ'];
 
     public function __construct(private readonly ProviderConfig $config, ?CircuitBreaker $breaker = null)
     {
@@ -46,7 +49,7 @@ class SignalWireTelephonyProvider implements TelephonyProvider
 
     public function capabilities(): array
     {
-        return ['search' => true, 'purchase' => true, 'direct_calls' => false, 'sip' => true, 'countries' => ['US']];
+        return ['search' => true, 'purchase' => true, 'direct_calls' => false, 'sip' => true, 'countries' => self::COUNTRIES];
     }
 
     /** The calling half is required too, so a number is never bought that cannot place calls. */
@@ -69,19 +72,20 @@ class SignalWireTelephonyProvider implements TelephonyProvider
 
     public function searchNumbers(NumberSearchCriteria $criteria): array
     {
-        if (strtoupper($criteria->country) !== 'US') {
+        $country = strtoupper($criteria->country);
+        if (! in_array($country, self::COUNTRIES, true)) {
             return [];
         }
-        $res = $this->guard(fn () => $this->check($this->http()->get('/relay/rest/phone_numbers/search', array_filter([
-            'areacode' => $criteria->areaCode, 'number_type' => 'local', 'max_results' => $criteria->limit,
-        ])), 'number search'));
-        // The search answers no price: this is the published monthly rental.
+        // The account's other search takes no country, so the country-by-country one is used.
+        $path = '/laml/2010-04-01/Accounts/'.$this->config->credential('project_id')."/AvailablePhoneNumbers/{$country}/Local";
+        $res = $this->guard(fn () => $this->check($this->http()->get($path, array_filter(['AreaCode' => $criteria->areaCode])), 'number search'));
+        // The search answers no price: this is the published US monthly rental.
         $cents = (int) $this->config->option('monthly_cents', 50);
 
-        return array_values(collect((array) ($res['data'] ?? []))
-            ->filter(fn ($n) => filled($n['e164'] ?? null))
+        return array_values(collect((array) ($res['available_phone_numbers'] ?? []))
+            ->filter(fn ($n) => filled($n['phone_number'] ?? null))
             ->take($criteria->limit)
-            ->map(fn ($n) => new AvailableNumber((string) $n['e164'], 'US', $criteria->type, $cents))
+            ->map(fn ($n) => new AvailableNumber((string) $n['phone_number'], $country, $criteria->type, $cents))
             ->all());
     }
 

@@ -36,8 +36,10 @@ class SignalWireTest extends TestCase
 
         $this->assertSame(['signalwire'], $routing->carriersFor('US'));
         $this->assertSame(['signalwire'], $routing->map()['countries']['US']);
-        // It sells US numbers only.
-        $this->assertSame(['zernio'], $routing->carriersFor('GB'));
+        foreach (['CA', 'GB', 'AU', 'IE', 'NZ'] as $country) {
+            $this->assertSame(['signalwire'], $routing->carriersFor($country), $country);
+        }
+        $this->assertSame(['zernio'], $routing->carriersFor('DE'));
         $this->assertSame(['pressone'], $routing->carriersFor('NG'));
     }
 
@@ -55,12 +57,13 @@ class SignalWireTest extends TestCase
     {
         Http::preventStrayRequests();
         Http::fake([
-            '*/phone_numbers/search*' => Http::response(['data' => [['e164' => '+14155550100']]]),
+            '*/laml/2010-04-01/Accounts/p/AvailablePhoneNumbers/GB/Local*' => Http::response(['available_phone_numbers' => [['phone_number' => '+442079460000']]]),
             '*/fabric/resources/res-1/phone_routes' => Http::response(['error' => 'no'], 422),
         ]);
         $carrier = app(ProviderRegistry::class)->telephony('signalwire');
 
-        $this->assertSame(50, $carrier->searchNumbers(new NumberSearchCriteria('US'))[0]->monthlyCostCents);
+        $found = $carrier->searchNumbers(new NumberSearchCriteria('GB'))[0];
+        $this->assertSame(['+442079460000', 'GB', 50], [$found->e164, $found->country, $found->monthlyCostCents]);
         $trunk = $carrier->sipTrunk('num-1');
 
         $this->assertSame(['ai.dapp.signalwire.com', 'TLS'], [$trunk->terminationUri, $trunk->transport]);

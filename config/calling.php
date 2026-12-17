@@ -81,7 +81,7 @@ return [
         // The least a workspace is charged a month for a number, in US cents.
         'monthly_fee_cents' => (int) env('CALLING_NUMBER_MONTHLY_FEE_CENTS', 500),
         // The carrier new numbers come from, chosen on the admin's Services page. Where it cannot sell
-        // (SignalWire is US only), the default below is used instead.
+        // (see its adapter's countries), the default below is used instead.
         'main_carrier' => env('CALLING_MAIN_CARRIER', 'zernio'),
         'routing' => [
             'default' => ['zernio'],
