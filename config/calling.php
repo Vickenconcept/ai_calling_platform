@@ -27,6 +27,18 @@ return [
                     'default_voice_id' => env('RETELL_DEFAULT_VOICE_ID', 'retell-Cimo'),
                 ],
             ],
+            // SignalWire's own AI agent. It shares the SignalWire account used for numbers.
+            'signalwire' => [
+                'credentials' => [
+                    'project_id' => env('SIGNALWIRE_PROJECT_ID'),
+                    'api_token' => env('SIGNALWIRE_API_TOKEN'),
+                    'signing_key' => env('SIGNALWIRE_SIGNING_KEY'),
+                ],
+                'options' => [
+                    'space' => env('SIGNALWIRE_SPACE'),
+                    'default_voice' => env('SIGNALWIRE_VOICE', 'elevenlabs.rachel'),
+                ],
+            ],
         ],
         'telephony' => [
             'zernio' => [

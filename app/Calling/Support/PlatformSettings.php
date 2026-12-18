@@ -23,13 +23,14 @@ class PlatformSettings
         'chat_monthly_limit' => 'calling.analysis.chat_monthly_limit',
         'ngn_per_usd' => 'calling.payments.per_usd.NGN',
         'main_carrier' => 'calling.numbers.main_carrier',
+        'main_voice' => 'calling.default_voice_provider',
     ];
 
     private const CACHE = 'calling:platform-settings';
 
     private const SWITCHES = ['allow_number_purchase', 'calls_paused', 'shared_numbers', 'own_numbers_for_all'];
 
-    private const WORDS = ['main_carrier'];
+    private const WORDS = ['main_carrier', 'main_voice'];
 
     /** The .env value of the emergency stop, kept so that lifting the admin stop returns to it. */
     private static ?bool $envStop = null;

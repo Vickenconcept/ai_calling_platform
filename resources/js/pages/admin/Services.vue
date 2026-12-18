@@ -40,6 +40,7 @@ const props = defineProps<{
     telephonyProviders: Provider[];
     webhookBase: string | null;
     mainCarrier: string;
+    mainVoice: string;
     numberCarriers: {
         choices: Choice[];
         rules: { country: string; label: string; ready: boolean }[];
@@ -57,17 +58,35 @@ const useCarrier = (carrier: string) =>
             onError: (errors) => (carrierError.value = errors.carrier),
         },
     );
+const voiceError = ref('');
+const useVoice = (voice: string) =>
+    router.put(
+        '/admin/services/voice',
+        { voice },
+        {
+            preserveScroll: true,
+            onSuccess: () => (voiceError.value = ''),
+            onError: (errors) => (voiceError.value = errors.voice),
+        },
+    );
 const backup = computed(() =>
     props.numberCarriers.choices.find((c) => c.backup),
 );
 
 const choose = (id: string) => router.get('/admin/services', { workspace: id });
+// A separate account needs one key; SignalWire needs several, so it is only ever the platform's.
+const singleKey = (items: Provider[]) =>
+    items.filter((p) => p.key !== 'signalwire');
 const groups = computed(() => [
-    { kind: 'voice_agent', title: 'AI voice', items: props.voiceProviders },
+    {
+        kind: 'voice_agent',
+        title: 'AI voice',
+        items: singleKey(props.voiceProviders),
+    },
     {
         kind: 'telephony',
         title: 'Phone carriers',
-        items: props.telephonyProviders,
+        items: singleKey(props.telephonyProviders),
     },
 ]);
 const modes = [
@@ -194,22 +213,52 @@ const saveProvider = () => {
             <h2 class="flex items-center gap-2 font-semibold">
                 <AudioLines class="size-4 text-primary" /> AI voice
             </h2>
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div
+            <p class="text-sm text-muted-foreground">
+                Pick who talks on calls. If one stops working, switch to the
+                other and agents move over by themselves. Nigeria stays as it
+                is.
+            </p>
+            <div
+                class="grid gap-3 sm:grid-cols-2"
+                role="radiogroup"
+                aria-label="Calls are answered and made by"
+            >
+                <button
                     v-for="p in voiceProviders"
                     :key="p.key"
-                    class="surface p-5"
+                    type="button"
+                    role="radio"
+                    :aria-checked="p.key === mainVoice"
+                    :disabled="!p.platform_configured && p.key !== mainVoice"
+                    class="surface p-5 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
+                    :class="
+                        p.key === mainVoice
+                            ? 'ring-2 ring-primary'
+                            : 'surface-hover'
+                    "
+                    @click="p.key !== mainVoice && useVoice(p.key)"
                 >
-                    <span class="font-semibold">{{ p.label }}</span>
-                    <p class="mt-1 text-sm text-muted-foreground">
-                        {{
-                            p.platform_configured
-                                ? 'Ready'
-                                : 'Add its keys to the server settings'
-                        }}
-                    </p>
-                </div>
+                    <span class="flex items-center justify-between gap-2">
+                        <span class="font-semibold">{{ p.label }}</span>
+                        <span
+                            v-if="p.key === mainVoice"
+                            class="flex items-center gap-1 text-sm font-medium text-primary"
+                            ><CircleCheck class="size-4" /> In use</span
+                        >
+                        <span
+                            v-else-if="!p.platform_configured"
+                            class="text-sm text-muted-foreground"
+                            >Add its keys to the server settings first</span
+                        >
+                        <span v-else class="text-sm text-muted-foreground"
+                            >Use this</span
+                        >
+                    </span>
+                </button>
             </div>
+            <p v-if="voiceError" role="alert" class="text-sm text-destructive">
+                {{ voiceError }}
+            </p>
         </section>
 
         <details class="surface p-5">

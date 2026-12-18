@@ -7,6 +7,7 @@ use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PlatformSettings;
 use App\Calling\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Jobs\MoveAgentsToVoiceJob;
 use App\Models\ProviderSetting;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
@@ -46,6 +47,7 @@ class ServiceController extends Controller
             'voiceProviders' => $describe(ProviderKind::VoiceAgent),
             'telephonyProviders' => $describe(ProviderKind::Telephony),
             'mainCarrier' => config('calling.numbers.main_carrier'),
+            'mainVoice' => config('calling.default_voice_provider'),
             'numberCarriers' => $this->numberCarriers($registry),
             'webhookBase' => rtrim((string) config('calling.webhook_base_url'), '/') ?: null,
         ]);
@@ -98,6 +100,20 @@ class ServiceController extends Controller
         PlatformSettings::save(['main_carrier' => $key]);
 
         return back()->with('success', "New numbers now come from {$carrier->label()}.");
+    }
+
+    /** Which AI voice talks on calls, for every workspace. Published agents move over in the background. */
+    public function voice(Request $request, ProviderRegistry $registry): RedirectResponse
+    {
+        $key = $request->validate(['voice' => ['required', Rule::in(array_diff($registry->keys(ProviderKind::VoiceAgent), ['fake']))]])['voice'];
+        $voice = $registry->voiceAgent($key);
+        if (! $voice->configured()) {
+            return back()->withErrors(['voice' => "Add {$voice->label()}'s keys to the server settings first."]);
+        }
+        PlatformSettings::save(['main_voice' => $key]);
+        MoveAgentsToVoiceJob::dispatch($key);
+
+        return back()->with('success', "Calls now use {$voice->label()}. Agents are being moved over.");
     }
 
     public function update(Request $request, Team $team, string $kind, string $provider, ProviderRegistry $registry, TenantContext $tenant): RedirectResponse

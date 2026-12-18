@@ -31,7 +31,7 @@ class ProviderRegistryTest extends TestCase
     {
         $r = app(ProviderRegistry::class);
 
-        $this->assertEqualsCanonicalizing(['retell', 'fake'], $r->keys(ProviderKind::VoiceAgent));
+        $this->assertEqualsCanonicalizing(['retell', 'signalwire', 'fake'], $r->keys(ProviderKind::VoiceAgent));
         $this->assertEqualsCanonicalizing(['zernio', 'pressone', 'signalwire', 'fake'], $r->keys(ProviderKind::Telephony));
     }
 

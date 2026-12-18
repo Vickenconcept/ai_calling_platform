@@ -37,6 +37,7 @@ Route::middleware(['auth'])->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePlatformAdmin::class])->group(function () {
     Route::get('/', [AdminController::class, 'index'])->name('index');
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
+    Route::put('services/voice', [ServiceController::class, 'voice'])->name('services.voice');
     Route::put('services/carrier', [ServiceController::class, 'carrier'])->name('services.carrier');
     Route::get('errors', [FailureController::class, 'index'])->name('errors');
     Route::put('errors/{failure}', [FailureController::class, 'resolve'])->name('errors.resolve');
