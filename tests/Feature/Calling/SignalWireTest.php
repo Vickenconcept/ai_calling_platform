@@ -53,6 +53,15 @@ class SignalWireTest extends TestCase
         $this->assertSame(['zernio'], app(NumberRouting::class)->carriersFor('US'));
     }
 
+    public function test_numbers_can_be_bought_before_calling_is_set_up_and_wait_for_it(): void
+    {
+        config(['calling.providers.telephony.signalwire.options' => ['space' => 'x.signalwire.com'], 'calling.providers.telephony.signalwire.credentials.sip_password' => null]);
+        $carrier = app(ProviderRegistry::class)->telephony('signalwire');
+
+        $this->assertTrue($carrier->configured());
+        $this->assertNull($carrier->sipTrunk('num-1'));
+    }
+
     public function test_it_searches_and_connects_a_number_even_when_incoming_routing_fails(): void
     {
         Http::preventStrayRequests();

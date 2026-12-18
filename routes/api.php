@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\PhoneNumberController;
 use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\Calling\AgentController as WebAgentController;
 use App\Http\Controllers\Calling\TestCallController;
+use App\Http\Middleware\EnforceApiKeyScope;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\SetTenantContext;
 use Illuminate\Support\Facades\Route;
@@ -21,7 +22,7 @@ Route::name('api.')->group(function () {
         Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('forgot-password');
     });
 
-    Route::middleware('auth:api')->group(function () {
+    Route::middleware(['auth:api', EnforceApiKeyScope::class])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('logout');
         Route::post('auth/verification', [AuthController::class, 'resendVerification'])->middleware('throttle:6,1')->name('verification');
         Route::get('me', [AuthController::class, 'me'])->name('me');

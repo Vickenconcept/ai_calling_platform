@@ -40,8 +40,10 @@ class Trial
             return;
         }
 
-        Team::query()->where('trial_ends_at', '>', now())->get()
-            ->each(fn (Team $team) => $team->forceFill(['trial_ends_at' => $team->trial_ends_at->addDays($days)])->save());
+        Team::query()->where('trial_ends_at', '>', now())
+            ->chunkById(200, fn ($teams) => $teams->each(
+                fn (Team $team) => $team->forceFill(['trial_ends_at' => $team->trial_ends_at->addDays($days)])->save(),
+            ));
     }
 
     public function end(Team $team): void

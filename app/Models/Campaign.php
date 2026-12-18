@@ -19,11 +19,21 @@ class Campaign extends Model
         return ['calling_days' => 'array', 'starts_at' => 'datetime', 'ends_at' => 'datetime'];
     }
 
-    /** @param  list<int>  $contactIds  Already checked to belong to this workspace. */
+    /**
+     * One statement per 500 contacts, not two per contact, so a big list does not hold up the request.
+     * Those already in the campaign are left as they are.
+     *
+     * @param  list<int>  $contactIds  Already checked to belong to this workspace.
+     */
     public function attachContacts(array $contactIds): void
     {
-        foreach ($contactIds as $id) {
-            CampaignContact::firstOrCreate(['campaign_id' => $this->id, 'contact_id' => $id], ['team_id' => $this->team_id]);
+        $now = now();
+
+        foreach (array_chunk($contactIds, 500) as $chunk) {
+            CampaignContact::query()->insertOrIgnore(array_map(fn (int $id): array => [
+                'team_id' => $this->team_id, 'campaign_id' => $this->id, 'contact_id' => $id,
+                'created_at' => $now, 'updated_at' => $now,
+            ], $chunk));
         }
     }
 

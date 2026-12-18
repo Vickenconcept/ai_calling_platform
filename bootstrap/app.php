@@ -2,6 +2,7 @@
 
 use App\Calling\Support\FailureLog;
 use App\Http\Middleware\BlockSuspendedUsers;
+use App\Http\Middleware\EnforceApiKeyScope;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\HandleAppearance;
@@ -33,9 +34,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Tenant context must exist before route-model binding so {agent}, {call}... only resolve inside the tenant.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureTeamMembership::class);
+        // Before the workspace is taken off the route, so a key can be checked against it.
+        $middleware->prependToPriorityList(before: EnsureTeamMembership::class, prepend: EnforceApiKeyScope::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenantContext::class);
 
-        $middleware->api(prepend: [ForceJsonResponse::class, 'throttle:120,1']);
+        $middleware->api(prepend: [ForceJsonResponse::class, 'throttle:api']);
 
         $middleware->web(append: [
             BlockSuspendedUsers::class,

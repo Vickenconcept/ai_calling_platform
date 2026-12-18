@@ -146,9 +146,11 @@ class CampaignScheduler
     /** A lost webhook must not hold a concurrency slot forever. */
     public function reapStaleCalls(): int
     {
-        $stale = Call::withoutGlobalScopes()->active()->where('updated_at', '<', now()->subMinutes(30))->get();
+        $reaped = 0;
 
-        foreach ($stale as $call) {
+        // Read in small pieces: after an outage there can be a lot of them.
+        foreach (Call::withoutGlobalScopes()->active()->where('updated_at', '<', now()->subMinutes(30))->lazyById(200) as $call) {
+            $reaped++;
             $neverDialed = $call->status === CallStatus::Queued->value && ! $call->provider_call_id;
             if ($neverDialed) {
                 $this->placer->markNeverDispatched($call, 'never_dispatched');
@@ -169,7 +171,7 @@ class CampaignScheduler
             }
         }
 
-        return $stale->count();
+        return $reaped;
     }
 
     public function completeIfDone(Campaign $campaign): void

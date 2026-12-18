@@ -161,6 +161,12 @@ const verify = (type: string) =>
                     >{{ c.label }}</Button
                 >
             </div>
+            <p
+                v-else-if="isAdmin && suppliers[0]?.label"
+                class="text-sm text-muted-foreground"
+            >
+                From {{ suppliers[0].label }}
+            </p>
             <p v-if="!suppliers.length" class="text-sm text-muted-foreground">
                 We can't sell numbers for this country yet. Choose another one.
             </p>

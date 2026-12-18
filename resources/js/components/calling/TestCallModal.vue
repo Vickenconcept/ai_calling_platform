@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useHttp } from '@inertiajs/vue3';
-import { Phone, PhoneOff } from '@lucide/vue';
+import { Link, useHttp } from '@inertiajs/vue3';
+import { History, Phone, PhoneCall, PhoneOff, RotateCcw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import SelectField from '@/components/calling/SelectField.vue';
@@ -33,6 +33,9 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const { teamUrl } = useTeamUrl();
 
+/** A call cannot be ended in its first moments, so a slip of the finger cannot drop it. */
+const HOLD_SECONDS = 10;
+
 const agentId = ref('');
 const lineId = ref('');
 const contactId = ref('none');
@@ -46,19 +49,40 @@ const status = useHttp();
 const hangUp = useHttp();
 const call = ref<TestCall | null>(null);
 const callId = ref<number | null>(null);
+const placedAt = ref(0);
+const now = ref(Date.now());
 let timer: ReturnType<typeof setTimeout> | undefined;
+let clock: ReturnType<typeof setInterval> | undefined;
 
 const done = computed(() => !!call.value?.outcome);
+const failed = computed(() =>
+    ['failed', 'cancelled'].includes(call.value?.status ?? ''),
+);
+/** Still ringing or talking: the window shows the call and the red button. */
+const live = computed(() => !done.value && !failed.value);
+const answered = computed(() => call.value?.status === 'in_progress');
+const elapsed = computed(() =>
+    Math.max(0, Math.floor((now.value - placedAt.value) / 1000)),
+);
+/** Seconds left before End call can be pressed. */
+const wait = computed(() => Math.max(0, HOLD_SECONDS - elapsed.value));
+const clockText = computed(
+    () =>
+        `${Math.floor(elapsed.value / 60)}:${String(elapsed.value % 60).padStart(2, '0')}`,
+);
+
 const progress = computed(() => {
+    if (failed.value) {
+        return call.value?.status === 'cancelled'
+            ? 'The call was cancelled'
+            : 'The call did not go through';
+    }
+
     if (done.value) {
-        return call.value?.status === 'failed'
-            ? 'The call did not go through'
-            : 'Call finished';
+        return 'Call finished';
     }
 
     switch (call.value?.status) {
-        case 'cancelled':
-            return 'The call was cancelled';
         case 'in_progress':
             return 'On the call…';
         case 'completed':
@@ -69,9 +93,20 @@ const progress = computed(() => {
             return 'Placing the call…';
     }
 });
+const outcomeNote = computed(
+    () =>
+        ({
+            no_answer: 'Nobody picked up.',
+            busy: 'The line was busy.',
+            voicemail: 'It went to voicemail.',
+            failed: 'It did not connect.',
+        })[call.value?.outcome ?? ''] ?? null,
+);
 
 function stop() {
     clearTimeout(timer);
+    clearInterval(clock);
+    clock = undefined;
     callId.value = null;
     call.value = null;
 }
@@ -91,8 +126,15 @@ async function poll(id: number) {
         // Asked again below.
     }
 
-    if (callId.value === id && !done.value) {
+    if (callId.value !== id) {
+        return;
+    }
+
+    if (live.value) {
         timer = setTimeout(() => poll(id), 3000);
+    } else {
+        clearInterval(clock);
+        clock = undefined;
     }
 }
 
@@ -108,6 +150,9 @@ async function place() {
             teamUrl(`/calling/agents/${agentId.value}/test-call`),
         )) as { id: number };
         callId.value = id;
+        placedAt.value = Date.now();
+        now.value = placedAt.value;
+        clock = setInterval(() => (now.value = Date.now()), 1000);
         poll(id);
     } catch {
         // The reason is shown from form.errors.
@@ -118,6 +163,13 @@ const end = () =>
     hangUp
         .post(teamUrl(`/calling/test-calls/${callId.value}/end`))
         .catch(() => {});
+
+/** Back to the form, with the number kept, for another try. */
+function again() {
+    stop();
+    form.clearErrors();
+    hangUp.clearErrors();
+}
 
 watch(
     () => props.agent,
@@ -184,6 +236,10 @@ const errors = computed(() => ({
                 autocomplete="tel"
                 placeholder="+1 415 555 0100"
             />
+            <p class="-mt-1 text-xs text-muted-foreground">
+                Start with + and the country code. Without it, the number is
+                read as one from your own country.
+            </p>
             <label class="flex items-center gap-2 text-sm">
                 <Toggle v-model="form.confirm_test_number" />
                 This is my own phone
@@ -214,32 +270,112 @@ const errors = computed(() => ({
                 {{ message }}
             </p>
         </form>
-        <div v-else class="grid gap-3 text-center" role="status">
-            <p class="text-base font-semibold">{{ progress }}</p>
-            <p class="text-sm text-muted-foreground">
-                {{ call?.to_number }}
-                <template v-if="call?.duration_seconds">
-                    · {{ call.duration_seconds }}s</template
-                >
-                <template v-if="call?.outcome">
-                    · {{ call.outcome.replace(/_/g, ' ') }}</template
-                >
+
+        <div v-else class="grid gap-4" role="status">
+            <div class="flex flex-col items-center gap-2 py-3 text-center">
+                <span class="relative flex size-20 items-center justify-center">
+                    <template v-if="live">
+                        <span
+                            class="absolute inset-0 animate-ping rounded-full opacity-40 motion-reduce:animate-none"
+                            :class="answered ? 'bg-emerald-500' : 'bg-primary'"
+                        />
+                        <span
+                            class="absolute inset-2 animate-ping rounded-full opacity-30 [animation-delay:400ms] motion-reduce:animate-none"
+                            :class="answered ? 'bg-emerald-500' : 'bg-primary'"
+                        />
+                    </template>
+                    <span
+                        class="relative flex size-16 items-center justify-center rounded-full text-white"
+                        :class="
+                            failed
+                                ? 'bg-destructive'
+                                : answered
+                                  ? 'bg-emerald-500'
+                                  : done
+                                    ? 'bg-muted-foreground'
+                                    : 'bg-primary'
+                        "
+                    >
+                        <PhoneOff v-if="failed" class="size-7" />
+                        <PhoneCall
+                            v-else
+                            class="size-7"
+                            :class="{
+                                'animate-pulse motion-reduce:animate-none':
+                                    live,
+                            }"
+                        />
+                    </span>
+                </span>
+                <p class="text-base font-semibold">{{ progress }}</p>
+                <p class="text-sm text-muted-foreground tabular-nums">
+                    {{ call?.to_number }}
+                    <template v-if="live"> · {{ clockText }}</template>
+                    <template v-else-if="call?.duration_seconds">
+                        · {{ call.duration_seconds }}s</template
+                    >
+                </p>
+                <p v-if="outcomeNote" class="text-sm">{{ outcomeNote }}</p>
+            </div>
+
+            <p v-if="call?.summary" class="rounded-xl bg-muted/60 p-3 text-sm">
+                {{ call.summary }}
             </p>
-            <p v-if="call?.summary" class="text-sm">{{ call.summary }}</p>
-            <p
-                v-if="call?.transcript"
-                class="max-h-48 overflow-y-auto text-left text-sm whitespace-pre-wrap"
-            >
-                {{ call.transcript }}
-            </p>
+            <details v-if="call?.transcript" class="rounded-xl border">
+                <summary
+                    class="cursor-pointer p-3 text-sm font-medium text-primary"
+                >
+                    What was said
+                </summary>
+                <p
+                    class="max-h-48 overflow-y-auto px-3 pb-3 text-sm whitespace-pre-wrap"
+                >
+                    {{ call.transcript }}
+                </p>
+            </details>
             <p v-if="errors.call" role="alert" class="text-sm text-destructive">
                 {{ errors.call }}
             </p>
+
+            <div v-if="live" class="grid gap-2">
+                <Button
+                    variant="destructive"
+                    size="lg"
+                    class="w-full rounded-full tabular-nums"
+                    :disabled="hangUp.processing || wait > 0 || !answered"
+                    @click="end"
+                    ><PhoneOff />{{
+                        hangUp.processing
+                            ? 'Ending…'
+                            : wait > 0
+                              ? `End call in ${wait}s`
+                              : 'End call'
+                    }}</Button
+                >
+                <p class="text-center text-xs text-muted-foreground">
+                    {{
+                        answered
+                            ? 'You can end the call once the timer is done.'
+                            : 'Works once you answer. To stop it now, decline on your phone.'
+                    }}
+                </p>
+            </div>
         </div>
+
         <template #footer>
             <Button variant="ghost" @click="emit('close')">Close</Button>
+            <template v-if="callId && !live">
+                <Button as-child variant="outline" class="rounded-full">
+                    <Link :href="teamUrl('/calling/calls')"
+                        ><History />Call history</Link
+                    >
+                </Button>
+                <Button class="rounded-full" @click="again"
+                    ><RotateCcw />Call again</Button
+                >
+            </template>
             <Button
-                v-if="!callId"
+                v-else-if="!callId"
                 type="submit"
                 form="test-call-form"
                 class="rounded-full"
@@ -249,14 +385,6 @@ const errors = computed(() => ({
                     !form.confirm_test_number
                 "
                 ><Phone />Call me now</Button
-            >
-            <Button
-                v-else-if="call?.status === 'in_progress'"
-                variant="destructive"
-                class="rounded-full"
-                :disabled="hangUp.processing"
-                @click="end"
-                ><PhoneOff />End call</Button
             >
         </template>
     </AppModal>

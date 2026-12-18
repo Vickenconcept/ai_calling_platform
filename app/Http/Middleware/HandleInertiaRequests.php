@@ -55,6 +55,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
                 'number_search' => $request->session()->get('number_search'),
                 'import_errors' => $request->session()->get('import_errors'),
+                'api_key' => $request->session()->get('api_key'),
             ],
             // Home country is only a default for what is shown first; every country stays selectable.
             'region' => fn () => $user?->currentTeam ? [

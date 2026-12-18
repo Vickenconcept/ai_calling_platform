@@ -37,6 +37,7 @@ declare module '@inertiajs/core' {
                 success?: string | null;
                 error?: string | null;
                 number_search?: unknown;
+                api_key?: string | null;
                 import_errors?: string[] | null;
             };
             [key: string]: unknown;

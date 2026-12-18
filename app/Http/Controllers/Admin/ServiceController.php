@@ -23,6 +23,10 @@ class ServiceController extends Controller
         $team = Team::query()->find($request->integer('workspace')) ?? $request->user()->currentTeam ?? Team::query()->firstOrFail();
         $settings = $tenant->run($team->id, fn () => ProviderSetting::query()->get()->keyBy(fn ($s) => $s->kind.':'.$s->provider));
 
+        // The sandbox is for trying the app without keys, so it is only listed while it is the default.
+        $listed = fn (ProviderKind $kind) => array_values(array_filter($registry->keys($kind), fn (string $key) => $key !== 'fake'
+            || config($kind === ProviderKind::VoiceAgent ? 'calling.default_voice_provider' : 'calling.default_telephony_provider') === 'fake'));
+
         $describe = fn (ProviderKind $kind) => array_map(function (string $key) use ($registry, $settings, $kind) {
             $p = $kind === ProviderKind::VoiceAgent ? $registry->voiceAgent($key) : $registry->telephony($key);
             $s = $settings->get($kind->value.':'.$key);
@@ -34,7 +38,7 @@ class ServiceController extends Controller
                 'has_credentials' => ! empty($s?->credentials),
                 'platform_configured' => $p->configured(),
             ];
-        }, $registry->keys($kind));
+        }, $listed($kind));
 
         return Inertia::render('admin/Services', [
             'workspace' => $team->id,
@@ -42,8 +46,45 @@ class ServiceController extends Controller
             'voiceProviders' => $describe(ProviderKind::VoiceAgent),
             'telephonyProviders' => $describe(ProviderKind::Telephony),
             'mainCarrier' => config('calling.numbers.main_carrier'),
+            'numberCarriers' => $this->numberCarriers($registry),
             'webhookBase' => rtrim((string) config('calling.webhook_base_url'), '/') ?: null,
         ]);
+    }
+
+    /**
+     * What the numbers part shows: carriers that can be the main one, and the fixed rules around them.
+     *
+     * @return array{choices: list<array<string, mixed>>, rules: list<array<string, mixed>>}
+     */
+    private function numberCarriers(ProviderRegistry $registry): array
+    {
+        $names = fn (array $codes) => array_map(fn (string $code) => (string) config("countries.{$code}.name", $code), $codes);
+        $byCountry = (array) config('calling.numbers.routing.countries', []);
+        $lockedTo = array_unique(array_merge(...array_values($byCountry) ?: [[]]));
+        $fallback = (array) config('calling.numbers.routing.default', []);
+
+        $choices = [];
+        foreach ($registry->keys(ProviderKind::Telephony) as $key) {
+            $carrier = $registry->telephony($key);
+            // A carrier that only serves its own country is a rule, not a choice.
+            if ($key === 'fake' || in_array($key, $lockedTo, true)) {
+                continue;
+            }
+            $countries = $carrier->capabilities()['countries'];
+            $choices[] = [
+                'key' => $key, 'label' => $carrier->label(), 'ready' => $carrier->configured(),
+                'covers' => $countries ? implode(', ', $names($countries)) : null,
+                'backup' => in_array($key, $fallback, true),
+            ];
+        }
+
+        $rules = [];
+        foreach ($byCountry as $code => $keys) {
+            $carrier = $registry->telephony($keys[0]);
+            $rules[] = ['country' => $names([$code])[0], 'label' => $carrier->label(), 'ready' => $carrier->configured()];
+        }
+
+        return ['choices' => $choices, 'rules' => $rules];
     }
 
     /** Which carrier new numbers come from, for every workspace. Numbers already bought stay where they are. */

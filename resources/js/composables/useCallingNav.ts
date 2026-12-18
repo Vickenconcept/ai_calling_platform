@@ -45,6 +45,11 @@ export function useCallingNav() {
             href: `${base.value}/calling/numbers`,
             match: '/calling/numbers',
         },
+        {
+            label: 'Developers',
+            href: `${base.value}/calling/developers`,
+            match: '/calling/developers',
+        },
     ]);
 
     const adminTabs: Tab[] = [

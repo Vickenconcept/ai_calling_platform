@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Calling\AgentController;
+use App\Http\Controllers\Calling\ApiKeyController;
 use App\Http\Controllers\Calling\AppointmentController;
 use App\Http\Controllers\Calling\BillingController;
 use App\Http\Controllers\Calling\CallController;
@@ -64,6 +65,10 @@ Route::prefix('calling')->name('calling.')->group(function () {
 
     Route::get('integrations', [IntegrationController::class, 'index'])->name('integrations.index');
     Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
+
+    Route::get('developers', [ApiKeyController::class, 'index'])->name('developers.index');
+    Route::post('developers/keys', [ApiKeyController::class, 'store'])->middleware('throttle:10,1')->name('developers.keys.store');
+    Route::delete('developers/keys/{key}', [ApiKeyController::class, 'destroy'])->name('developers.keys.destroy');
 
     Route::get('billing', [BillingController::class, 'index'])->name('billing.index');
     Route::post('billing/pay', [PaymentController::class, 'store'])->middleware('throttle:10,1')->name('billing.pay');

@@ -5,12 +5,14 @@ namespace App\Providers;
 use App\Calling\Support\PlatformSettings;
 use App\Models\ApiToken;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -37,14 +39,19 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDevWorker();
     }
 
-    /** The mobile API signs in with a bearer token (see App\Models\ApiToken). */
+    /** The API signs in with a bearer token (see App\Models\ApiToken). Each key or device has its own request allowance. */
     protected function configureApiAuth(): void
     {
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by(
+            $request->bearerToken() ? 'key:'.sha1($request->bearerToken()) : 'ip:'.$request->ip(),
+        ));
+
         Auth::viaRequest('api-token', function (Request $request) {
             $token = ApiToken::findValid($request->bearerToken());
             if (! $token) {
                 return null;
             }
+            $request->attributes->set('api_token', $token);
             if (! $token->last_used_at || $token->last_used_at->lt(now()->subMinutes(5))) {
                 $token->forceFill(['last_used_at' => now()])->save();
             }

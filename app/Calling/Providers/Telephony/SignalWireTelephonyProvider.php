@@ -52,12 +52,16 @@ class SignalWireTelephonyProvider implements TelephonyProvider
         return ['search' => true, 'purchase' => true, 'direct_calls' => false, 'sip' => true, 'countries' => self::COUNTRIES];
     }
 
-    /** The calling half is required too, so a number is never bought that cannot place calls. */
+    /** Enough to find and buy numbers. Calling needs the SIP address too: until it is set, bought numbers wait. */
     public function configured(): bool
     {
         return filled($this->config->option('space')) && filled($this->config->credential('project_id'))
-            && filled($this->config->credential('api_token')) && filled($this->config->option('sip_domain'))
-            && filled($this->config->credential('sip_password'));
+            && filled($this->config->credential('api_token'));
+    }
+
+    private function canCall(): bool
+    {
+        return filled($this->config->option('sip_domain')) && filled($this->config->credential('sip_password'));
     }
 
     private function http(): PendingRequest
@@ -124,6 +128,11 @@ class SignalWireTelephonyProvider implements TelephonyProvider
 
     public function sipTrunk(string $providerNumberId): ?SipTrunk
     {
+        // The number is kept and marked as needing setup; connecting it again later finishes the job.
+        if (! $this->canCall()) {
+            return null;
+        }
+
         if (filled($resource = $this->config->option('inbound_resource_id'))) {
             // Only incoming calls depend on this, so trouble here is recorded and outgoing calls still work.
             rescue(fn () => $this->guard(fn () => $this->check($this->http()->post("/fabric/resources/{$resource}/phone_routes", [
