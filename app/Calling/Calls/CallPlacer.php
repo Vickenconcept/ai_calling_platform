@@ -2,13 +2,20 @@
 
 namespace App\Calling\Calls;
 
+use App\Calling\Contracts\AcceptsDialIn;
+use App\Calling\Contracts\DialsIntoVoiceAgent;
+use App\Calling\Contracts\VoiceAgentProvider;
+use App\Calling\Data\CallHandle;
 use App\Calling\Data\CallRequest;
 use App\Calling\Enums\CallStatus;
+use App\Calling\Enums\ProviderKind;
+use App\Calling\Exceptions\ProviderException;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\CampaignContact;
+use App\Models\PhoneNumber;
 
 /**
  * Takes a queued Call and dials it through the tenant's voice agent provider.
@@ -58,7 +65,7 @@ class CallPlacer
                 maxCallSeconds: $call->campaign?->max_call_seconds ?? 180,
             );
 
-            $handle = $voice->startCall($request);
+            $handle = $this->dial($voice, $request);
 
             $call->forceFill([
                 'voice_provider' => $voice->key(),
@@ -69,6 +76,29 @@ class CallPlacer
 
             return true;
         });
+    }
+
+    /**
+     * Most calls start at the voice service, which dials out through the number's SIP trunk. A number whose
+     * carrier connects calls by API is the other way round: the voice service is told about the call, then
+     * the carrier rings the person and connects them.
+     */
+    private function dial(VoiceAgentProvider $voice, CallRequest $request): CallHandle
+    {
+        $number = PhoneNumber::withoutGlobalScopes()->where('e164', $request->from)->first();
+        $carrier = $number ? $this->registry->telephony($number->telephony_provider, $this->registry->configFor($number->team_id, ProviderKind::Telephony, $number->telephony_provider)) : null;
+
+        if (! $carrier instanceof DialsIntoVoiceAgent || ! $carrier->dialsIn()) {
+            return $voice->startCall($request);
+        }
+        if (! $voice instanceof AcceptsDialIn) {
+            throw new ProviderException($voice->label().' cannot take calls from this number. Choose another AI voice on the Services page.');
+        }
+
+        $target = $voice->registerCall($request);
+        $carrier->dialInto($request, $target);
+
+        return new CallHandle($target->callId);
     }
 
     /** Give up on a call that never reached the provider. The contact keeps its attempt and goes back to the queue. */

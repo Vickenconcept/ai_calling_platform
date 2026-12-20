@@ -2,18 +2,21 @@
 
 namespace App\Calling\Providers\Retell;
 
+use App\Calling\Contracts\AcceptsDialIn;
 use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AgentSpec;
 use App\Calling\Data\CallHandle;
 use App\Calling\Data\CallRequest;
 use App\Calling\Data\CallState;
+use App\Calling\Data\DialIn;
 use App\Calling\Data\ParsedEvent;
 use App\Calling\Data\ProviderConfig;
 use App\Calling\Data\SipTrunk;
 use App\Calling\Data\VoiceOption;
 use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallStatus;
+use App\Calling\Exceptions\ProviderException;
 use App\Calling\Resilience\CircuitBreaker;
 use App\Calling\Resilience\GuardsProviderCalls;
 use Illuminate\Http\Client\PendingRequest;
@@ -24,7 +27,7 @@ use Illuminate\Support\Facades\Http;
  * (same endpoints, signature check and post-call analysis fields) but speaking
  * only the platform's neutral DTOs.
  */
-class RetellVoiceAgentProvider implements VoiceAgentProvider
+class RetellVoiceAgentProvider implements AcceptsDialIn, VoiceAgentProvider
 {
     use GuardsProviderCalls;
 
@@ -229,6 +232,30 @@ class RetellVoiceAgentProvider implements VoiceAgentProvider
         $res = $this->guard(fn () => $this->check($this->http()->post('/v2/create-phone-call', $body), 'place call'));
 
         return new CallHandle((string) ($res['call_id'] ?? ''));
+    }
+
+    /** For a carrier that connects calls by API: Retell is told about the call, then the carrier dials the address. */
+    public function registerCall(CallRequest $request): DialIn
+    {
+        $body = [
+            'agent_id' => $request->agentId,
+            'from_number' => $request->from,
+            'to_number' => $request->to,
+            'direction' => 'outbound',
+            'metadata' => $request->metadata,
+            'retell_llm_dynamic_variables' => array_map('strval', $request->variables),
+        ];
+        if ($request->maxCallSeconds !== null) {
+            $body['agent_override'] = ['agent' => ['max_call_duration_ms' => max(60, $request->maxCallSeconds) * 1000]];
+        }
+
+        $res = $this->guard(fn () => $this->check($this->http()->post('/v2/register-phone-call', $body), 'register call'));
+        $id = (string) ($res['call_id'] ?? '');
+        if ($id === '') {
+            throw new ProviderException('Retell AI did not return a call id.');
+        }
+
+        return new DialIn($id, 'sip:'.$id.'@'.$this->config->option('sip_host', 'sip.retellai.com'));
     }
 
     public function getCall(string $callId): CallState

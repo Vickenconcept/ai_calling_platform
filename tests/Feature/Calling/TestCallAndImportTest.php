@@ -7,6 +7,7 @@ use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Contact;
+use App\Models\PhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -43,6 +44,18 @@ class TestCallAndImportTest extends TestCase
         // Saved but not confirmed: still refused.
         $this->actingAs($user)->put("/{$team->slug}/calling/settings", ['test_number' => '08031234567']);
         $this->actingAs($user)->post("/{$team->slug}/calling/agents/{$agent->id}/test-call")->assertSessionHas('error');
+        $this->assertDatabaseCount('calls', 0);
+    }
+
+    public function test_a_test_call_is_refused_when_the_number_and_the_agent_use_different_voice_services(): void
+    {
+        [$user, $team, $agent] = $this->ready();
+        $this->actingAs($user)->put("/{$team->slug}/calling/settings", ['test_number' => '08031234567', 'confirm_test_number' => true]);
+        PhoneNumber::withoutGlobalScopes()->update(['voice_provider' => 'elevenlabs']);
+
+        $this->actingAs($user)->post("/{$team->slug}/calling/agents/{$agent->id}/test-call")
+            ->assertSessionHas('error');
+
         $this->assertDatabaseCount('calls', 0);
     }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, useHttp } from '@inertiajs/vue3';
+import { Link, useHttp, usePage } from '@inertiajs/vue3';
 import { History, Phone, PhoneCall, PhoneOff, RotateCcw } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
@@ -18,13 +18,19 @@ type TestCall = {
     duration_seconds: number | null;
     summary: string | null;
     transcript: string | null;
+    error?: string | null;
 };
 
 const props = defineProps<{
     /** The window is open while this is set. */
     agent: { id: number; name: string } | null;
     savedNumber: string | null;
-    numbers: { id: number; e164: string; label: string | null }[];
+    numbers: {
+        id: number;
+        e164: string;
+        label: string | null;
+        shared?: boolean;
+    }[];
     contacts: { id: number; name: string | null }[];
     /** Given where the agent is not already obvious. */
     agents?: { id: number; name: string }[];
@@ -37,7 +43,15 @@ const { teamUrl } = useTeamUrl();
 const HOLD_SECONDS = 10;
 
 const agentId = ref('');
-const lineId = ref('');
+const lineId = ref('auto');
+const page = usePage();
+// The platform owner can pick the line. Everyone else just calls: the system chooses a number that
+// can reach the person, unless they own several numbers themselves.
+const canPickLine = computed(
+    () =>
+        props.numbers.length > 1 &&
+        (!!page.props.auth.isAdmin || !props.numbers.some((n) => n.shared)),
+);
 const contactId = ref('none');
 const form = useHttp({
     test_number: '',
@@ -141,7 +155,11 @@ async function poll(id: number) {
 async function place() {
     form.clearErrors();
 
-    form.phone_number_id = lineId.value ? Number(lineId.value) : null;
+    form.phone_number_id =
+        props.numberId ??
+        (canPickLine.value && lineId.value !== 'auto'
+            ? Number(lineId.value)
+            : null);
     form.contact_id =
         contactId.value === 'none' ? null : Number(contactId.value);
 
@@ -180,7 +198,7 @@ watch(
         form.test_number = props.savedNumber ?? '';
         form.confirm_test_number = false;
         agentId.value = String(props.agent?.id ?? '');
-        lineId.value = String(props.numberId ?? props.numbers[0]?.id ?? '');
+        lineId.value = 'auto';
         contactId.value = 'none';
     },
 );
@@ -217,16 +235,17 @@ const errors = computed(() => ({
                     "
                 />
             </template>
-            <template v-if="numbers.length > 1">
+            <template v-if="canPickLine && !numberId">
                 <Label>Calls from</Label>
                 <SelectField
                     v-model="lineId"
-                    :options="
-                        numbers.map((n) => ({
+                    :options="[
+                        { value: 'auto', label: 'Pick the best number for me' },
+                        ...numbers.map((n) => ({
                             value: String(n.id),
                             label: n.label ? `${n.label} (${n.e164})` : n.e164,
-                        }))
-                    "
+                        })),
+                    ]"
                 />
             </template>
             <Label>Your phone number</Label>
@@ -316,6 +335,13 @@ const errors = computed(() => ({
                     >
                 </p>
                 <p v-if="outcomeNote" class="text-sm">{{ outcomeNote }}</p>
+                <!-- Only the platform owner sees which carrier or service refused the call. -->
+                <p
+                    v-if="page.props.auth.isAdmin && call?.error"
+                    class="mt-2 rounded-xl bg-red-500/10 px-3 py-2 text-left text-xs text-red-700 dark:text-red-300"
+                >
+                    {{ call.error }}
+                </p>
             </div>
 
             <p v-if="call?.summary" class="rounded-xl bg-muted/60 p-3 text-sm">

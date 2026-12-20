@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Check, Phone, Plus, RotateCw, Trash2 } from '@lucide/vue';
+import {
+    Check,
+    Globe,
+    Phone,
+    Plus,
+    RotateCw,
+    SlidersHorizontal,
+    Trash2,
+    Users,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AppModal from '@/components/calling/AppModal.vue';
 import BuyNumberModal from '@/components/calling/BuyNumberModal.vue';
 import type { Carrier } from '@/components/calling/BuyNumberModal.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
@@ -10,6 +20,7 @@ import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useCallingNav } from '@/composables/useCallingNav';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
@@ -38,6 +49,7 @@ const props = defineProps<{
         status: string;
         shared: boolean;
         last_error: string | null;
+        carrier: string | null;
         capacity: number;
         in_use: number;
         custom_capacity: boolean;
@@ -51,7 +63,10 @@ const sharing = computed(() =>
 );
 const adding = ref(false);
 const registering = ref(false);
-const removing = ref<number | null>(null);
+type Row = (typeof props.numbers)[number];
+const removing = ref<Row | null>(null);
+const limiting = ref<Row | null>(null);
+const limit = ref('');
 const keep = { preserveScroll: true };
 
 const { teamUrl } = useTeamUrl();
@@ -59,14 +74,26 @@ const save = (values: Record<string, boolean>) =>
     router.put('/admin/numbers/settings', values, keep);
 const share = (id: number, shared: boolean) =>
     router.put(`/admin/numbers/${id}`, { shared }, keep);
-const setCapacity = (id: number, event: Event) => {
-    const value = Number((event.target as HTMLInputElement).value);
+const openLimit = (n: Row) => {
+    limiting.value = n;
+    limit.value = String(n.capacity);
+};
+const saveLimit = (useDefault = false) => {
+    const n = limiting.value;
+    const value = Number(limit.value);
+
+    if (!n) {
+        return;
+    }
+
     router.put(
-        `/admin/numbers/${id}`,
-        { max_concurrent: value > 0 ? value : null },
-        keep,
+        `/admin/numbers/${n.id}`,
+        { max_concurrent: useDefault || !(value > 0) ? null : value },
+        { ...keep, onSuccess: () => (limiting.value = null) },
     );
 };
+const usage = (n: Row) =>
+    Math.min(100, Math.round((n.in_use / Math.max(1, n.capacity)) * 100));
 const retry = (id: number) =>
     router.post(`/admin/numbers/${id}/connect`, {}, keep);
 const remove = (id: number) =>
@@ -294,118 +321,258 @@ const confirmStop = () => {
             </div>
         </section>
 
-        <section class="surface p-5">
-            <div class="flex items-center justify-between gap-3">
-                <h2 class="font-semibold">Your numbers</h2>
-                <div class="flex gap-2">
+        <section class="surface overflow-hidden">
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 border-b p-5"
+            >
+                <div>
+                    <h2 class="font-semibold">Your numbers</h2>
+                    <p class="text-sm text-muted-foreground">
+                        Every number the platform owns, and how busy it is
+                        right now.
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
                     <Button
                         v-if="manualCarriers.length"
                         variant="outline"
-                        size="sm"
                         class="rounded-full"
                         @click="registering = true"
-                        >Add one you have</Button
+                        ><Phone />Add one you have</Button
                     >
-                    <Button
-                        v-if="numbers.length"
-                        variant="outline"
-                        size="sm"
-                        class="rounded-full"
-                        @click="adding = true"
-                        ><Plus />Add another</Button
+                    <Button class="rounded-full" @click="adding = true"
+                        ><Plus />Buy a number</Button
                     >
                 </div>
             </div>
+
             <p
                 v-if="!numbers.length"
-                class="mt-3 text-sm text-muted-foreground"
+                class="p-8 text-center text-sm text-muted-foreground"
             >
-                You have no numbers yet.
+                You have no numbers yet. Buy one, or add one you already have.
             </p>
-            <ul v-else class="mt-2 divide-y">
-                <li v-for="n in numbers" :key="n.id" class="py-3">
-                    <div class="flex flex-wrap items-center gap-3">
-                        <span
-                            class="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                            ><Phone class="size-4"
-                        /></span>
-                        <span class="font-medium tabular-nums">{{
-                            n.e164
-                        }}</span>
-                        <span class="text-sm text-muted-foreground">{{
-                            n.country
-                        }}</span>
-                        <StatusBadge :status="n.status" />
-
-                        <div class="ml-auto flex items-center gap-2 text-sm">
-                            <template v-if="removing === n.id">
-                                <span>Remove it for everyone?</span>
-                                <Button
-                                    size="sm"
-                                    variant="destructive"
-                                    @click="remove(n.id)"
-                                    >Remove</Button
+            <div v-else class="overflow-x-auto">
+                <table class="w-full min-w-[760px] text-sm">
+                    <thead>
+                        <tr
+                            class="bg-muted/50 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                        >
+                            <th class="px-5 py-3">Number</th>
+                            <th class="px-3 py-3">Status</th>
+                            <th class="px-3 py-3">Calls right now</th>
+                            <th class="px-3 py-3">Who can use it</th>
+                            <th class="px-5 py-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        <tr
+                            v-for="n in numbers"
+                            :key="n.id"
+                            class="align-top transition hover:bg-muted/30"
+                        >
+                            <td class="px-5 py-4">
+                                <div class="flex items-center gap-3">
+                                    <span
+                                        class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                                        ><Phone class="size-4"
+                                    /></span>
+                                    <div>
+                                        <p
+                                            class="font-semibold tabular-nums"
+                                        >
+                                            {{ n.e164 }}
+                                        </p>
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ n.country ?? 'Unknown country'
+                                            }}<template v-if="n.carrier">
+                                                · {{ n.carrier }}</template
+                                            >
+                                        </p>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-3 py-4">
+                                <StatusBadge :status="n.status" />
+                                <p
+                                    v-if="n.last_error"
+                                    class="mt-1.5 max-w-52 text-xs text-amber-700 dark:text-amber-300"
                                 >
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    @click="removing = null"
-                                    >Keep</Button
-                                >
-                            </template>
-                            <template v-else>
-                                <span
-                                    class="text-muted-foreground tabular-nums"
-                                    >{{ n.in_use }} of
-                                    <input
-                                        :value="n.capacity"
-                                        type="number"
-                                        min="1"
-                                        max="500"
-                                        :aria-label="`Most calls at once on ${n.e164}`"
-                                        class="w-14 rounded-md border bg-card px-1.5 py-0.5 text-center text-foreground"
-                                        @change="setCapacity(n.id, $event)"
+                                    {{ n.last_error }}
+                                </p>
+                            </td>
+                            <td class="px-3 py-4">
+                                <div class="w-44">
+                                    <div
+                                        class="mb-1.5 flex items-baseline justify-between"
+                                    >
+                                        <span
+                                            class="font-semibold tabular-nums"
+                                            >{{ n.in_use }}</span
+                                        >
+                                        <span
+                                            class="text-xs text-muted-foreground"
+                                            >of {{ n.capacity }} at once</span
+                                        >
+                                    </div>
+                                    <div
+                                        class="h-2 overflow-hidden rounded-full bg-muted"
+                                        role="progressbar"
+                                        :aria-valuenow="usage(n)"
+                                        aria-valuemin="0"
+                                        aria-valuemax="100"
+                                        :aria-label="`${n.e164} is ${usage(n)}% busy`"
+                                    >
+                                        <div
+                                            class="h-full rounded-full transition-all"
+                                            :class="
+                                                usage(n) >= 90
+                                                    ? 'bg-red-500'
+                                                    : usage(n) >= 60
+                                                      ? 'bg-amber-500'
+                                                      : 'bg-emerald-500'
+                                            "
+                                            :style="{
+                                                width: `${Math.max(usage(n), n.in_use ? 4 : 0)}%`,
+                                            }"
+                                        />
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-3 py-4">
+                                <div class="flex items-center gap-3">
+                                    <Toggle
+                                        :model-value="n.shared"
+                                        :aria-label="`Everyone can call from ${n.e164}`"
+                                        @update:model-value="
+                                            (value) =>
+                                                toggleNumber(
+                                                    n.id,
+                                                    Boolean(value),
+                                                )
+                                        "
                                     />
-                                    at once</span
-                                >
-                                <span class="text-muted-foreground"
-                                    >Everyone calls from this</span
-                                >
-                                <Toggle
-                                    :model-value="n.shared"
-                                    :aria-label="`Everyone calls from ${n.e164}`"
-                                    @update:model-value="
-                                        (value) =>
-                                            toggleNumber(n.id, Boolean(value))
-                                    "
-                                />
-                                <Button
-                                    v-if="n.status !== 'active'"
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    aria-label="Retry connecting"
-                                    @click="retry(n.id)"
-                                    ><RotateCw
-                                /></Button>
-                                <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    aria-label="Remove"
-                                    @click="removing = n.id"
-                                    ><Trash2
-                                /></Button>
-                            </template>
-                        </div>
-                    </div>
-                    <p
-                        v-if="n.last_error"
-                        class="mt-1 text-sm text-amber-700 dark:text-amber-300"
-                    >
-                        {{ n.last_error }}
-                    </p>
-                </li>
-            </ul>
+                                    <span
+                                        class="flex items-center gap-1.5 text-sm"
+                                        :class="
+                                            n.shared
+                                                ? 'font-medium text-primary'
+                                                : 'text-muted-foreground'
+                                        "
+                                    >
+                                        <component
+                                            :is="n.shared ? Globe : Users"
+                                            class="size-4"
+                                        />
+                                        {{
+                                            n.shared
+                                                ? 'Everyone'
+                                                : 'Only you'
+                                        }}
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-4">
+                                <div class="flex justify-end gap-2">
+                                    <Button
+                                        v-if="n.status !== 'active'"
+                                        size="sm"
+                                        class="rounded-full bg-amber-500 text-white hover:bg-amber-600"
+                                        @click="retry(n.id)"
+                                        ><RotateCw />Try again</Button
+                                    >
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        class="rounded-full border-primary/30 text-primary hover:bg-primary/10"
+                                        title="Most calls at once"
+                                        @click="openLimit(n)"
+                                        ><SlidersHorizontal /><span
+                                            class="max-xl:sr-only"
+                                            >Limit</span
+                                        ></Button
+                                    >
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        class="rounded-full border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-600"
+                                        title="Remove this number"
+                                        @click="removing = n"
+                                        ><Trash2 /><span class="max-xl:sr-only"
+                                            >Remove</span
+                                        ></Button
+                                    >
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </section>
+
+        <AppModal
+            :open="!!limiting"
+            title="Most calls at once"
+            :description="
+                limiting
+                    ? `How many calls ${limiting.e164} may carry at the same moment. When it is full, calls move to another shared number.`
+                    : undefined
+            "
+            @update:open="(value) => !value && (limiting = null)"
+        >
+            <form
+                id="limit-form"
+                class="grid gap-3"
+                @submit.prevent="saveLimit()"
+            >
+                <Input
+                    v-model="limit"
+                    type="number"
+                    min="1"
+                    max="500"
+                    aria-label="Most calls at once"
+                />
+                <p class="text-sm text-muted-foreground">
+                    Calls from one number also start one second apart.
+                </p>
+            </form>
+            <template #footer>
+                <Button
+                    v-if="limiting?.custom_capacity"
+                    variant="ghost"
+                    @click="saveLimit(true)"
+                    >Use the usual limit</Button
+                >
+                <Button variant="outline" @click="limiting = null"
+                    >Cancel</Button
+                >
+                <Button type="submit" form="limit-form">Save</Button>
+            </template>
+        </AppModal>
+
+        <AppModal
+            :open="!!removing"
+            title="Remove this number?"
+            :description="
+                removing
+                    ? `${removing.e164} stops working for everyone who calls from it. This cannot be undone.`
+                    : undefined
+            "
+            @update:open="(value) => !value && (removing = null)"
+        >
+            <template #footer>
+                <Button variant="outline" @click="removing = null"
+                    >Keep it</Button
+                >
+                <Button
+                    variant="destructive"
+                    @click="removing && remove(removing.id)"
+                    ><Trash2 />Remove number</Button
+                >
+            </template>
+        </AppModal>
 
         <p v-if="waiting" class="text-sm">
             <Link

@@ -46,7 +46,7 @@ class NumberController extends Controller
             'workspaces' => Team::query()->orderBy('name')->limit(500)->get(['id', 'name']),
             'numbers' => PhoneNumber::withoutGlobalScopes()->whereIn('team_id', $this->adminTeamIds())->latest('id')
                 ->get(['id', 'e164', 'country', 'status', 'shared', 'last_error', 'telephony_provider', 'max_concurrent'])
-                ->map(fn (PhoneNumber $n) => [...$n->only(['id', 'e164', 'country', 'status', 'shared', 'last_error']), 'capacity' => $capacity->capacity($n), 'in_use' => $capacity->inUse($n), 'custom_capacity' => $n->max_concurrent !== null]),
+                ->map(fn (PhoneNumber $n) => [...$n->only(['id', 'e164', 'country', 'status', 'shared', 'last_error']), 'carrier' => $registry->has(ProviderKind::Telephony, $n->telephony_provider) ? $registry->telephony($n->telephony_provider)->label() : $n->telephony_provider, 'capacity' => $capacity->capacity($n), 'in_use' => $capacity->inUse($n), 'custom_capacity' => $n->max_concurrent !== null]),
         ]);
     }
 

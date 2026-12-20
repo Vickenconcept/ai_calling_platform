@@ -68,8 +68,8 @@ class ServiceController extends Controller
         $choices = [];
         foreach ($registry->keys(ProviderKind::Telephony) as $key) {
             $carrier = $registry->telephony($key);
-            // A carrier that only serves its own country is a rule, not a choice.
-            if ($key === 'fake' || in_array($key, $lockedTo, true)) {
+            // A carrier that only serves its own country is a rule, and one that sells no numbers is added by hand: neither is a choice.
+            if ($key === 'fake' || in_array($key, $lockedTo, true) || ! $carrier->capabilities()['purchase']) {
                 continue;
             }
             $countries = $carrier->capabilities()['countries'];

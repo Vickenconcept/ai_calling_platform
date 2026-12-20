@@ -3,6 +3,8 @@
 namespace App\Calling\Numbers;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Contracts\AcceptsDialIn;
+use App\Calling\Contracts\DialsIntoVoiceAgent;
 use App\Calling\Contracts\TelephonyProvider;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AvailableNumber;
@@ -152,6 +154,15 @@ class NumberProvisioner
         }
 
         $voice = $this->registry->voiceAgentFor($number->team_id);
+        if ($carrier instanceof DialsIntoVoiceAgent && $carrier->dialsIn()) {
+            // The carrier rings the person and connects the call to the voice service, so nothing is imported.
+            if (! $voice instanceof AcceptsDialIn) {
+                throw new ProviderException($voice->label().' cannot take calls from this number. Choose another AI voice on the Services page.');
+            }
+            $number->update(['status' => 'active', 'voice_provider' => $voice->key(), 'last_error' => null]);
+
+            return;
+        }
         if (! $voice->capabilities()['sip_import']) {
             $number->update(['status' => 'active', 'last_error' => null]);
 

@@ -78,14 +78,16 @@ return [
                     'monthly_cents' => (int) env('SIGNALWIRE_NUMBER_CENTS', 50),
                 ],
             ],
-            // Numbers are requested by hand in Africa's Talking's dashboard. These are the SIP details it sends
-            // after approving the trunk (ask voice@africastalking.com), not an API key.
+            // Numbers are requested by hand in Africa's Talking's dashboard. Calls connect with the account's
+            // username and API key, or over a SIP trunk (the details it sends after approving one).
             'africastalking' => [
                 'credentials' => [
+                    'api_key' => env('AT_API_KEY'),
                     'sip_username' => env('AT_SIP_USERNAME'),
                     'sip_password' => env('AT_SIP_PASSWORD'),
                 ],
                 'options' => [
+                    'username' => env('AT_USERNAME'),
                     'sip_host' => env('AT_SIP_HOST'),
                     'sip_transport' => env('AT_SIP_TRANSPORT', 'UDP'),
                 ],

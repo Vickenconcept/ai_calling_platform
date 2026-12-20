@@ -42,7 +42,7 @@ class AgentController extends Controller
         return Inertia::render('calling/Agents', [
             'testNumber' => CallingSetting::forTeam($request->attributes->get('team')->id)->test_number,
             'numbers' => app(CallingNumbers::class)->available($request->attributes->get('team')->id)
-                ->map->only(['id', 'e164', 'label'])->values(),
+                ->map->only(['id', 'e164', 'label', 'shared'])->values(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
             'agents' => Agent::query()->latest()->get(['id', 'name', 'business_name', 'use_case', 'voice_profile_id', 'status', 'version', 'voice_provider', 'opening_line', 'objective', 'knowledge', 'qualification_questions', 'restrictions', 'transfer_number', 'personality', 'speaking_speed']),
             'industries' => $library->industries(),
