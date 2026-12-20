@@ -64,10 +64,6 @@ class TestCallService
         if (! $from) {
             throw new TestCallRefused('None of your numbers can call that country. Get a local number for it first.');
         }
-        // A number lives at one voice service and the agent speaks through another: the call would only fail there.
-        if ($from->voice_provider && $from->voice_provider !== $voiceKey) {
-            throw new TestCallRefused("This agent speaks through {$voiceKey}, but ".$from->e164." is connected to {$from->voice_provider}. Choose the same AI voice for both on the Services page.");
-        }
         $recent = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)->where('created_at', '>', now()->subHour())->count();
         if ($recent >= self::MAX_PER_HOUR) {
             throw new TestCallRefused('Test call limit reached; try again later.');

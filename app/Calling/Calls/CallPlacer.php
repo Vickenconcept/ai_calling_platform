@@ -10,8 +10,10 @@ use App\Calling\Data\CallRequest;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Exceptions\ProviderException;
+use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
+use App\Models\Agent;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\CampaignContact;
@@ -26,6 +28,7 @@ class CallPlacer
     public function __construct(
         private readonly ProviderRegistry $registry,
         private readonly TenantContext $tenant,
+        private readonly AgentPublisher $agents,
     ) {}
 
     /** @return bool true when the provider accepted the call */
@@ -45,13 +48,13 @@ class CallPlacer
             }
 
             $agent = $call->agent;
-            $voice = $this->registry->voiceAgentFor($call->team_id, $agent?->voice_provider);
+            $voice = $this->voiceFor($call, $agent);
             $about = $call->contact ?? $call->practiceContact;
             $request = new CallRequest(
                 from: (string) $call->from_number,
                 to: $call->to_number,
                 idempotencyKey: $call->idempotency_key,
-                agentId: $agent?->provider_agent_id,
+                agentId: $agent ? $this->agents->agentIdOn($agent, $voice->key()) : null,
                 variables: array_filter([
                     'greeting' => strtr((string) $agent?->fillNames((string) $agent->opening_line), [
                         '{{contact_name}}' => (string) $about?->name,
@@ -76,6 +79,25 @@ class CallPlacer
 
             return true;
         });
+    }
+
+    /**
+     * The call goes through the voice service its number is connected to, whatever the admin chose later,
+     * so a switch on the Services page never strands a number. The agent is made there on first use.
+     */
+    private function voiceFor(Call $call, ?Agent $agent): VoiceAgentProvider
+    {
+        $wired = PhoneNumber::withoutGlobalScopes()->where('e164', $call->from_number)->value('voice_provider');
+
+        if ($wired) {
+            try {
+                return $this->registry->voiceAgentFor($call->team_id, $wired);
+            } catch (ProviderNotConfigured) {
+                // That service lost its keys: fall through to the one the agent uses.
+            }
+        }
+
+        return $this->registry->voiceAgentFor($call->team_id, $agent?->voice_provider);
     }
 
     /**

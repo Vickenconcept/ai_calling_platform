@@ -3,6 +3,7 @@
 namespace Tests\Feature\Calling;
 
 use App\Calling\Calls\AgentPublisher;
+use App\Calling\Calls\CallPlacer;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AgentSpec;
 use App\Calling\Data\CallRequest;
@@ -15,6 +16,7 @@ use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
 use App\Jobs\ConnectNumberJob;
 use App\Jobs\MoveAgentsToVoiceJob;
+use App\Models\Call;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
@@ -74,6 +76,37 @@ class ElevenLabsVoiceTest extends TestCase
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/sip-trunk/outbound-call')
             && $r['agent_id'] === 'agent_1' && $r['agent_phone_number_id'] === 'ph_1' && $r['to_number'] === '+2348011111111'
             && $r['async'] === true && $r['conversation_initiation_client_data']['dynamic_variables']['greeting'] === 'Hi Ada');
+    }
+
+    public function test_a_call_follows_its_numbers_voice_service_and_the_agent_is_made_there_once(): void
+    {
+        Http::fake([
+            'api.elevenlabs.io/v1/convai/agents/create' => Http::response(['agent_id' => 'agent_el']),
+            'api.elevenlabs.io/v1/convai/phone-numbers' => Http::response([['phone_number' => '+12012579376', 'phone_number_id' => 'ph_9']]),
+            'api.elevenlabs.io/v1/convai/sip-trunk/outbound-call' => Http::sequence()
+                ->push(['success' => true, 'conversation_id' => 'conv_9'])
+                ->push(['success' => true, 'conversation_id' => 'conv_10']),
+        ]);
+        [, $team] = $this->tenant();
+        // The agent lives at Retell, but its number was moved to ElevenLabs when the admin switched.
+        $number = $this->number($team, ['e164' => '+12012579376', 'telephony_provider' => 'fake', 'voice_provider' => 'elevenlabs']);
+        $agent = $this->agent($team, ['voice_provider' => 'retell', 'provider_agent_id' => 'agent_r1']);
+        $make = fn (string $key) => Call::withoutGlobalScopes()->create([
+            'team_id' => $team->id, 'agent_id' => $agent->id, 'idempotency_key' => $key, 'direction' => 'outbound', 'status' => CallStatus::Queued->value,
+            'from_number' => $number->e164, 'to_number' => '+18775791112', 'telephony_provider' => 'fake',
+        ]);
+
+        $first = $make('k1');
+        $second = $make('k2');
+        $this->assertTrue(app(CallPlacer::class)->place($first));
+        $this->assertTrue(app(CallPlacer::class)->place($second));
+
+        $this->assertSame('conv_9', $first->fresh()->provider_call_id);
+        $this->assertSame('elevenlabs', $first->fresh()->voice_provider);
+        $this->assertSame('retell', $agent->fresh()->voice_provider);
+        $this->assertSame('agent_r1', $agent->fresh()->provider_agent_id);
+        $this->assertSame('agent_el', $agent->fresh()->provider_refs['voices']['elevenlabs']['id']);
+        Http::assertSentCount(4); // the agent is created once, then reused
     }
 
     public function test_a_carrier_number_is_imported_with_its_sip_details(): void
