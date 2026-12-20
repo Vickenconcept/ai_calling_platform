@@ -14,6 +14,7 @@ use App\Calling\Enums\CallStatus;
 use App\Calling\Numbers\NumberProvisioner;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
+use App\Calling\Voice\VoiceProfileResolver;
 use App\Jobs\ConnectNumberJob;
 use App\Jobs\MoveAgentsToVoiceJob;
 use App\Models\Call;
@@ -59,8 +60,48 @@ class ElevenLabsVoiceTest extends TestCase
                 && $config['agent']['language'] === 'en'
                 && $config['tts']['voice_id'] === 'voice_9' && $config['tts']['speed'] === 1.15
                 && isset($config['agent']['prompt']['built_in_tools']['end_call'])
+                && $config['turn']['speculative_turn'] === true && $config['turn']['turn_eagerness'] === 'normal'
                 && isset($r['platform_settings']['data_collection']['opted_out']);
         });
+    }
+
+    public function test_a_nigerian_library_voice_is_added_to_the_account_before_an_agent_uses_it(): void
+    {
+        $voice = 'kRUG5Aq4biseM3kDMqeR';
+        Http::fake([
+            'api.elevenlabs.io/v1/voices' => Http::response(['voices' => [['voice_id' => 'other']]]),
+            'api.elevenlabs.io/v1/voices/add/*' => Http::response(['voice_id' => $voice]),
+            'api.elevenlabs.io/v1/convai/agents/create' => Http::response(['agent_id' => 'agent_ng']),
+        ]);
+
+        $this->provider()->upsertAgent(new AgentSpec('Ada', 'You are Ada.', new ResolvedVoice('ng-english-female', $voice, 'en', 'unverified'), 'Hi', 'normal'));
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), "/v1/voices/add/74b06611f47a118234e4370e7fd0c050db329c236cbdb4cd0ed43931fd6878ae/{$voice}"));
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/agents/create') && $r['conversation_config']['tts']['voice_id'] === $voice);
+    }
+
+    public function test_hausa_is_spoken_on_a_model_that_knows_it(): void
+    {
+        Http::fake(['api.elevenlabs.io/v1/convai/agents/create' => Http::response(['agent_id' => 'agent_ha'])]);
+
+        $this->provider()->upsertAgent(new AgentSpec('Ada', 'You are Ada.', new ResolvedVoice('ng-hausa', null, 'ha', 'unverified'), 'Hi', 'normal'));
+
+        Http::assertSent(fn (Request $r) => $r['conversation_config']['agent']['language'] === 'ha'
+            && $r['conversation_config']['tts']['model_id'] === 'eleven_v3_conversational');
+    }
+
+    public function test_an_agent_in_a_language_elevenlabs_refuses_is_made_in_english_instead_of_failing(): void
+    {
+        Http::fake(['api.elevenlabs.io/v1/convai/agents/create' => Http::sequence()
+            ->push(['detail' => 'unsupported language'], 422)
+            ->push(['agent_id' => 'agent_en']),
+        ]);
+
+        $ref = $this->provider()->upsertAgent(new AgentSpec('Ada', 'You are Ada.', new ResolvedVoice('ng-yoruba', null, 'yo', 'unverified'), 'Hi', 'normal'));
+
+        $this->assertSame('agent_en', $ref->agentId);
+        Http::assertSent(fn (Request $r) => $r['conversation_config']['agent']['language'] === 'yo' && $r['conversation_config']['tts']['model_id'] === 'eleven_v4');
+        Http::assertSent(fn (Request $r) => $r['conversation_config']['agent']['language'] === 'en' && ! isset($r['conversation_config']['tts']['model_id']));
     }
 
     public function test_a_call_goes_out_through_the_imported_number_and_returns_the_conversation(): void
@@ -107,6 +148,23 @@ class ElevenLabsVoiceTest extends TestCase
         $this->assertSame('agent_r1', $agent->fresh()->provider_agent_id);
         $this->assertSame('agent_el', $agent->fresh()->provider_refs['voices']['elevenlabs']['id']);
         Http::assertSentCount(4); // the agent is created once, then reused
+    }
+
+    public function test_the_languages_on_offer_follow_the_voice_services_that_are_in_use(): void
+    {
+        $registry = app(ProviderRegistry::class);
+        $resolver = app(VoiceProfileResolver::class);
+
+        $withElevenLabs = $registry->usableVoiceServices();
+        $this->assertContains('elevenlabs', $withElevenLabs);
+        $this->assertSame('native', $resolver->bestSupport('ng-yoruba', $withElevenLabs));
+
+        // Taking the service away removes only what it alone could do.
+        config(['calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => '']]);
+        $without = $registry->usableVoiceServices();
+        $this->assertNotContains('elevenlabs', $without);
+        $this->assertSame('unsupported', $resolver->bestSupport('ng-yoruba', $without));
+        $this->assertNotSame('unsupported', $resolver->bestSupport('ng-english-female', $without));
     }
 
     public function test_a_carrier_number_is_imported_with_its_sip_details(): void

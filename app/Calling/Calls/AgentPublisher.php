@@ -25,7 +25,7 @@ class AgentPublisher
     public function publish(Agent $agent): array
     {
         $provider = $this->registry->voiceAgentFor($agent->team_id, $agent->voice_provider);
-        [$spec, $prompt, $voice] = $this->build($agent, $provider);
+        [$spec, $prompt] = $this->build($agent, $provider);
 
         $existing = $agent->provider_agent_id ? new AgentRef($agent->provider_agent_id, Arr::except((array) $agent->provider_refs, ['voices'])) : null;
         $ref = $provider->upsertAgent($spec, $existing);
@@ -45,7 +45,7 @@ class AgentPublisher
             }
         }
 
-        return $voice->warnings;
+        return $this->voices->best($agent->voice_profile_id, $this->registry->usableVoiceServices(), $agent->fallback_language)->warnings;
     }
 
     /**

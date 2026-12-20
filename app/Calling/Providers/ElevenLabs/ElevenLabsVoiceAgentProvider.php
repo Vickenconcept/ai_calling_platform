@@ -31,6 +31,9 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
 {
     use GuardsProviderCalls;
 
+    /** Languages the usual fast model cannot speak, and the model that can. */
+    private const MODEL_FOR = ['ha' => 'eleven_v3_conversational', 'sw' => 'eleven_v3_conversational', 'yo' => 'eleven_v4', 'ig' => 'eleven_v4'];
+
     public function __construct(private readonly ProviderConfig $config, ?CircuitBreaker $breaker = null)
     {
         $this->breaker = $breaker;
@@ -103,16 +106,59 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
                     },
                 ]),
                 'conversation' => ['max_duration_seconds' => 15 * 60],
-                'turn' => ['silence_end_call_timeout' => 20],
+                'turn' => [
+                    'silence_end_call_timeout' => (int) $this->config->option('silence_end_call_seconds', 20),
+                    'turn_eagerness' => in_array($eagerness = (string) $this->config->option('turn_eagerness', 'normal'), ['patient', 'normal', 'eager'], true) ? $eagerness : 'normal',
+                    // Starts thinking of the answer while the caller is still finishing, so there are fewer silent gaps.
+                    'speculative_turn' => true,
+                ],
             ],
             'platform_settings' => ['data_collection' => self::dataCollection()],
         ];
 
-        $remote = $this->guard(fn () => $existing
-            ? $this->check($this->http()->patch('/v1/convai/agents/'.$existing->agentId, $body), 'update agent')
-            : $this->check($this->http()->post('/v1/convai/agents/create', $body), 'create agent'));
+        $language = self::language($spec->voice->language);
+        if ($spec->voice->voiceId) {
+            $this->ensureVoice($spec->voice->voiceId);
+        }
+        if (isset(self::MODEL_FOR[$language])) {
+            $body['conversation_config']['tts']['model_id'] = self::MODEL_FOR[$language];
+        }
+
+        $send = fn (array $payload) => $this->guard(fn () => $existing
+            ? $this->check($this->http()->patch('/v1/convai/agents/'.$existing->agentId, $payload), 'update agent')
+            : $this->check($this->http()->post('/v1/convai/agents/create', $payload), 'create agent'));
+
+        try {
+            $remote = $send($body);
+        } catch (ProviderException $e) {
+            if (! isset(self::MODEL_FOR[$language])) {
+                throw $e;
+            }
+            // ElevenLabs would not take this language: the agent still works, in English, instead of not at all.
+            report($e);
+            $body['conversation_config']['agent']['language'] = 'en';
+            unset($body['conversation_config']['tts']['model_id']);
+            $remote = $send($body);
+        }
 
         return new AgentRef((string) ($remote['agent_id'] ?? $existing?->agentId));
+    }
+
+    /** A voice from ElevenLabs's public library has to be in our account before an agent can use it. */
+    private function ensureVoice(string $voiceId): void
+    {
+        $owner = config('voice_profiles.elevenlabs_library')[$voiceId] ?? null;
+        if (! $owner) {
+            return;
+        }
+
+        rescue(function () use ($voiceId, $owner) {
+            $have = Cache::remember('calling:elevenlabs:voices', 300, fn () => collect($this->check($this->http()->get('/v1/voices'), 'list voices')['voices'] ?? [])->pluck('voice_id')->all());
+            if (! in_array($voiceId, $have, true)) {
+                $this->check($this->http()->post("/v1/voices/add/{$owner}/{$voiceId}", ['new_name' => 'Calling '.substr($voiceId, 0, 6)]), 'add voice');
+                Cache::forget('calling:elevenlabs:voices');
+            }
+        });
     }
 
     /** ElevenLabs takes a plain language code. */

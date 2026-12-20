@@ -36,6 +36,10 @@ return [
                 'options' => [
                     'base_url' => env('ELEVENLABS_BASE_URL', 'https://api.elevenlabs.io'),
                     'default_voice_id' => env('ELEVENLABS_DEFAULT_VOICE_ID', 'cjVigY5qzO86Huf0OWal'),
+                    // How soon the agent speaks after the caller stops: patient, normal or eager.
+                    'turn_eagerness' => env('ELEVENLABS_TURN_EAGERNESS', 'normal'),
+                    // Seconds of caller silence before the call is ended.
+                    'silence_end_call_seconds' => (int) env('ELEVENLABS_SILENCE_END_CALL_SECONDS', 20),
                 ],
             ],
             // SignalWire's own AI agent. It shares the SignalWire account used for numbers.

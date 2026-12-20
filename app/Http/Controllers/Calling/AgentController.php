@@ -36,6 +36,7 @@ class AgentController extends Controller
             $provider = (string) config('calling.default_voice_provider');
         }
 
+        $services = $registry->usableVoiceServices();
         $library = app(AgentLibrary::class);
         $profile = $request->attributes->get('team')->setup_profile ?? [];
 
@@ -50,7 +51,7 @@ class AgentController extends Controller
                 + [AgentLibrary::OTHER => $library->templates(AgentLibrary::OTHER, $profile['occupation'] ?? null, $profile['jobs'] ?? [])],
             'profile' => ['industry' => $profile['industry'] ?? 'general', 'goal' => $profile['goal'] ?? null, 'business_name' => $profile['business_name'] ?? '', 'occupation' => $profile['occupation'] ?? null],
             'countryLanguages' => array_map(fn (array $c) => $c['languages'], config('countries')),
-            'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'languages' => $p->languages, 'support' => $resolver->resolve($p->id, $provider)->support], $catalog->all()),
+            'voiceProfiles' => array_map(fn ($p) => ['id' => $p->id, 'label' => $p->label, 'region' => $p->region, 'language' => $p->language, 'languages' => $p->languages, 'support' => $resolver->bestSupport($p->id, $services)], $catalog->all()),
         ]);
     }
 

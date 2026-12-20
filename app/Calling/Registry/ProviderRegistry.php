@@ -46,6 +46,22 @@ class ProviderRegistry
         return array_keys($kind === ProviderKind::VoiceAgent ? $this->voiceAgents : $this->telephony);
     }
 
+    /**
+     * The AI voice services that can take a call right now: the ones with their keys in. Taking one away
+     * (or losing its keys) shrinks this list and nothing else.
+     *
+     * @return list<string>
+     */
+    public function usableVoiceServices(): array
+    {
+        $ready = array_values(array_filter(
+            array_diff($this->keys(ProviderKind::VoiceAgent), ['fake']),
+            fn (string $key) => $this->voiceAgent($key)->configured(),
+        ));
+
+        return $ready ?: ['fake'];
+    }
+
     public function has(ProviderKind $kind, string $key): bool
     {
         return in_array($key, $this->keys($kind), true);
