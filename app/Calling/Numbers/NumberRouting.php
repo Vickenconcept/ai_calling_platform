@@ -41,7 +41,18 @@ class NumberRouting
     {
         $allowed = config('calling.numbers.routing.countries.'.strtoupper((string) $country));
 
-        return $allowed === null || $carrierKey === 'fake' || in_array($carrierKey, $allowed, true);
+        return $allowed === null || $carrierKey === 'fake' || in_array($carrierKey, $allowed, true) || $this->servesByHand($carrierKey, $country);
+    }
+
+    /** A carrier whose numbers are added by hand (it sells none) may call the countries it serves. */
+    private function servesByHand(string $carrierKey, ?string $country): bool
+    {
+        if (! $this->registry->has(ProviderKind::Telephony, $carrierKey)) {
+            return false;
+        }
+        $capabilities = $this->registry->telephony($carrierKey)->capabilities();
+
+        return ! $capabilities['purchase'] && in_array(strtoupper((string) $country), $capabilities['countries'], true);
     }
 
     /** @return array{default: list<string>, countries: array<string, list<string>>} */

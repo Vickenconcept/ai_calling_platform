@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\Feature\Calling;
+
+use App\Calling\Calls\AgentPublisher;
+use App\Calling\Data\AgentRef;
+use App\Calling\Data\AgentSpec;
+use App\Calling\Data\CallRequest;
+use App\Calling\Data\ResolvedVoice;
+use App\Calling\Data\SipTrunk;
+use App\Calling\Enums\CallEventType;
+use App\Calling\Enums\CallStatus;
+use App\Calling\Numbers\NumberProvisioner;
+use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Tenancy\TenantContext;
+use App\Jobs\ConnectNumberJob;
+use App\Jobs\MoveAgentsToVoiceJob;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\Concerns\CreatesTenants;
+use Tests\TestCase;
+
+class ElevenLabsVoiceTest extends TestCase
+{
+    use CreatesTenants, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpTenants();
+        config(['calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => 'xi-test', 'webhook_secret' => 'whsec']]);
+        Cache::flush();
+        Http::preventStrayRequests();
+    }
+
+    private function provider()
+    {
+        return app(ProviderRegistry::class)->voiceAgent('elevenlabs');
+    }
+
+    public function test_an_agent_is_created_with_its_prompt_voice_greeting_and_answers_to_collect(): void
+    {
+        Http::fake(['api.elevenlabs.io/v1/convai/agents/create' => Http::response(['agent_id' => 'agent_1'])]);
+
+        $ref = $this->provider()->upsertAgent(new AgentSpec('Ada', 'You are Ada.', new ResolvedVoice('us', 'voice_9', 'en-US', 'native'), 'Hi {{contact_name}}', 'fast', inboundGreeting: 'Hello'));
+
+        $this->assertSame('agent_1', $ref->agentId);
+        Http::assertSent(function (Request $r) {
+            $config = $r['conversation_config'];
+
+            return $r->hasHeader('xi-api-key', 'xi-test')
+                && $config['agent']['prompt']['prompt'] === 'You are Ada.'
+                && $config['agent']['first_message'] === '{{greeting}}'
+                && $config['agent']['language'] === 'en'
+                && $config['tts']['voice_id'] === 'voice_9' && $config['tts']['speed'] === 1.15
+                && isset($config['agent']['prompt']['built_in_tools']['end_call'])
+                && isset($r['platform_settings']['data_collection']['opted_out']);
+        });
+    }
+
+    public function test_a_call_goes_out_through_the_imported_number_and_returns_the_conversation(): void
+    {
+        Http::fake([
+            'api.elevenlabs.io/v1/convai/phone-numbers' => Http::response([['phone_number' => '+2347080629725', 'phone_number_id' => 'ph_1']]),
+            'api.elevenlabs.io/v1/convai/sip-trunk/outbound-call' => Http::response(['success' => true, 'conversation_id' => 'conv_1', 'sip_call_id' => 's']),
+        ]);
+
+        $handle = $this->provider()->startCall(new CallRequest('+2347080629725', '+2348011111111', 'k1', 'agent_1', ['greeting' => 'Hi Ada', 'company' => 'Acme']));
+
+        $this->assertSame('conv_1', $handle->callId);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/sip-trunk/outbound-call')
+            && $r['agent_id'] === 'agent_1' && $r['agent_phone_number_id'] === 'ph_1' && $r['to_number'] === '+2348011111111'
+            && $r['async'] === true && $r['conversation_initiation_client_data']['dynamic_variables']['greeting'] === 'Hi Ada');
+    }
+
+    public function test_a_carrier_number_is_imported_with_its_sip_details(): void
+    {
+        Http::fake(['api.elevenlabs.io/v1/convai/phone-numbers' => Http::response(['phone_number_id' => 'ph_2'])]);
+
+        $this->provider()->importNumber('+2347080629725', new SipTrunk('sip:sip.example.test', 'user', 'pass', 'TCP'), new AgentRef('agent_1'));
+
+        Http::assertSent(fn (Request $r) => $r['provider'] === 'sip_trunk' && $r['phone_number'] === '+2347080629725'
+            && $r['outbound_trunk_config']['address'] === 'sip.example.test' && $r['outbound_trunk_config']['transport'] === 'tcp'
+            && $r['outbound_trunk_config']['credentials']['username'] === 'user' && $r['agent_id'] === 'agent_1');
+    }
+
+    public function test_only_reports_carrying_the_right_signature_are_accepted(): void
+    {
+        $body = '{"type":"post_call_transcription"}';
+        $time = time();
+        $good = "t={$time},v0=".hash_hmac('sha256', "{$time}.{$body}", 'whsec');
+
+        $this->assertTrue($this->provider()->verifyWebhook(['ElevenLabs-Signature' => $good], $body));
+        $this->assertFalse($this->provider()->verifyWebhook(['ElevenLabs-Signature' => "t={$time},v0=".str_repeat('a', 64)], $body));
+        $this->assertFalse($this->provider()->verifyWebhook(['ElevenLabs-Signature' => $good], $body.' '));
+        $this->assertFalse($this->provider()->verifyWebhook([], $body));
+        $old = $time - 7200;
+        $this->assertFalse($this->provider()->verifyWebhook(['ElevenLabs-Signature' => "t={$old},v0=".hash_hmac('sha256', "{$old}.{$body}", 'whsec')], $body));
+    }
+
+    public function test_the_end_of_call_report_becomes_a_transcript_summary_and_answers(): void
+    {
+        $event = $this->provider()->parseWebhook(['type' => 'post_call_transcription', 'data' => [
+            'conversation_id' => 'conv_1', 'status' => 'done',
+            'transcript' => [['role' => 'agent', 'message' => 'Hello'], ['role' => 'user', 'message' => 'Not interested']],
+            'metadata' => ['call_duration_secs' => 31, 'termination_reason' => 'user ended the call'],
+            'analysis' => ['transcript_summary' => 'Declined.', 'data_collection_results' => ['interested' => ['value' => false], 'opted_out' => ['value' => true]]],
+        ]]);
+
+        $this->assertSame(CallEventType::Analyzed, $event->type);
+        $this->assertSame('conv_1', $event->callId);
+        $this->assertSame(CallStatus::Completed, $event->state->status);
+        $this->assertSame(31, $event->state->durationSeconds);
+        $this->assertSame('user_hangup', $event->state->disconnectionReason);
+        $this->assertSame('Declined.', $event->state->summary);
+        $this->assertSame([['role' => 'agent', 'content' => 'Hello'], ['role' => 'user', 'content' => 'Not interested']], $event->state->transcript);
+        $this->assertTrue($event->state->analysis['opted_out']);
+    }
+
+    public function test_a_call_nobody_answered_is_reported_as_unanswered(): void
+    {
+        $busy = $this->provider()->parseWebhook(['type' => 'call_initiation_failure', 'data' => ['conversation_id' => 'c2', 'failure_reason' => 'busy']]);
+        $silent = $this->provider()->parseWebhook(['type' => 'post_call_transcription', 'data' => ['conversation_id' => 'c3', 'status' => 'done', 'transcript' => [['role' => 'agent', 'message' => 'Hello?']], 'metadata' => ['call_duration_secs' => 20]]]);
+
+        $this->assertSame('dial_busy', $busy->state->disconnectionReason);
+        $this->assertSame(CallEventType::Ended, $busy->type);
+        $this->assertSame('dial_no_answer', $silent->state->disconnectionReason);
+    }
+
+    public function test_switching_the_voice_adds_numbers_to_it_but_leaves_nigerian_ones(): void
+    {
+        Bus::fake([ConnectNumberJob::class]);
+        Http::fake(['api.retellai.com/*' => Http::response([])]);
+        [, $team] = $this->tenant();
+        $us = $this->number($team, ['e164' => '+12012579376', 'country' => 'US', 'voice_provider' => 'retell']);
+        $ng = $this->number($team, ['e164' => '+2347080629725', 'country' => 'NG', 'voice_provider' => 'retell']);
+        config(['calling.providers.voice_agent.retell.credentials.api_key' => 'k']);
+
+        (new MoveAgentsToVoiceJob('elevenlabs'))->handle(app(AgentPublisher::class), app(TenantContext::class), app(ProviderRegistry::class), app(NumberProvisioner::class));
+
+        $this->assertNull($us->refresh()->voice_provider);
+        $this->assertSame('connecting', $us->status);
+        $this->assertSame('retell', $ng->refresh()->voice_provider);
+        $this->assertSame('active', $ng->status);
+    }
+}

@@ -22,6 +22,8 @@ $profile = function (string $id, string $label, string $region, string $language
             'retell' => ['voice_id' => $voiceId, 'language' => $retell, 'support' => $support],
             // Same languages; no SignalWire voice has been chosen per profile yet, so its default voice is used.
             'signalwire' => ['voice_id' => null, 'language' => $retell, 'support' => $retell === null ? 'unsupported' : ($support === 'native' ? 'approximate' : $support)],
+            // ElevenLabs voices are not chosen per profile yet either; its default voice speaks until one is.
+            'elevenlabs' => ['voice_id' => null, 'language' => $retell, 'support' => $retell === null ? 'unsupported' : ($support === 'native' ? 'approximate' : $support)],
             'fake' => ['voice_id' => 'fake-voice-1', 'language' => $language, 'support' => 'native'],
         ],
     ];

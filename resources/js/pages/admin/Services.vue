@@ -76,7 +76,7 @@ const backup = computed(() =>
 const choose = (id: string) => router.get('/admin/services', { workspace: id });
 // A separate account needs one key; SignalWire needs several, so it is only ever the platform's.
 const singleKey = (items: Provider[]) =>
-    items.filter((p) => p.key !== 'signalwire');
+    items.filter((p) => !['signalwire', 'elevenlabs', 'africastalking'].includes(p.key));
 const groups = computed(() => [
     {
         kind: 'voice_agent',

@@ -79,6 +79,12 @@ class CampaignScheduler
             }
             // The compliance check and the call both use the number picked for this person.
             $campaign->setRelation('phoneNumber', $this->numbers->forCall($campaign->team_id, $chosen, (string) $cc->contact?->phone_e164, $available));
+            // A number carrying as many calls as it can leaves this person for the next round.
+            if ($campaign->phoneNumber && ! $this->numbers->hasRoom($campaign->phoneNumber)) {
+                $stats['deferred']++;
+
+                continue;
+            }
             $decision = $this->gate->check($campaign, $cc, $cc->contact, $now);
 
             if ($decision->blocked()) {
@@ -95,7 +101,7 @@ class CampaignScheduler
 
             $call = $this->createCall($campaign, $cc);
             $cc->forceFill(['status' => 'queued'])->save();
-            PlaceCallJob::dispatch($call->id);
+            PlaceCallJob::dispatch($call->id)->delay(now()->addSeconds($this->numbers->startDelay($campaign->phoneNumber)));
             $stats['queued']++;
             $slots--;
         }

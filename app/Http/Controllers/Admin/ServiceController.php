@@ -82,8 +82,8 @@ class ServiceController extends Controller
 
         $rules = [];
         foreach ($byCountry as $code => $keys) {
-            $carrier = $registry->telephony($keys[0]);
-            $rules[] = ['country' => $names([$code])[0], 'label' => $carrier->label(), 'ready' => $carrier->configured()];
+            $all = array_map(fn (string $key) => $registry->telephony($key), $keys);
+            $rules[] = ['country' => $names([$code])[0], 'label' => implode(' and ', array_map(fn ($c) => $c->label(), $all)), 'ready' => (bool) array_filter($all, fn ($c) => $c->configured())];
         }
 
         return ['choices' => $choices, 'rules' => $rules];

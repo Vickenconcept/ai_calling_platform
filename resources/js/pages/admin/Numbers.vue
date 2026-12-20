@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import BuyNumberModal from '@/components/calling/BuyNumberModal.vue';
 import type { Carrier } from '@/components/calling/BuyNumberModal.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
+import RegisterNumberModal from '@/components/calling/RegisterNumberModal.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import Toggle from '@/components/calling/Toggle.vue';
@@ -27,6 +28,8 @@ const props = defineProps<{
     waiting: number;
     dependents: number;
     carriers: Carrier[];
+    manualCarriers: { key: string; label: string; ready: boolean }[];
+    workspaces: { id: number; name: string }[];
     routing: { default: string[]; countries: Record<string, string[]> };
     numbers: {
         id: number;
@@ -35,6 +38,9 @@ const props = defineProps<{
         status: string;
         shared: boolean;
         last_error: string | null;
+        capacity: number;
+        in_use: number;
+        custom_capacity: boolean;
     }[];
 }>();
 
@@ -44,6 +50,7 @@ const sharing = computed(() =>
         : [],
 );
 const adding = ref(false);
+const registering = ref(false);
 const removing = ref<number | null>(null);
 const keep = { preserveScroll: true };
 
@@ -52,6 +59,14 @@ const save = (values: Record<string, boolean>) =>
     router.put('/admin/numbers/settings', values, keep);
 const share = (id: number, shared: boolean) =>
     router.put(`/admin/numbers/${id}`, { shared }, keep);
+const setCapacity = (id: number, event: Event) => {
+    const value = Number((event.target as HTMLInputElement).value);
+    router.put(
+        `/admin/numbers/${id}`,
+        { max_concurrent: value > 0 ? value : null },
+        keep,
+    );
+};
 const retry = (id: number) =>
     router.post(`/admin/numbers/${id}/connect`, {}, keep);
 const remove = (id: number) =>
@@ -282,14 +297,24 @@ const confirmStop = () => {
         <section class="surface p-5">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="font-semibold">Your numbers</h2>
-                <Button
-                    v-if="numbers.length"
-                    variant="outline"
-                    size="sm"
-                    class="rounded-full"
-                    @click="adding = true"
-                    ><Plus />Add another</Button
-                >
+                <div class="flex gap-2">
+                    <Button
+                        v-if="manualCarriers.length"
+                        variant="outline"
+                        size="sm"
+                        class="rounded-full"
+                        @click="registering = true"
+                        >Add one you have</Button
+                    >
+                    <Button
+                        v-if="numbers.length"
+                        variant="outline"
+                        size="sm"
+                        class="rounded-full"
+                        @click="adding = true"
+                        ><Plus />Add another</Button
+                    >
+                </div>
             </div>
             <p
                 v-if="!numbers.length"
@@ -329,6 +354,20 @@ const confirmStop = () => {
                                 >
                             </template>
                             <template v-else>
+                                <span
+                                    class="text-muted-foreground tabular-nums"
+                                    >{{ n.in_use }} of
+                                    <input
+                                        :value="n.capacity"
+                                        type="number"
+                                        min="1"
+                                        max="500"
+                                        :aria-label="`Most calls at once on ${n.e164}`"
+                                        class="w-14 rounded-md border bg-card px-1.5 py-0.5 text-center text-foreground"
+                                        @change="setCapacity(n.id, $event)"
+                                    />
+                                    at once</span
+                                >
                                 <span class="text-muted-foreground"
                                     >Everyone calls from this</span
                                 >
@@ -376,6 +415,11 @@ const confirmStop = () => {
             >
         </p>
 
+        <RegisterNumberModal
+            v-model:open="registering"
+            :carriers="manualCarriers"
+            :workspaces="workspaces"
+        />
         <BuyNumberModal
             v-model:open="adding"
             :carriers="carriers"

@@ -27,6 +27,17 @@ return [
                     'default_voice_id' => env('RETELL_DEFAULT_VOICE_ID', 'retell-Cimo'),
                 ],
             ],
+            // ElevenLabs conversational agents. One workspace webhook (set once in its dashboard) sends the reports.
+            'elevenlabs' => [
+                'credentials' => [
+                    'api_key' => env('ELEVENLABS_API_KEY'),
+                    'webhook_secret' => env('ELEVENLABS_WEBHOOK_SECRET'),
+                ],
+                'options' => [
+                    'base_url' => env('ELEVENLABS_BASE_URL', 'https://api.elevenlabs.io'),
+                    'default_voice_id' => env('ELEVENLABS_DEFAULT_VOICE_ID', 'cjVigY5qzO86Huf0OWal'),
+                ],
+            ],
             // SignalWire's own AI agent. It shares the SignalWire account used for numbers.
             'signalwire' => [
                 'credentials' => [
@@ -67,6 +78,18 @@ return [
                     'monthly_cents' => (int) env('SIGNALWIRE_NUMBER_CENTS', 50),
                 ],
             ],
+            // Numbers are requested by hand in Africa's Talking's dashboard. These are the SIP details it sends
+            // after approving the trunk (ask voice@africastalking.com), not an API key.
+            'africastalking' => [
+                'credentials' => [
+                    'sip_username' => env('AT_SIP_USERNAME'),
+                    'sip_password' => env('AT_SIP_PASSWORD'),
+                ],
+                'options' => [
+                    'sip_host' => env('AT_SIP_HOST'),
+                    'sip_transport' => env('AT_SIP_TRANSPORT', 'UDP'),
+                ],
+            ],
             'pressone' => [
                 'credentials' => ['api_key' => env('PRESSONE_API_KEY')],
                 'options' => [
@@ -95,6 +118,12 @@ return [
         // The carrier new numbers come from, chosen on the admin's Services page. Where it cannot sell
         // (see its adapter's countries), the default below is used instead.
         'main_carrier' => env('CALLING_MAIN_CARRIER', 'zernio'),
+        // How many calls one number carries at once, and the pause between one call starting and the next
+        // on the same number. A number can be given its own limit on the admin's Numbers page.
+        'capacity' => [
+            'default' => ['concurrent' => 20, 'gap_seconds' => 1],
+            'africastalking' => ['concurrent' => 40, 'gap_seconds' => 1],
+        ],
         'routing' => [
             'default' => ['zernio'],
             'countries' => [

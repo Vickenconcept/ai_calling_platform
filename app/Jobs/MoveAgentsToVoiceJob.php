@@ -3,9 +3,12 @@
 namespace App\Jobs;
 
 use App\Calling\Calls\AgentPublisher;
+use App\Calling\Numbers\NumberProvisioner;
+use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\Agent;
 use App\Models\CallingSetting;
+use App\Models\PhoneNumber;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -26,8 +29,9 @@ class MoveAgentsToVoiceJob implements ShouldQueue
         $this->onQueue(config('calling.queues.voice'));
     }
 
-    public function handle(AgentPublisher $publisher, TenantContext $tenant): void
+    public function handle(AgentPublisher $publisher, TenantContext $tenant, ProviderRegistry $registry, NumberProvisioner $numbers): void
     {
+        $this->moveNumbers($registry, $numbers);
         $nigerian = CallingSetting::withoutGlobalScopes()->where('country', 'NG')->pluck('team_id');
 
         Agent::withoutGlobalScopes()
@@ -40,6 +44,31 @@ class MoveAgentsToVoiceJob implements ShouldQueue
                     // Whatever was made for the old service means nothing to the new one.
                     $agent->forceFill(['voice_provider' => $this->voice, 'provider_agent_id' => null, 'provider_refs' => null]);
                     $tenant->run($agent->team_id, fn () => $publisher->publish($agent));
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            });
+    }
+
+    /**
+     * A number lives at one voice service. When the new one takes numbers over SIP, each number is added
+     * there too; the old copy is dropped. Nigerian numbers stay put, like the agents.
+     */
+    private function moveNumbers(ProviderRegistry $registry, NumberProvisioner $numbers): void
+    {
+        if (! $registry->voiceAgent($this->voice)->capabilities()['sip_import']) {
+            return;
+        }
+
+        PhoneNumber::withoutGlobalScopes()
+            ->where('status', 'active')->whereNotNull('voice_provider')->where('voice_provider', '!=', $this->voice)
+            ->where(fn ($q) => $q->whereNull('country')->orWhere('country', '!=', 'NG'))
+            ->lazyById(100)
+            ->each(function (PhoneNumber $number) use ($registry, $numbers) {
+                try {
+                    rescue(fn () => $registry->voiceAgent($number->voice_provider)->deleteNumber($number->e164));
+                    $number->update(['status' => 'connecting', 'voice_provider' => null, 'last_error' => null]);
+                    $numbers->queueConnect($number);
                 } catch (Throwable $e) {
                     report($e);
                 }

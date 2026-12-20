@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature\Calling;
+
+use App\Calling\Campaigns\CampaignScheduler;
+use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Numbers\NumberRouting;
+use App\Jobs\PlaceCallJob;
+use App\Models\Call;
+use App\Models\PhoneNumber;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\CreatesTenants;
+use Tests\TestCase;
+
+class NumberCapacityTest extends TestCase
+{
+    use CreatesTenants, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpTenants();
+        config([
+            'calling.default_voice_provider' => 'fake', 'calling.default_telephony_provider' => 'fake',
+            'app.admin_email' => 'boss@example.com', 'calling.numbers.capacity.default' => ['concurrent' => 2, 'gap_seconds' => 1],
+        ]);
+        Queue::fake();
+    }
+
+    private function busy($team, string $from, int $count): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            Call::withoutGlobalScopes()->create(['team_id' => $team->id, 'idempotency_key' => uniqid('busy'), 'from_number' => $from, 'to_number' => '+2348022222222', 'status' => 'in_progress']);
+        }
+    }
+
+    public function test_a_full_shared_number_hands_new_calls_to_another_shared_number(): void
+    {
+        [, $platform] = $this->tenant();
+        [, $customer] = $this->tenant();
+        $first = $this->number($platform, ['shared' => true, 'e164' => '+2348000000001']);
+        $second = $this->number($platform, ['shared' => true, 'e164' => '+2348000000002']);
+        $numbers = app(CallingNumbers::class);
+
+        $this->assertSame($first->id, $numbers->forCall($customer->id, $first->id, '+2348022222222')->id);
+
+        $this->busy($platform, $first->e164, 2);
+
+        $this->assertFalse($numbers->hasRoom($first));
+        $this->assertSame($second->id, $numbers->forCall($customer->id, $first->id, '+2348022222222')->id);
+    }
+
+    public function test_a_workspaces_own_number_is_never_swapped_and_its_calls_wait_when_it_is_full(): void
+    {
+        [, $platform] = $this->tenant();
+        [, $customer] = $this->tenant();
+        $this->number($platform, ['shared' => true, 'e164' => '+2348000000001']);
+        $own = $this->number($customer, ['e164' => '+2348000000099']);
+        $agent = $this->agent($customer);
+        $this->travelTo('2026-12-16 11:00:00 Africa/Lagos');
+        $campaign = $this->campaign($customer, $agent, $own);
+        $this->enroll($campaign, $this->contact($customer));
+        $this->grantCredit($customer);
+        $this->busy($customer, $own->e164, 2);
+
+        $stats = app(CampaignScheduler::class)->dispatchForCampaign($campaign);
+
+        $this->assertSame([0, 1], [$stats['queued'], $stats['deferred']]);
+        $this->assertSame(2, Call::withoutGlobalScopes()->where('team_id', $customer->id)->count(), 'a call was placed on a full number');
+    }
+
+    public function test_calls_from_one_number_start_a_second_apart(): void
+    {
+        [, $customer] = $this->tenant();
+        $number = $this->number($customer, ['e164' => '+2348000000099', 'max_concurrent' => 10]);
+        $agent = $this->agent($customer);
+        $this->travelTo('2026-12-16 11:00:00 Africa/Lagos');
+        $campaign = $this->campaign($customer, $agent, $number, ['max_concurrent' => 5, 'calls_per_minute' => 60]);
+        foreach (range(1, 3) as $i) {
+            $this->enroll($campaign, $this->contact($customer));
+        }
+        $this->grantCredit($customer);
+
+        app(CampaignScheduler::class)->dispatchForCampaign($campaign);
+
+        $delays = [];
+        Queue::assertPushed(PlaceCallJob::class, function (PlaceCallJob $job) use (&$delays) {
+            $delays[] = $job->delay?->diffInSeconds(now(), true) ?? 0;
+
+            return true;
+        });
+        $this->assertCount(3, $delays);
+        $this->assertSame([0, 1, 2], array_map(fn ($d) => (int) round($d), $delays));
+    }
+
+    public function test_the_admin_sets_how_many_calls_a_number_carries_and_a_provider_default_applies_otherwise(): void
+    {
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        $number = $this->number($admin->currentTeam, ['shared' => true, 'telephony_provider' => 'africastalking']);
+        config(['calling.numbers.capacity.africastalking' => ['concurrent' => 40, 'gap_seconds' => 1]]);
+        $numbers = app(CallingNumbers::class);
+
+        $this->assertSame(40, $numbers->capacity($number));
+
+        $this->actingAs($admin)->put("/admin/numbers/{$number->id}", ['max_concurrent' => 12])->assertSessionHasNoErrors();
+        $this->assertSame(12, $numbers->capacity($number->refresh()));
+        $this->assertTrue($number->refresh()->shared, 'saving the limit changed sharing');
+
+        $this->actingAs($admin)->put("/admin/numbers/{$number->id}", ['max_concurrent' => null]);
+        $this->assertSame(40, $numbers->capacity($number->refresh()));
+    }
+
+    public function test_the_admin_adds_a_nigerian_number_by_hand_and_it_may_call_nigeria(): void
+    {
+        config(['calling.providers.telephony.africastalking.options.sip_host' => 'sip.example.test']);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        [, $customer] = $this->tenant();
+
+        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '0708 062 9725', 'max_concurrent' => 30])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '+2347080629725'])->assertSessionHasErrors('e164');
+        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'pressone', 'e164' => '+2347080629726'])->assertSessionHasErrors('telephony_provider');
+
+        $number = PhoneNumber::withoutGlobalScopes()->where('e164', '+2347080629725')->firstOrFail();
+        $this->assertTrue($number->shared);
+        $this->assertSame(30, $number->max_concurrent);
+        $this->assertTrue(app(NumberRouting::class)->canCall('africastalking', 'NG'));
+    }
+
+    public function test_a_customer_cannot_add_numbers(): void
+    {
+        [$user] = $this->tenant();
+
+        $this->actingAs($user)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '+2347080629725'])->assertNotFound();
+    }
+}

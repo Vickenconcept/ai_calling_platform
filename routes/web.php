@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\CallMonitorController;
 use App\Http\Controllers\Admin\FailureController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\NumberController;
@@ -39,6 +40,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
     Route::put('services/voice', [ServiceController::class, 'voice'])->name('services.voice');
     Route::put('services/carrier', [ServiceController::class, 'carrier'])->name('services.carrier');
+    Route::get('calls', [CallMonitorController::class, 'index'])->name('calls');
+    Route::put('calls/workspaces/{team:id}/pause', [CallMonitorController::class, 'pause'])->name('calls.pause');
+    Route::post('calls/chat', [CallMonitorController::class, 'ask'])->middleware('throttle:15,1')->name('calls.chat');
+    Route::delete('calls/chat', [CallMonitorController::class, 'clear'])->name('calls.chat.clear');
     Route::get('errors', [FailureController::class, 'index'])->name('errors');
     Route::put('errors/{failure}', [FailureController::class, 'resolve'])->name('errors.resolve');
     Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');
@@ -46,6 +51,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
 
     Route::get('numbers', [NumberController::class, 'index'])->name('numbers.index');
     Route::put('numbers/settings', [NumberController::class, 'settings'])->name('numbers.settings');
+    Route::post('numbers/register', [NumberController::class, 'register'])->middleware('throttle:10,1')->name('numbers.register');
     Route::post('numbers/{number}/connect', [NumberController::class, 'connect'])->middleware('throttle:10,1')->name('numbers.connect');
     Route::delete('numbers/{number}', [NumberController::class, 'destroy'])->name('numbers.destroy');
     Route::put('numbers/{number}', [NumberController::class, 'share'])->name('numbers.share');
