@@ -60,6 +60,11 @@ export function useCallingNav() {
             href: '/admin/services',
             match: '/admin/services',
         },
+        {
+            label: 'Analysis',
+            href: '/admin/analysis',
+            match: '/admin/analysis',
+        },
         { label: 'Calls', href: '/admin/calls', match: '/admin/calls' },
         { label: 'Errors', href: '/admin/errors', match: '/admin/errors' },
     ];
