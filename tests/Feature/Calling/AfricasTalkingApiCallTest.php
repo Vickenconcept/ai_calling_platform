@@ -5,6 +5,7 @@ namespace Tests\Feature\Calling;
 use App\Calling\Calls\CallPlacer;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Exceptions\ProviderException;
+use App\Calling\Numbers\NumberProvisioner;
 use App\Models\Call;
 use App\Models\PhoneNumber;
 use App\Models\User;
@@ -135,5 +136,27 @@ class AfricasTalkingApiCallTest extends TestCase
         $this->assertSame('active', $number->status);
         $this->assertSame('retell', $number->voice_provider);
         $this->assertNull($number->sip_reference);
+    }
+
+    public function test_a_number_on_the_sip_trunk_is_imported_without_a_login_and_into_the_chosen_voice_service(): void
+    {
+        config([
+            'calling.default_voice_provider' => 'elevenlabs',
+            'calling.providers.voice_agent.elevenlabs.credentials.api_key' => 'ek',
+            'calling.providers.telephony.africastalking.options.username' => null,
+            'calling.providers.telephony.africastalking.options.sip_host' => 'ng.sip.africastalking.com',
+            'calling.providers.telephony.africastalking.options.sip_transport' => 'UDP',
+        ]);
+        Http::fake(['api.retellai.com/import-phone-number' => Http::response([])]);
+        [, $team] = $this->tenant();
+        $number = $this->number($team, ['e164' => '+2347080629725', 'telephony_provider' => 'africastalking', 'country' => 'NG', 'status' => 'connecting', 'source' => 'byo', 'provider_number_id' => '+2347080629725']);
+
+        app(NumberProvisioner::class)->connect($number, 'retell');
+
+        $this->assertSame(['active', 'retell', 'at-+2347080629725'], [$number->refresh()->status, $number->voice_provider, $number->sip_reference]);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/import-phone-number')
+            && $r['phone_number'] === '+2347080629725' && $r['termination_uri'] === 'ng.sip.africastalking.com' && $r['transport'] === 'UDP'
+            && ! isset($r['sip_trunk_auth_username']) && ! isset($r['sip_trunk_auth_password']));
+        Http::assertSentCount(1);
     }
 }

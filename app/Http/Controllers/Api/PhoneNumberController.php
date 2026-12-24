@@ -22,11 +22,13 @@ use App\Http\Resources\PhoneNumberResource;
 use App\Models\Agent;
 use App\Models\PhoneNumber;
 use Closure;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Phone numbers', description: 'The numbers calls come from, and where incoming calls are answered.', weight: 70)]
 class PhoneNumberController extends Controller
 {
     public function __construct(
@@ -35,7 +37,11 @@ class PhoneNumberController extends Controller
         private readonly ProviderRegistry $registry,
     ) {}
 
-    /** The workspace's own numbers, plus what it calls from without one. */
+    /**
+     * List phone numbers
+     *
+     * The workspace's own numbers, plus (in `shared_numbers`) the numbers it can call from without owning one. `can_get_own_number` says whether this person may buy a number.
+     */
     public function index(Request $request, CallingNumbers $calling): AnonymousResourceCollection
     {
         $team = $request->attributes->get('team');
@@ -47,6 +53,11 @@ class PhoneNumberController extends Controller
         ]);
     }
 
+    /**
+     * Ask for an own number
+     *
+     * Tells the platform owner that the workspace would like its own number. Answers `202` once the request is recorded.
+     */
     public function requestOwn(Request $request): JsonResponse
     {
         $this->authorizeManage($request);
@@ -55,7 +66,11 @@ class PhoneNumberController extends Controller
         return response()->json(status: 202);
     }
 
-    /** The app asks by country only; which service supplies it stays on the server. */
+    /**
+     * Search numbers to buy
+     *
+     * Give only a `country` (two letters, such as `NG`). The platform picks the supplier. Some countries need an identity check first: then `offers` is empty and `document_types` lists what is needed (see **Start an identity check**).
+     */
     public function search(Request $request): JsonResponse
     {
         $this->authorizeOwnNumbers($request);
@@ -77,7 +92,13 @@ class PhoneNumberController extends Controller
         });
     }
 
-    /** Spends money, so it only runs with an explicit confirm flag. */
+    /**
+     * Buy a number
+     *
+     * This spends money, so it only runs when `confirm_purchase` is `true`. Send the `e164` of one of the offers from the search.
+     *
+     * @response 201 PhoneNumberResource
+     */
     public function purchase(Request $request): JsonResponse
     {
         $this->authorizeManage($request);
@@ -92,7 +113,11 @@ class PhoneNumberController extends Controller
         });
     }
 
-    /** Returns the identity check page the app should open. */
+    /**
+     * Start an identity check
+     *
+     * Returns a `url` for the person to open in a browser and upload the documents some countries ask for before a number can be bought.
+     */
     public function verify(Request $request, NumberOrders $orders): JsonResponse
     {
         $this->authorizeManage($request);
@@ -107,6 +132,11 @@ class PhoneNumberController extends Controller
         )->verification_url]));
     }
 
+    /**
+     * Retry connecting a number
+     *
+     * For a number whose status is not `active`. Safe to call again.
+     */
     public function connect(Request $request, PhoneNumber $number): PhoneNumberResource
     {
         $this->authorizeManage($request);
@@ -118,6 +148,11 @@ class PhoneNumberController extends Controller
         return new PhoneNumberResource($number->refresh());
     }
 
+    /**
+     * Choose who answers a number
+     *
+     * Send an `agent_id` so incoming calls to this number are answered by that agent, or `null` to stop answering.
+     */
     public function answering(Request $request, PhoneNumber $number): JsonResponse
     {
         $this->authorizeManage($request);
@@ -131,6 +166,11 @@ class PhoneNumberController extends Controller
         });
     }
 
+    /**
+     * Release a number
+     *
+     * Gives the number back. This cannot be undone.
+     */
     public function destroy(Request $request, PhoneNumber $number): JsonResponse
     {
         $this->authorizeManage($request);

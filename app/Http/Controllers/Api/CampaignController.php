@@ -9,13 +9,20 @@ use App\Http\Resources\CampaignResource;
 use App\Models\Agent;
 use App\Models\Campaign;
 use App\Models\Contact;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Campaigns', description: 'A campaign is one agent calling a list of contacts, within calling hours, at a pace you set.', weight: 45)]
 class CampaignController extends Controller
 {
+    /**
+     * List campaigns
+     *
+     * Newest first, 25 per page. Each campaign carries `total`, `pending` and `completed` counts of its contacts.
+     */
     public function index(): AnonymousResourceCollection
     {
         return CampaignResource::collection(Campaign::query()->with('agent:id,name')->withCount([
@@ -25,6 +32,13 @@ class CampaignController extends Controller
         ])->latest()->paginate(25));
     }
 
+    /**
+     * Create a campaign
+     *
+     * Creates it paused. It calls nobody until you add contacts and **Start** it. Send `all_contacts: true` to add every contact in the workspace. The agent and the phone number must belong to the workspace.
+     *
+     * @response 201 CampaignResource
+     */
     public function store(StoreCampaignRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -42,6 +56,11 @@ class CampaignController extends Controller
         return (new CampaignResource($campaign->refresh()))->response()->setStatusCode(201);
     }
 
+    /**
+     * Add contacts to a campaign
+     *
+     * Contacts already in the campaign, and ids that are not in the workspace, are skipped. `added` counts the ones attached.
+     */
     public function addContacts(Request $request, Campaign $campaign): JsonResponse
     {
         $ids = Contact::query()->whereIn('id', (array) $request->input('contact_ids', []))->pluck('id')->all();
@@ -50,6 +69,11 @@ class CampaignController extends Controller
         return response()->json(['added' => count($ids)]);
     }
 
+    /**
+     * Start a campaign
+     *
+     * The campaign begins calling inside its calling hours and days. Answers `422` if it has no contacts yet.
+     */
     public function start(Campaign $campaign): CampaignResource
     {
         if (! $campaign->campaignContacts()->exists()) {
@@ -60,6 +84,11 @@ class CampaignController extends Controller
         return new CampaignResource($campaign);
     }
 
+    /**
+     * Pause a campaign
+     *
+     * Calls that are already ringing finish; no new ones start until it is started again.
+     */
     public function pause(Campaign $campaign): CampaignResource
     {
         $campaign->update(['status' => 'paused']);

@@ -20,6 +20,7 @@ use App\Http\Requests\Calling\SaveAgentRequest;
 use App\Models\Agent;
 use App\Models\CallingSetting;
 use App\Models\Contact;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -105,9 +106,19 @@ class AgentController extends Controller
     }
 
     /**
-     * Calls the owner's own saved number. A number typed in the test window is saved first, and only
-     * when the owner confirms it is theirs; there is no way to pass any other destination.
+     * Place a test call
+     *
+     * Rings the workspace's own saved test phone, so the owner hears the agent. There is no way to pass any
+     * other destination. To set the phone, send `test_number` with `confirm_test_number: true`, which says the
+     * number is theirs; it is saved for next time. A call needs credit and a number to call from, and answers
+     * `422` with a plain message when something is missing. Limited to 10 a minute.
+     *
+     * Send `contact_id` to have the agent speak as if calling that contact. `phone_number_id` is only needed when
+     * the workspace owns several numbers.
+     *
+     * @response array{id: int}
      */
+    #[Group('Test calls', description: 'Hear an agent on your own phone before it calls anyone else.', weight: 35)]
     public function testCall(Request $request, Agent $agent, TestCallService $tests)
     {
         $teamId = $request->attributes->get('team')->id;

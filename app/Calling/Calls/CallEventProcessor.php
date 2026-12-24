@@ -6,6 +6,7 @@ use App\Calling\Data\ParsedEvent;
 use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
+use App\Calling\Inbound\InboundRouter;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\Agent;
 use App\Models\Call;
@@ -19,6 +20,7 @@ class CallEventProcessor
         private readonly OutcomeResolver $outcomes,
         private readonly CallFinalizer $finalizer,
         private readonly TenantContext $tenant,
+        private readonly InboundRouter $router,
     ) {}
 
     /** @param  int|null  $teamId  set when the event arrived on one workspace's own webhook address */
@@ -39,21 +41,26 @@ class CallEventProcessor
         if (! $event->inbound || $event->callId === '') {
             return null;
         }
-        $number = PhoneNumber::withoutGlobalScopes()->where('e164', $event->inbound['to'])->whereNotNull('inbound_agent_id')
-            ->when($teamId, fn ($q) => $q->where('team_id', $teamId))
+        // A shared number belongs to the platform; the call is recorded under whichever workspace it was matched to.
+        $number = PhoneNumber::withoutGlobalScopes()->where('e164', $event->inbound['to'])
+            ->when($teamId, fn ($q) => $q->where(fn ($where) => $where->where('team_id', $teamId)->orWhere('shared', true)))
             ->first();
         if (! $number) {
             return null;
         }
-        $agent = Agent::withoutGlobalScopes()->find($number->inbound_agent_id);
         $caller = $event->inbound['from'];
+        $route = $this->router->remembered($event->callId) ?? $this->decide($number, $caller);
+        if (! $route['agent_id']) {
+            return null;
+        }
+        $agent = Agent::withoutGlobalScopes()->find($route['agent_id']);
 
         return Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
-            'team_id' => $number->team_id,
+            'team_id' => $route['team_id'],
             'direction' => 'inbound',
             'agent_id' => $agent?->id,
             'agent_version' => $agent?->version,
-            'contact_id' => Contact::withoutGlobalScopes()->where('team_id', $number->team_id)->where('phone_e164', $caller)->value('id'),
+            'contact_id' => $route['contact_id'] ?? Contact::withoutGlobalScopes()->where('team_id', $route['team_id'])->where('phone_e164', $caller)->value('id'),
             'telephony_provider' => $number->telephony_provider,
             'voice_provider' => $number->voice_provider,
             'provider_call_id' => $event->callId,
@@ -62,6 +69,14 @@ class CallEventProcessor
             'status' => CallStatus::InProgress->value,
             'started_at' => now(),
         ]);
+    }
+
+    /** @return array{team_id: int, agent_id: ?int, contact_id: ?int} */
+    private function decide(PhoneNumber $number, string $caller): array
+    {
+        $route = $this->router->route($number->e164, $caller);
+
+        return ['team_id' => $route?->teamId ?? $number->team_id, 'agent_id' => $route?->agent?->id, 'contact_id' => $route?->contact?->id];
     }
 
     private function apply(Call $call, ParsedEvent $event): void

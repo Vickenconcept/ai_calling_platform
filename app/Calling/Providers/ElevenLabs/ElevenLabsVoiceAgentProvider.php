@@ -94,7 +94,7 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
                     // Outgoing calls pass their own greeting; an incoming call uses the default one.
                     'first_message' => filled($spec->openingLine) ? '{{greeting}}' : '',
                     'language' => self::language($spec->voice->language),
-                    'dynamic_variables' => ['dynamic_variable_placeholders' => ['greeting' => (string) $spec->inboundGreeting]],
+                    'dynamic_variables' => ['dynamic_variable_placeholders' => ['greeting' => (string) $spec->inboundGreeting, 'caller_context' => '']],
                     'prompt' => ['prompt' => $spec->prompt, 'built_in_tools' => $tools],
                 ],
                 'tts' => array_filter([

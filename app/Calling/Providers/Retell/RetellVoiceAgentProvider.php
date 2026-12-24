@@ -3,6 +3,7 @@
 namespace App\Calling\Providers\Retell;
 
 use App\Calling\Contracts\AcceptsDialIn;
+use App\Calling\Contracts\AnswersInboundCalls;
 use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AgentSpec;
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\Http;
  * (same endpoints, signature check and post-call analysis fields) but speaking
  * only the platform's neutral DTOs.
  */
-class RetellVoiceAgentProvider implements AcceptsDialIn, VoiceAgentProvider
+class RetellVoiceAgentProvider implements AcceptsDialIn, AnswersInboundCalls, VoiceAgentProvider
 {
     use GuardsProviderCalls;
 
@@ -100,7 +101,7 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, VoiceAgentProvider
             'start_speaker' => 'agent',
             // Outgoing calls pass their own greeting; an incoming call uses the default one.
             'begin_message' => filled($spec->openingLine) ? '{{greeting}}' : '',
-            'default_dynamic_variables' => filled($spec->openingLine) ? ['greeting' => (string) $spec->inboundGreeting] : null,
+            'default_dynamic_variables' => ['caller_context' => ''] + (filled($spec->openingLine) ? ['greeting' => (string) $spec->inboundGreeting] : []),
         ];
         $llmId = $existing?->extra['llm_id'] ?? null;
 
@@ -184,10 +185,15 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, VoiceAgentProvider
         $body = [
             'phone_number' => $e164,
             'termination_uri' => $trunk->terminationUri,
-            'sip_trunk_auth_username' => $trunk->username,
-            'sip_trunk_auth_password' => $trunk->password,
             'transport' => $trunk->transport,
         ];
+        // A trunk that lets our addresses in without a login has neither; Retell refuses them blank.
+        if (filled($trunk->username)) {
+            $body['sip_trunk_auth_username'] = $trunk->username;
+        }
+        if (filled($trunk->password)) {
+            $body['sip_trunk_auth_password'] = $trunk->password;
+        }
         if ($outboundAgent) {
             $body['outbound_agents'] = [['agent_id' => $outboundAgent->agentId, 'weight' => 1]];
         }
@@ -200,6 +206,40 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, VoiceAgentProvider
         $this->guard(fn () => $this->check($this->http()->patch('/update-phone-number/'.$e164, [
             'inbound_agents' => $agent ? [['agent_id' => $agent->agentId, 'weight' => 1]] : null,
         ]), 'set answering agent'));
+    }
+
+    public function setInboundWebhook(string $e164, ?string $url): void
+    {
+        $this->guard(fn () => $this->check($this->http()->patch('/update-phone-number/'.$e164, [
+            'inbound_webhook_url' => $url,
+        ]), 'set incoming-call address'));
+    }
+
+    /** Retell signs this request the same way as its other webhooks. */
+    public function verifyInboundRequest(array $headers, string $rawBody): bool
+    {
+        return $this->verifyWebhook($headers, $rawBody);
+    }
+
+    public function parseInboundRequest(array $payload): ?array
+    {
+        $call = $payload['call_inbound'] ?? null;
+        if (($payload['event'] ?? null) !== 'call_inbound' || ! is_array($call)) {
+            return null;
+        }
+
+        return ['call_id' => (string) ($call['call_id'] ?? ''), 'from' => (string) ($call['from_number'] ?? ''), 'to' => (string) ($call['to_number'] ?? '')];
+    }
+
+    public function inboundAnswer(?string $agentId, array $variables): array
+    {
+        $answer = array_filter([
+            'override_agent_id' => $agentId,
+            'dynamic_variables' => $variables ?: null,
+        ], fn ($value) => $value !== null);
+
+        // An object even when empty: that tells Retell to keep the number's own agent.
+        return ['call_inbound' => $answer ?: (object) []];
     }
 
     public function deleteNumber(string $e164): void

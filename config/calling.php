@@ -141,6 +141,12 @@ return [
     // Public base URL providers call back (webhooks). Must be reachable from the internet in production.
     'webhook_base_url' => env('CALLING_WEBHOOK_BASE_URL'),
 
+    // A person ringing back a shared number is answered by the workspace that last called them from it,
+    // as long as that call was within this many days.
+    'inbound' => [
+        'callback_window_days' => (int) env('CALLING_CALLBACK_WINDOW_DAYS', 14),
+    ],
+
     // Global emergency stop: no call is placed while true.
     'kill_switch' => (bool) env('CALLING_KILL_SWITCH', false),
 

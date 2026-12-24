@@ -11,24 +11,40 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Calling\SaveAgentRequest;
 use App\Http\Resources\AgentResource;
 use App\Models\Agent;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Agents', description: 'An agent is the AI caller: who it is, what it says, what it knows and what it must never do.', weight: 30)]
 class AgentController extends Controller
 {
+    /**
+     * List agents
+     *
+     * The workspace's AI agents, newest first, 50 per page.
+     */
     public function index(): AnonymousResourceCollection
     {
         return AgentResource::collection(Agent::query()->latest()->paginate(50));
     }
 
+    /**
+     * Get an agent
+     */
     public function show(Agent $agent): AgentResource
     {
         return new AgentResource($agent);
     }
 
-    /** Saving puts the agent live, as on the web. A failed publish still saves; "live" says which happened. */
+    /**
+     * Create an agent
+     *
+     * Saving also puts the agent live, the same as on the web. If going live fails (for example a service is down) the agent is still saved: `live` is `false` and `warnings` says what to do, and you can call **Publish an agent** again later. `voice_profile_id` picks the language and accent, from the profiles the dashboard offers for the workspace's country.
+     *
+     * @response 201 AgentResource
+     */
     public function store(SaveAgentRequest $request, AgentPublisher $publisher): JsonResponse
     {
         $agent = Agent::create($request->validated())->refresh();
@@ -37,6 +53,11 @@ class AgentController extends Controller
         return (new AgentResource($agent->refresh()))->additional($published)->response()->setStatusCode(201);
     }
 
+    /**
+     * Update an agent
+     *
+     * A live agent is published again with the change, so what you save is what callers hear. `live` and `warnings` in the answer say how that went.
+     */
     public function update(SaveAgentRequest $request, Agent $agent, AgentPublisher $publisher): AgentResource
     {
         $agent->update($request->validated());
@@ -45,6 +66,11 @@ class AgentController extends Controller
         return (new AgentResource($agent->refresh()))->additional($published);
     }
 
+    /**
+     * Publish an agent
+     *
+     * Puts the agent live, or updates the live copy. Answers `422` with a plain message if it cannot be done right now. `warnings` lists anything worth knowing, such as a language that is only an approximate match.
+     */
     public function publish(Request $request, Agent $agent, AgentPublisher $publisher): AgentResource
     {
         try {
@@ -58,6 +84,11 @@ class AgentController extends Controller
         return (new AgentResource($agent->refresh()))->additional(['live' => true, 'warnings' => $warnings]);
     }
 
+    /**
+     * Delete an agent
+     *
+     * Removes the agent, and its live copy where there is one.
+     */
     public function destroy(Request $request, Agent $agent, AgentRemover $remover): JsonResponse
     {
         try {

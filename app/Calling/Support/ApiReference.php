@@ -38,10 +38,24 @@ class ApiReference
             ]],
             ['title' => 'Contacts', 'endpoints' => [
                 self::endpoint('GET', 'contacts', 'api.contacts.index', 'Your contacts, 25 to a page. Add ?q= to search by name or number.'),
+                self::endpoint('POST', 'contacts', 'api.contacts.store', 'Add one contact. A number that already exists is updated.', [
+                    'phone (required, with + and country code)', 'name', 'email', 'company', 'country', 'timezone', 'language', 'consent: true or false', 'consent_source',
+                ]),
+                self::endpoint('GET', 'contacts/{contact}', 'api.contacts.show', 'One contact.'),
+                self::endpoint('PUT', 'contacts/{contact}', 'api.contacts.update', 'Change a contact\'s details.', ['name', 'email', 'company', 'timezone', 'preferred_language']),
                 self::endpoint('POST', 'contacts/import', 'api.contacts.import', 'Upload a CSV file of contacts (multipart, field "file", up to 5 MB).'),
                 self::endpoint('POST', 'contacts/{contact}/do-not-call', 'api.contacts.dnc', 'Never call this contact again.'),
                 self::endpoint('POST', 'contacts/{contact}/consent', 'api.contacts.consent', 'Record that a contact agreed to, or withdrew from, being called.', [
                     'status: granted or revoked (required)', 'source', 'evidence',
+                ]),
+            ]],
+            ['title' => 'Appointments', 'endpoints' => [
+                self::endpoint('GET', 'appointments', 'api.appointments.index', 'Visits and meetings your agents arranged, soonest first.', [
+                    'status: booked, done or cancelled', 'upcoming: true for those still to come', 'include_tests: true to show test calls too',
+                ]),
+                self::endpoint('GET', 'appointments/{appointment}', 'api.appointments.show', 'One appointment.'),
+                self::endpoint('PUT', 'appointments/{appointment}', 'api.appointments.update', 'Mark it done or cancelled, or move it to another day.', [
+                    'status: booked, done or cancelled', 'date: YYYY-MM-DD', 'time: HH:MM (leave out when only the day is agreed)',
                 ]),
             ]],
             ['title' => 'Campaigns', 'endpoints' => [

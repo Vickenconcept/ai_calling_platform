@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Calling\Support\PlatformSettings;
 use App\Models\ApiToken;
 use Carbon\CarbonImmutable;
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\OpenApi;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
@@ -33,10 +35,29 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureApiAuth();
+        $this->configureApiDocs();
         PlatformSettings::apply();
         // Long-running workers pick up changes made in the admin page.
         Queue::before(fn () => PlatformSettings::apply());
         $this->configureDevWorker();
+    }
+
+    /** The reference calls the workspace in every path "workspace", where the route binding calls it "current_team". */
+    protected function configureApiDocs(): void
+    {
+        Scramble::configure()->withDocumentTransformers(function (OpenApi $document): void {
+            foreach ($document->paths as $path) {
+                $path->path = str_replace('{current_team}', '{workspace}', $path->path);
+                foreach ($path->operations as $operation) {
+                    foreach ($operation->parameters as $parameter) {
+                        if ($parameter->name === 'current_team') {
+                            $parameter->setName('workspace');
+                            $parameter->description = 'The workspace\'s `slug`, from `GET /me`, such as `acme-clinic`.';
+                        }
+                    }
+                }
+            }
+        });
     }
 
     /** The API signs in with a bearer token (see App\Models\ApiToken). Each key or device has its own request allowance. */

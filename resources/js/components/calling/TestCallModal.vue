@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Link, useHttp, usePage } from '@inertiajs/vue3';
-import { History, Phone, PhoneCall, PhoneOff, RotateCcw } from '@lucide/vue';
+import {
+    History,
+    Phone,
+    PhoneCall,
+    PhoneOff,
+    RotateCcw,
+    Volume2,
+    VolumeX,
+} from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import SelectField from '@/components/calling/SelectField.vue';
@@ -8,6 +16,7 @@ import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useCallSounds } from '@/composables/useCallSounds';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
 type TestCall = {
@@ -59,6 +68,7 @@ const form = useHttp({
     phone_number_id: null as number | null,
     contact_id: null as number | null,
 });
+const sounds = useCallSounds();
 const status = useHttp();
 const hangUp = useHttp();
 const call = ref<TestCall | null>(null);
@@ -118,6 +128,7 @@ const outcomeNote = computed(
 );
 
 function stop() {
+    sounds.stop();
     clearTimeout(timer);
     clearInterval(clock);
     clock = undefined;
@@ -153,6 +164,9 @@ async function poll(id: number) {
 }
 
 async function place() {
+    // From this click, so the browser lets the ringing play.
+    sounds.unlock();
+    sounds.ring();
     form.clearErrors();
 
     form.phone_number_id =
@@ -174,6 +188,7 @@ async function place() {
         poll(id);
     } catch {
         // The reason is shown from form.errors.
+        sounds.stop();
     }
 }
 
@@ -188,6 +203,24 @@ function again() {
     form.clearErrors();
     hangUp.clearErrors();
 }
+
+/** Rings while it goes out, a rising note when picked up, a falling one when it ends or fails. */
+watch(
+    () => call.value?.status,
+    (current, before) => {
+        if (!current || current === before) {
+            return;
+        }
+
+        if (current === 'in_progress') {
+            sounds.connected();
+        } else if (['queued', 'dialing'].includes(current)) {
+            sounds.ring();
+        } else if (before !== undefined || failed.value) {
+            sounds.ended();
+        }
+    },
+);
 
 watch(
     () => props.agent,
@@ -362,6 +395,22 @@ const errors = computed(() => ({
             <p v-if="errors.call" role="alert" class="text-sm text-destructive">
                 {{ errors.call }}
             </p>
+
+            <button
+                v-if="live"
+                type="button"
+                class="mx-auto flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                :aria-pressed="sounds.muted.value"
+                @click="sounds.toggleMuted"
+            >
+                <VolumeX v-if="sounds.muted.value" class="size-3.5" />
+                <Volume2 v-else class="size-3.5" />
+                {{
+                    sounds.muted.value
+                        ? 'Ringing is off'
+                        : 'Ringing sound and vibration are on'
+                }}
+            </button>
 
             <div v-if="live" class="grid gap-2">
                 <Button

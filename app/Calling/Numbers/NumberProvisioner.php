@@ -4,6 +4,7 @@ namespace App\Calling\Numbers;
 
 use App\Calling\Billing\Credits;
 use App\Calling\Contracts\AcceptsDialIn;
+use App\Calling\Contracts\AnswersInboundCalls;
 use App\Calling\Contracts\DialsIntoVoiceAgent;
 use App\Calling\Contracts\TelephonyProvider;
 use App\Calling\Data\AgentRef;
@@ -138,8 +139,11 @@ class NumberProvisioner
         });
     }
 
-    /** Carrier line -> voice provider. Safe to run again. */
-    public function connect(PhoneNumber $number): void
+    /**
+     * Carrier line -> voice provider. Safe to run again. `$voiceKey` connects the number to that voice service
+     * instead of the platform's current one, for a number only one service can serve.
+     */
+    public function connect(PhoneNumber $number, ?string $voiceKey = null): void
     {
         if ($number->status === 'active' && $number->voice_provider) {
             return;
@@ -153,7 +157,7 @@ class NumberProvisioner
             $this->charge($number);
         }
 
-        $voice = $this->registry->voiceAgentFor($number->team_id);
+        $voice = $this->registry->voiceAgentFor($number->team_id, $voiceKey);
         if ($carrier instanceof DialsIntoVoiceAgent && $carrier->dialsIn()) {
             // The carrier rings the person and connects the call to the voice service, so nothing is imported.
             if (! $voice instanceof AcceptsDialIn) {
@@ -195,6 +199,26 @@ class NumberProvisioner
         }
 
         $number->update(['status' => 'active', 'sip_reference' => $trunk->reference, 'voice_provider' => $voice->key(), 'last_error' => null]);
+        $this->syncInboundWebhook($number);
+    }
+
+    /**
+     * Has the voice service ask us who should answer each incoming call. Never stops a number from connecting:
+     * without it the number's own answering agent still picks up.
+     */
+    public function syncInboundWebhook(PhoneNumber $number): void
+    {
+        $base = rtrim((string) config('calling.webhook_base_url'), '/');
+        if ($base === '' || ! $number->voice_provider) {
+            return;
+        }
+
+        rescue(function () use ($number, $base) {
+            $voice = $this->registry->voiceAgentFor($number->team_id, $number->voice_provider);
+            if ($voice instanceof AnswersInboundCalls) {
+                $voice->setInboundWebhook($number->e164, $base.'/webhooks/voice/'.$voice->key().'/inbound');
+            }
+        });
     }
 
     /** Chooses which agent picks up when someone calls the number; null means nobody. */

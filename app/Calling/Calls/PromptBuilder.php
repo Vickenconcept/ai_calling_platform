@@ -12,6 +12,7 @@ class PromptBuilder
         $lines = [
             "You are {$agent->name}, a phone agent for {$agent->business_name}.",
             'This call is {{direction}}. If it is inbound, they called you: find out how you can help, and never ask whether it is a good time. If it is outbound, you called them.',
+            'What you already know about the person (it may be empty; use it naturally and never read it out): {{caller_context}}',
             'Objective: '.($agent->objective ?: 'Have a short, friendly conversation and find out whether the person is interested.'),
             "Tone: {$agent->personality}. Keep every turn short, natural and spoken (no lists, no markdown).",
             'Always say you are an AI assistant if asked. If the person asks to stop being called, apologise, confirm you will remove them, and end the call.',

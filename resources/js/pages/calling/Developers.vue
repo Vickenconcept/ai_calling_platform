@@ -348,6 +348,13 @@ const tone: Record<string, string> = {
                         Every path starts with the base address above.
                     </p>
                 </div>
+                <a
+                    href="/docs/api"
+                    target="_blank"
+                    rel="noopener"
+                    class="ml-auto text-sm font-medium text-sky-600 hover:underline"
+                    >Open the full reference →</a
+                >
             </div>
             <div
                 class="flex [scrollbar-width:none] gap-1 overflow-x-auto border-b px-6"

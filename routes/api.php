@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AgentController;
+use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CampaignController;
@@ -52,7 +53,10 @@ Route::name('api.')->group(function () {
                 Route::delete('numbers/{number}', [PhoneNumberController::class, 'destroy'])->name('numbers.destroy');
 
                 Route::get('contacts', [ContactController::class, 'index'])->name('contacts.index');
+                Route::post('contacts', [ContactController::class, 'store'])->name('contacts.store');
                 Route::post('contacts/import', [ContactController::class, 'import'])->name('contacts.import');
+                Route::get('contacts/{contact}', [ContactController::class, 'show'])->name('contacts.show');
+                Route::put('contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
                 Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
                 Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 
@@ -61,6 +65,10 @@ Route::name('api.')->group(function () {
                 Route::post('campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
                 Route::post('campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
                 Route::post('campaigns/{campaign}/contacts', [CampaignController::class, 'addContacts'])->name('campaigns.contacts');
+
+                Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+                Route::get('appointments/{appointment}', [AppointmentController::class, 'show'])->name('appointments.show');
+                Route::put('appointments/{appointment}', [AppointmentController::class, 'update'])->name('appointments.update');
 
                 Route::get('calls/live', [CallController::class, 'live'])->name('calls.live');
                 Route::get('calls', [CallController::class, 'index'])->name('calls.index');
