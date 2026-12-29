@@ -36,7 +36,7 @@ class OnboardingController extends Controller
             'industries' => $library->industries(),
             'library' => collect(config('industries'))->map(fn ($field, string $key) => $library->templates($key))->all(),
             'voices' => array_values(array_map(fn ($p) => ['id' => $p->id, 'region' => $p->region], $catalog->all())),
-            'sharedNumber' => $numbers->shared($team->id)->first()?->e164,
+            'onSharedLine' => $numbers->shared($team->id)->isNotEmpty(),
             'trial' => $trial->status($team->id),
             // Only asked for once someone has typed a line of work that is not listed.
             'designed' => Inertia::optional(function () use ($request, $library, $ideas, $team) {

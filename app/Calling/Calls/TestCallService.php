@@ -51,7 +51,7 @@ class TestCallService
             throw new TestCallRefused('Publish the agent first.');
         }
         $country = PhoneRegions::country($settings->test_number);
-        $active = $this->numbers->available($teamId);
+        $active = $this->numbers->lines($teamId);
         if ($numberId) {
             $active = $active->where('id', $numberId);
         }
@@ -60,9 +60,10 @@ class TestCallService
         }
         // A number really connected to the voice provider beats a leftover sandbox one.
         $voiceKey = $this->registry->voiceAgentFor($teamId, $agent->voice_provider)->key();
-        $from = $active->sortByDesc(fn (PhoneNumber $n) => $n->voice_provider === $voiceKey)->first(fn (PhoneNumber $n) => $this->routing->canCall($n->telephony_provider, $country));
+        // Their own number comes before a shared one.
+        $from = $active->sortBy(fn (PhoneNumber $n) => [$n->team_id === $teamId ? 0 : 1, $n->voice_provider === $voiceKey ? 0 : 1])->first(fn (PhoneNumber $n) => $this->routing->canCall($n->telephony_provider, $country));
         if (! $from) {
-            throw new TestCallRefused('None of your numbers can call that country. Get a local number for it first.');
+            throw new TestCallRefused('None of your numbers can call that country. Ask us to set one up for it.');
         }
         $recent = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)->where('created_at', '>', now()->subHour())->count();
         if ($recent >= self::MAX_PER_HOUR) {

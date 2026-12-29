@@ -6,6 +6,7 @@ use App\Calling\Agents\AgentLibrary;
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Calls\AgentRemover;
 use App\Calling\Calls\TestCallService;
+use App\Calling\Exceptions\AgentInUseException;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Exceptions\TestCallRefused;
@@ -154,6 +155,8 @@ class AgentController extends Controller
     {
         try {
             $remover->remove($agent);
+        } catch (AgentInUseException $e) {
+            return back()->with('error', $e->getMessage());
         } catch (ProviderException|ProviderNotConfigured $e) {
             report($e);
 

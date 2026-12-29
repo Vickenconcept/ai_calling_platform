@@ -66,7 +66,7 @@ const props = defineProps<{
         minutes_used: number;
         minutes_limit: number;
     } | null;
-    sharedNumber: string | null;
+    onSharedLine: boolean;
 }>();
 
 defineOptions({
@@ -220,7 +220,7 @@ const when = (iso: string | null) =>
         class="mx-auto grid w-full max-w-[1500px] gap-6 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
     >
         <div class="flex min-w-0 flex-col gap-8">
-            <AccountNotices :trial="trial" :shared-number="sharedNumber" />
+            <AccountNotices :trial="trial" :on-shared-line="onSharedLine" />
 
             <section
                 class="relative animate-rise overflow-hidden rounded-3xl border bg-gradient-to-br from-sky-500/15 via-indigo-500/10 to-violet-500/15 p-6 sm:p-8"

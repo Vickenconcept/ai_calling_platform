@@ -20,6 +20,7 @@ use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\CampaignContact;
 use App\Models\PhoneNumber;
+use App\Models\Team;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -53,6 +54,11 @@ class CallPlacer
             $settings = CallingSetting::forTeam($call->team_id);
             if (config('calling.kill_switch') || $settings->kill_switch) {
                 $this->standDown($call, 'kill_switch');
+
+                return false;
+            }
+            if (! Team::query()->mayCall()->whereKey($call->team_id)->exists()) {
+                $this->standDown($call, 'account_stopped');
 
                 return false;
             }

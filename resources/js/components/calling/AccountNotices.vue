@@ -11,7 +11,7 @@ const props = defineProps<{
         minutes_used: number;
         minutes_limit: number;
     } | null;
-    sharedNumber: string | null;
+    onSharedLine: boolean;
 }>();
 const page = usePage();
 const { teamUrl } = useTeamUrl();
@@ -35,7 +35,7 @@ const trialText = computed(() => {
 </script>
 
 <template>
-    <div v-if="trial || (sharedNumber && !read)" class="grid gap-3">
+    <div v-if="trial || (onSharedLine && !read)" class="grid gap-3">
         <div
             v-if="trial"
             class="flex animate-rise items-center gap-3 surface p-4"
@@ -59,16 +59,14 @@ const trialText = computed(() => {
                 </p>
                 <p class="text-sm text-muted-foreground">
                     {{
-                        trial.active
-                            ? trialText
-                            : 'Ask us to add credit to keep calling.'
+                        trial.active ? trialText : 'Add credit to keep calling.'
                     }}
                 </p>
             </div>
         </div>
 
         <div
-            v-if="sharedNumber && !read"
+            v-if="onSharedLine && !read"
             class="relative flex animate-rise items-start gap-3 surface p-4 pr-10"
         >
             <span
@@ -76,13 +74,10 @@ const trialText = computed(() => {
                 ><Info class="size-5"
             /></span>
             <div class="min-w-0">
-                <p class="font-semibold">You call from a shared number</p>
+                <p class="font-semibold">You call from a shared line</p>
                 <p class="text-sm text-muted-foreground">
-                    Your calls go out from
-                    <span class="font-medium text-foreground tabular-nums">{{
-                        sharedNumber
-                    }}</span>. Other accounts use it too, so it can be busy at
-                    times.
+                    There is nothing to set up. Other accounts use these lines
+                    too, so they can be busy at times.
                     <Link
                         v-if="!page.props.auth.ownNumbers"
                         :href="teamUrl('/calling/numbers')"

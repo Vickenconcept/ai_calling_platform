@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Calling;
 
 use App\Calling\Campaigns\CampaignAudience;
 use App\Calling\Campaigns\CampaignCreator;
+use App\Calling\Campaigns\CampaignHold;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Numbers\CallingNumbers;
 use App\Http\Controllers\Controller;
@@ -52,9 +53,9 @@ class CampaignController extends Controller
     }
 
     /** One campaign in detail: every person, what happened with them, and what happens next. */
-    public function show(Request $request, Campaign $campaign): Response
+    public function show(Request $request, Campaign $campaign, CampaignHold $hold): Response
     {
-        $campaign->load('agent:id,name');
+        $campaign->load('agent:id,name,status');
         $result = $this->resultFilter($request->query('result'));
         $rows = $this->peopleWhere($campaign, $result)->with('contact:id,name,phone_e164')
             ->orderByRaw("case status when 'calling' then 0 when 'queued' then 1 when 'pending' then 2 else 3 end")->orderBy('id')
@@ -66,6 +67,7 @@ class CampaignController extends Controller
 
         return Inertia::render('calling/CampaignDetail', [
             'campaign' => $campaign->only(['id', 'name', 'status', 'calling_hours_start', 'calling_hours_end', 'timezone', 'max_attempts', 'retry_interval_minutes']) + ['agent' => $campaign->agent?->name],
+            'hold' => $hold->for($campaign),
             'summary' => [
                 'total' => $sum(['pending', 'queued', 'calling', 'completed', 'exhausted', 'skipped']),
                 'calling' => $sum(['queued', 'calling']),
@@ -81,6 +83,7 @@ class CampaignController extends Controller
                 'name' => $cc->contact?->name,
                 'phone' => $cc->contact?->phone_e164,
                 'status' => $cc->status,
+                'skip_reason' => $cc->skip_reason,
                 'attempts' => $cc->attempts,
                 'last_outcome' => $cc->last_outcome,
                 'next_attempt_at' => $cc->next_attempt_at?->toIso8601String(),

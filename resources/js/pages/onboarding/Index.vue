@@ -51,7 +51,7 @@ const props = defineProps<{
     industries: Industry[];
     library: Record<string, Record<string, AgentTemplate>>;
     voices: { id: string; region: string }[];
-    sharedNumber: string | null;
+    onSharedLine: boolean;
     trial: { days_left: number; minutes_limit: number } | null;
     designed?: {
         goals: string[];
@@ -483,17 +483,15 @@ const card = (active: boolean) => [
                         </p>
                     </div>
                     <div
-                        v-if="sharedNumber"
+                        v-if="onSharedLine"
                         class="flex gap-3 rounded-2xl bg-sky-500/10 p-4"
                     >
                         <Info
                             class="size-5 shrink-0 text-sky-600 dark:text-sky-300"
                         />
                         <p class="text-sm">
-                            Calls go out from a shared number,
-                            <strong class="tabular-nums">{{
-                                sharedNumber
-                            }}</strong>. Others use it too, so it can be busy at
+                            Calls go out from a shared line, so there is nothing
+                            to set up. Others use it too, so it can be busy at
                             times. You can request your own number later.
                         </p>
                     </div>

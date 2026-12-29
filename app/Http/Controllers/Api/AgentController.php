@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Calls\AgentRemover;
+use App\Calling\Exceptions\AgentInUseException;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Support\CustomerMessage;
@@ -93,6 +94,8 @@ class AgentController extends Controller
     {
         try {
             $remover->remove($agent);
+        } catch (AgentInUseException $e) {
+            throw ValidationException::withMessages(['agent' => $e->getMessage()]);
         } catch (ProviderNotConfigured|ProviderException $e) {
             report($e);
 

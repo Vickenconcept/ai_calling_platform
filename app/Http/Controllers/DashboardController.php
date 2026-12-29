@@ -36,7 +36,7 @@ class DashboardController extends Controller
             ...$summary->forCurrentWorkspace(),
             'balanceCents' => $credits->balanceCents($team->id),
             'trial' => app(Trial::class)->status($team->id),
-            'sharedNumber' => app(CallingNumbers::class)->sharedInUse($team->id)?->e164,
+            'onSharedLine' => (bool) app(CallingNumbers::class)->available($team->id)->first()?->shared,
         ]);
     }
 }

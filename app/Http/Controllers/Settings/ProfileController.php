@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\Team;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -52,7 +54,11 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        // Their own workspaces go with them, which also stops any campaign still running there.
+        DB::transaction(function () use ($user) {
+            $user->teamsOnlyTheirs()->each(fn (Team $team) => $team->delete());
+            $user->delete();
+        });
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

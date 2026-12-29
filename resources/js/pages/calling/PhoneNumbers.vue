@@ -65,7 +65,7 @@ onMounted(() => {
     }
 });
 const answerOptions = computed(() => [
-    { value: 'none', label: 'Nobody' },
+    { value: 'none', label: 'Only people we called, ringing back' },
     ...props.agents.map((a) => ({ value: String(a.id), label: a.name })),
 ]);
 const setAnswering = (n: PhoneNumber, value: string) =>

@@ -33,6 +33,7 @@ type Person = {
     name: string | null;
     phone: string | null;
     status: string;
+    skip_reason: string | null;
     attempts: number;
     last_outcome: string | null;
     next_attempt_at: string | null;
@@ -55,6 +56,7 @@ const props = defineProps<{
         max_attempts: number;
         retry_interval_minutes: number;
     };
+    hold: { text: string; link: string | null; action: string | null } | null;
     summary: {
         total: number;
         calling: number;
@@ -75,7 +77,7 @@ onMounted(
         (timer = setInterval(
             () =>
                 router.reload({
-                    only: ['campaign', 'summary', 'people'],
+                    only: ['campaign', 'hold', 'summary', 'people'],
                 }),
             4000,
         )),
@@ -165,6 +167,17 @@ const outcomeText: Record<string, string> = {
     opted_out: 'asked not to be called again',
     wrong_number: 'wrong number',
 };
+const skipText: Record<string, string> = {
+    do_not_call: 'Marked do not call.',
+    suppressed: 'On your do-not-call list.',
+    opted_out: 'They asked not to be called.',
+    invalid_number: 'Their phone number is not complete.',
+    country_blocked: 'Their country is blocked in your settings.',
+    country_not_allowed: 'Their country is not allowed in your settings.',
+    number_cannot_reach_country: 'No line can call their country yet.',
+    max_attempts: 'Already tried the most times allowed.',
+    campaign_ended: 'The campaign ended before their turn.',
+};
 const at = (iso: string) =>
     new Date(iso).toLocaleTimeString('en', {
         hour: 'numeric',
@@ -202,7 +215,7 @@ const story = (p: Person) => {
         return {
             badge: 'skipped',
             label: 'Skipped',
-            note: 'Marked do not call, or they opted out.',
+            note: skipText[p.skip_reason ?? ''] ?? 'Left out of this campaign.',
         };
     }
 
@@ -263,6 +276,27 @@ const tiles = [
                 ></Button
             >
         </PageHeader>
+
+        <div
+            v-if="hold"
+            role="status"
+            class="flex animate-rise flex-wrap items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+        >
+            <Clock class="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <p class="min-w-0 flex-1">
+                <span class="font-semibold">Waiting.</span> {{ hold.text }}
+            </p>
+            <Button
+                v-if="hold.link"
+                as-child
+                size="sm"
+                variant="outline"
+                class="rounded-full"
+                ><Link :href="teamUrl(hold.link)">{{
+                    hold.action
+                }}</Link></Button
+            >
+        </div>
 
         <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div
@@ -381,8 +415,12 @@ const tiles = [
         >
             <form id="save-form" class="grid gap-3" @submit.prevent="makeList">
                 <Label for="save-name">List name</Label>
-                <Input id="save-name" v-model="saveForm.name"
- placeholder="e.g. Callbacks from May" required />
+                <Input
+                    id="save-name"
+                    v-model="saveForm.name"
+                    placeholder="e.g. Callbacks from May"
+                    required
+                />
                 <p v-if="saveForm.errors.name" class="text-sm text-destructive">
                     {{ saveForm.errors.name }}
                 </p>
@@ -410,8 +448,12 @@ const tiles = [
                 @submit.prevent="makeFollowUp"
             >
                 <Label for="follow-name">Name of the new campaign</Label>
-                <Input id="follow-name" v-model="followForm.name"
- placeholder="e.g. May callbacks" required />
+                <Input
+                    id="follow-name"
+                    v-model="followForm.name"
+                    placeholder="e.g. May callbacks"
+                    required
+                />
                 <p class="text-sm text-muted-foreground">
                     {{ people.total }}
                     {{ people.total === 1 ? 'person' : 'people' }} ·

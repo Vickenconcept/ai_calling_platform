@@ -3,6 +3,7 @@
 namespace App\Calling\Numbers;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Calls\AgentPublisher;
 use App\Calling\Contracts\AcceptsDialIn;
 use App\Calling\Contracts\AnswersInboundCalls;
 use App\Calling\Contracts\DialsIntoVoiceAgent;
@@ -37,6 +38,7 @@ class NumberProvisioner
         private readonly NumberRouting $routing,
         private readonly Credits $credits,
         private readonly NumberRentals $rentals,
+        private readonly AgentPublisher $agents,
     ) {}
 
     /**
@@ -147,6 +149,7 @@ class NumberProvisioner
             return;
         }
         $carrier = $this->carrier($number);
+        $isNew = ! $number->sip_reference;
 
         if ($number->source !== 'byo' && ! $number->provider_number_id) {
             $id = $carrier->findNumberId($number->e164)
@@ -162,6 +165,7 @@ class NumberProvisioner
                 throw new ProviderException($voice->label().' cannot take calls from this number. Choose another AI voice on the Services page.');
             }
             $number->update(['status' => 'active', 'voice_provider' => $voice->key(), 'last_error' => null]);
+            $this->answerByDefault($number);
 
             return;
         }
@@ -187,8 +191,8 @@ class NumberProvisioner
         try {
             $voice->importNumber($number->e164, $trunk);
             $answering = $number->inbound_agent_id ? Agent::withoutGlobalScopes()->find($number->inbound_agent_id) : null;
-            if ($answering?->provider_agent_id) {
-                $voice->setInboundAgent($number->e164, new AgentRef($answering->provider_agent_id));
+            if ($answering && ($answeringId = $this->agents->agentIdOn($answering, $voice->key()))) {
+                $voice->setInboundAgent($number->e164, new AgentRef($answeringId));
             }
         } catch (Throwable $e) {
             rescue(fn () => $carrier->removeSipTrunk($carrierId, $trunk->reference));
@@ -198,6 +202,27 @@ class NumberProvisioner
 
         $number->update(['status' => 'active', 'sip_reference' => $trunk->reference, 'voice_provider' => $voice->key(), 'last_error' => null]);
         $this->syncInboundWebhook($number);
+        if ($isNew) {
+            $this->answerByDefault($number);
+        }
+    }
+
+    /**
+     * A workspace with one live agent expects it to pick up on its new number. With several, the owner chooses;
+     * until then people ringing back reach the agent who called them. Never stops a number from connecting.
+     */
+    private function answerByDefault(PhoneNumber $number): void
+    {
+        if ($number->shared || $number->inbound_agent_id) {
+            return;
+        }
+
+        rescue(function () use ($number) {
+            $agents = Agent::withoutGlobalScopes()->where('team_id', $number->team_id)->where('status', 'published')->limit(2)->get();
+            if ($agents->count() === 1) {
+                $this->setAnswering($number, $agents->first());
+            }
+        });
     }
 
     /**
@@ -225,12 +250,14 @@ class NumberProvisioner
         if ($number->status !== 'active' || ! $number->voice_provider) {
             throw new NumberSetupException('Connect this number first.');
         }
-        if ($agent && ($agent->status !== 'published' || $agent->voice_provider !== $number->voice_provider)) {
-            throw new NumberSetupException('Publish that agent first. It must use the same voice provider as the number.');
+        if ($agent && $agent->status !== 'published') {
+            throw new NumberSetupException('Put that agent live first.');
         }
+        // An agent that lives at another voice service is made at this number's one, as it is for calls going out.
+        $agentId = $agent ? $this->agents->agentIdOn($agent, $number->voice_provider) : null;
 
         $this->registry->voiceAgentFor($number->team_id, $number->voice_provider)
-            ->setInboundAgent($number->e164, $agent ? new AgentRef((string) $agent->provider_agent_id) : null);
+            ->setInboundAgent($number->e164, $agent ? new AgentRef((string) $agentId) : null);
         $number->update(['inbound_agent_id' => $agent?->id]);
     }
 

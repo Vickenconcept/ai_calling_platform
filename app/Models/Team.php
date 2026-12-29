@@ -6,6 +6,7 @@ use App\Concerns\GeneratesUniqueTeamSlugs;
 use App\Enums\TeamRole;
 use Database\Factories\TeamFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +67,23 @@ class Team extends Model
         return $this->members()
             ->wherePivot('role', TeamRole::Owner->value)
             ->first();
+    }
+
+    /**
+     * Workspaces whose calls may go on: not deleted, and not owned by a suspended customer.
+     *
+     * @param  Builder<Team>  $query
+     */
+    public function scopeMayCall(Builder $query): void
+    {
+        $query->whereDoesntHave('memberships', fn ($member) => $member->where('role', TeamRole::Owner->value)
+            ->whereIn('user_id', User::query()->whereNotNull('suspended_at')->select('id')));
+    }
+
+    /** Numbers held here cost money every month, so they are given back before the workspace goes. */
+    public function holdsPaidNumbers(): bool
+    {
+        return PhoneNumber::withoutGlobalScopes()->where('team_id', $this->id)->where('source', '!=', 'byo')->exists();
     }
 
     /**

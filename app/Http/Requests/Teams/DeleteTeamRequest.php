@@ -43,6 +43,9 @@ class DeleteTeamRequest extends FormRequest
                 if ($this->input('name') !== $this->team()->name) {
                     $validator->errors()->add('name', __('The team name does not match.'));
                 }
+                if ($this->team()->holdsPaidNumbers()) {
+                    $validator->errors()->add('name', __('This workspace still has a phone number that is paid for every month. Remove the number first.'));
+                }
             },
         ];
     }

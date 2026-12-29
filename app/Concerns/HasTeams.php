@@ -67,6 +67,16 @@ trait HasTeams
     }
 
     /**
+     * Teams nobody else belongs to: they go when the user does.
+     *
+     * @return Collection<int, Team>
+     */
+    public function teamsOnlyTheirs(): Collection
+    {
+        return $this->teams()->withCount('memberships')->get()->where('memberships_count', 1)->values();
+    }
+
+    /**
      * Get the user's personal team.
      */
     public function personalTeam(): ?Team

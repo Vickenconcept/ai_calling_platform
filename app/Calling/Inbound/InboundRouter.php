@@ -7,6 +7,7 @@ use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Contact;
 use App\Models\PhoneNumber;
+use App\Models\Team;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -25,13 +26,13 @@ class InboundRouter
         $caller = PhoneRegions::normalize($from, $number->country) ?? $from;
 
         if (! $number->shared) {
-            return $this->own($number, $caller);
+            return Team::query()->mayCall()->whereKey($number->team_id)->exists() ? $this->own($number, $caller) : null;
         }
 
         // Only the business that called most recently counts. If it has since deleted or unpublished its agent,
         // the caller is not handed to an older business: they get the same answer as a stranger.
         $earlier = $this->latestCallTo($number, $caller);
-        if ($earlier?->agent && $earlier->agent->status === 'published') {
+        if ($earlier?->agent && $earlier->agent->status === 'published' && Team::query()->mayCall()->whereKey($earlier->team_id)->exists()) {
             return new InboundRoute($earlier->team_id, $earlier->agent, $earlier->contact ?? $this->contact($earlier->team_id, $caller), $earlier, InboundRoute::RECENT_CALL);
         }
 
@@ -63,12 +64,14 @@ class InboundRouter
 
     private function own(PhoneNumber $number, string $caller): ?InboundRoute
     {
+        $contact = $this->contact($number->team_id, $caller);
+        $earlier = $this->latestCallTo($number, $caller, $number->team_id);
         $agent = $number->inbound_agent_id ? Agent::withoutGlobalScopes()->find($number->inbound_agent_id) : null;
+        // Nobody was chosen to answer: someone ringing back still reaches the agent who called them.
+        $agent ??= $earlier?->agent?->status === 'published' ? $earlier->agent : null;
         if (! $agent) {
             return null;
         }
-        $contact = $this->contact($number->team_id, $caller);
-        $earlier = $contact ? $this->latestCallTo($number, $caller, $number->team_id) : null;
 
         return new InboundRoute($number->team_id, $agent, $contact, $earlier, InboundRoute::OWN_NUMBER);
     }

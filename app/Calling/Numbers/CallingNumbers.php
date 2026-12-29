@@ -31,6 +31,17 @@ class CallingNumbers
     }
 
     /**
+     * Every line a workspace's calls can leave from: its own numbers first, then the shared ones for the
+     * countries its own cannot reach.
+     *
+     * @return Collection<int, PhoneNumber>
+     */
+    public function lines(int $teamId): Collection
+    {
+        return $this->available($teamId)->merge($this->shared($teamId))->values();
+    }
+
+    /**
      * The numbers a page may offer. A shared number is the platform's, so only the admin is told what it is.
      *
      * @return list<array{id: int, e164: string|null, label: string|null, shared: bool}>
@@ -59,25 +70,29 @@ class CallingNumbers
     }
 
     /**
-     * The number a call to $to leaves from. The chosen one while it has room; if it is full and shared,
+     * The number a call to $to leaves from. A workspace's own number that can reach the country always comes first,
+     * so buying one changes over agents and running campaigns by itself; a shared line is used only for countries
+     * its own cannot call. Among those, the chosen one while it has room; if it is full and shared,
      * another shared number that can reach that country and has room; otherwise the least busy one.
      * A workspace's own number is never swapped for another workspace's: it waits for its own room.
      * The caller checks hasRoom() and holds the call back when even the best number is full.
      */
     public function forCall(int $teamId, ?int $preferredId, string $to, ?Collection $available = null): ?PhoneNumber
     {
-        $available ??= $this->available($teamId);
-        $chosen = $available->firstWhere('id', $preferredId);
-        $load = $this->load($available);
-        if ($chosen && ($this->room($chosen, $load) > 0 || $chosen->team_id === $teamId)) {
-            return $chosen;
-        }
-
+        $available ??= $this->lines($teamId);
         $country = PhoneRegions::country($to);
         $able = $available->filter(fn (PhoneNumber $number) => $this->routing->canCall($number->telephony_provider, $country));
         if ($able->isEmpty()) {
             // With none able, the compliance check is handed one anyway and says why the call is blocked.
             return $available->first();
+        }
+        $own = $able->where('team_id', $teamId);
+        $able = $own->isNotEmpty() ? $own : $able;
+
+        $load = $this->load($available);
+        $chosen = $able->firstWhere('id', $preferredId);
+        if ($chosen && ($this->room($chosen, $load) > 0 || $chosen->team_id === $teamId)) {
+            return $chosen;
         }
 
         // Those with room first, then the one carrying the least compared with what it can carry.
@@ -134,11 +149,5 @@ class CallingNumbers
     private function room(PhoneNumber $number, array $load): int
     {
         return $this->capacity($number) - ($load[$number->e164] ?? 0);
-    }
-
-    /** The shared number a workspace is calling from, null when it has one of its own. */
-    public function sharedInUse(int $teamId): ?PhoneNumber
-    {
-        return $this->available($teamId)->first(fn (PhoneNumber $n) => $n->team_id !== $teamId);
     }
 }

@@ -20,6 +20,7 @@ use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\CampaignContact;
+use App\Models\Team;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Carbon;
@@ -60,6 +61,8 @@ class CampaignScheduler
         Campaign::withoutGlobalScopes()
             ->where('status', 'running')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+            // A deleted workspace or a suspended customer calls nobody.
+            ->whereIn('team_id', Team::query()->mayCall()->select('id'))
             ->with('agent')
             ->eachById(function (Campaign $campaign) use (&$stats, $now) {
                 $this->separately(function () use ($campaign, &$stats, $now) {
@@ -90,7 +93,7 @@ class CampaignScheduler
         $now = $now ? Carbon::instance($now) : now();
         $stats = ['queued' => 0, 'blocked' => 0, 'deferred' => 0];
 
-        $available = $this->numbers->available($campaign->team_id);
+        $available = $this->numbers->lines($campaign->team_id);
         if (! $campaign->agent || $campaign->agent->status !== 'published' || $available->isEmpty()) {
             return $stats; // not ready: waits, nothing is dialed
         }
