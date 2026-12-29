@@ -6,6 +6,7 @@ use App\Calling\Enums\ConsentStatus;
 use App\Calling\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Contact extends Model
@@ -35,6 +36,11 @@ class Contact extends Model
         if ($status === ConsentStatus::Revoked) {
             Suppression::firstOrCreate(['phone_e164' => $this->phone_e164], ['reason' => 'consent_revoked', 'source' => $source]);
         }
+    }
+
+    public function lists(): BelongsToMany
+    {
+        return $this->belongsToMany(ContactList::class, 'contact_contact_list')->withTimestamps();
     }
 
     public function consentEvents(): HasMany

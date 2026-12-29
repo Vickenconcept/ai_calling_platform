@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Calling;
 
+use App\Calling\Campaigns\CampaignAudience;
+use App\Calling\Campaigns\CampaignCreator;
 use App\Calling\Numbers\CallingNumbers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Calling\StoreCampaignRequest;
@@ -9,6 +11,8 @@ use App\Models\Agent;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\ContactList;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,25 +33,31 @@ class CampaignController extends Controller
             'defaults' => config('calling.defaults'),
             'contactCount' => Contact::query()->count(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
+            'lists' => ContactList::query()->withCount('contacts')->orderBy('name')->get(['id', 'name']),
+            'people' => Contact::query()->latest('id')->limit(300)->get(['id', 'name', 'phone_e164']),
             'testNumber' => CallingSetting::forTeam($request->attributes->get('team')->id)->test_number,
         ]);
     }
 
-    public function store(StoreCampaignRequest $request)
+    public function store(StoreCampaignRequest $request, CampaignCreator $creator)
     {
-        $d = $request->validated();
-        // Both ids must belong to this tenant: the scoped queries 404 otherwise.
-        Agent::query()->findOrFail($d['agent_id']);
-        if ($d['phone_number_id'] ?? null) {
-            abort_unless(app(CallingNumbers::class)->available($request->attributes->get('team')->id)->contains('id', (int) $d['phone_number_id']), 404);
-        }
+        $made = $creator->create($request->attributes->get('team')->id, $request->validated());
 
-        $campaign = Campaign::create(collect($d)->except('all_contacts')->all());
-        if ($request->boolean('all_contacts')) {
-            $campaign->attachContacts(Contact::query()->pluck('id')->all());
-        }
+        return back()->with('success', $made['added']
+            ? "Campaign created as a draft with {$made['added']} people".($made['skipped'] ? " ({$made['skipped']} skipped: do not call or opted out)" : '').'. Start it when you are ready.'
+            : 'Campaign created as a draft. Add people to it, then start it.');
+    }
 
-        return back()->with('success', 'Campaign created as a draft. Start it when you are ready.');
+    /** How many people the chosen lists and contacts would call, and how many are left out. */
+    public function audience(Request $request, CampaignAudience $audience): JsonResponse
+    {
+        $data = $request->validate([
+            'contact_list_ids' => ['sometimes', 'array', 'max:100'], 'contact_list_ids.*' => ['integer'],
+            'contact_ids' => ['sometimes', 'array', 'max:1000'], 'contact_ids.*' => ['integer'],
+        ]);
+        $people = $audience->resolve(array_map('intval', $data['contact_list_ids'] ?? []), array_map('intval', $data['contact_ids'] ?? []));
+
+        return response()->json(['will_call' => count($people['ids']), 'skipped' => $people['skipped']]);
     }
 
     public function addContacts(Request $request, Campaign $campaign)

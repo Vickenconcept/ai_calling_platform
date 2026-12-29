@@ -26,7 +26,13 @@ const props = defineProps<{
         analysis_monthly_limit: number;
         chat_monthly_limit: number;
         ngn_per_usd: number;
+        campaign_max_concurrent: number;
+        campaign_calls_per_minute: number;
+        campaign_daily_call_limit: number;
+        campaign_max_attempts: number;
+        campaign_retry_interval_minutes: number;
     };
+    ceilings: { max_concurrent: number; calls_per_minute: number };
     services: { label: string; role: string; ready: boolean }[];
 }>();
 
@@ -41,6 +47,12 @@ const form = useForm({
     analysis_monthly_limit: props.settings.analysis_monthly_limit,
     chat_monthly_limit: props.settings.chat_monthly_limit,
     ngn_per_usd: props.settings.ngn_per_usd,
+    campaign_max_concurrent: props.settings.campaign_max_concurrent,
+    campaign_calls_per_minute: props.settings.campaign_calls_per_minute,
+    campaign_daily_call_limit: props.settings.campaign_daily_call_limit,
+    campaign_max_attempts: props.settings.campaign_max_attempts,
+    campaign_retry_interval_minutes:
+        props.settings.campaign_retry_interval_minutes,
 });
 const save = () =>
     form
@@ -126,6 +138,59 @@ const save = () =>
                     Changing the days also shortens or lengthens trials still
                     running. 0 days gives no trial. 0 minutes means no limit
                     inside the days, and you pay the carrier for every call.
+                </p>
+                <h2 class="mt-2 text-lg font-semibold">Campaign limits</h2>
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div class="grid gap-2">
+                        <Label>Calls at once</Label>
+                        <Input
+                            v-model="form.campaign_max_concurrent"
+                            type="number"
+                            min="1"
+                            :max="ceilings.max_concurrent"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Calls per minute</Label>
+                        <Input
+                            v-model="form.campaign_calls_per_minute"
+                            type="number"
+                            min="1"
+                            :max="ceilings.calls_per_minute"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Calls per day</Label>
+                        <Input
+                            v-model="form.campaign_daily_call_limit"
+                            type="number"
+                            min="1"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Tries per contact</Label>
+                        <Input
+                            v-model="form.campaign_max_attempts"
+                            type="number"
+                            min="1"
+                            max="10"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>Wait before a retry (minutes)</Label>
+                        <Input
+                            v-model="form.campaign_retry_interval_minutes"
+                            type="number"
+                            min="5"
+                        />
+                    </div>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    Customers do not choose these. They apply to every account
+                    and to campaigns already made. You can give one account its
+                    own numbers on its user page. The system will not go above
+                    {{ ceilings.max_concurrent }} calls at once or
+                    {{ ceilings.calls_per_minute }} per minute.
                 </p>
                 <h2 class="mt-2 text-lg font-semibold">Call analysis</h2>
                 <div class="grid gap-2 sm:max-w-xs">

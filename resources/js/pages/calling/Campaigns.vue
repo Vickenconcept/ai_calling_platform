@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, useHttp } from '@inertiajs/vue3';
 import { Bot, Clock, Pause, Phone, Play, Plus, UserPlus } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import TestCallModal from '@/components/calling/TestCallModal.vue';
-import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,12 +37,14 @@ const props = defineProps<{
     defaults: Record<string, string | number | number[]>;
     contactCount: number;
     contacts: { id: number; name: string | null }[];
+    lists: { id: number; name: string; contacts_count: number }[];
+    people: { id: number; name: string | null; phone_e164: string }[];
     testNumber: string | null;
 }>();
 const { teamUrl } = useTeamUrl();
 const open = ref(false);
 const step = ref(0);
-const stepNames = ['Basics', 'Schedule', 'Limits'];
+const stepNames = ['Basics', 'People', 'Schedule'];
 
 const d = props.defaults;
 const { info } = useRegion();
@@ -55,13 +56,65 @@ const form = useForm({
     calling_hours_start: String(d.calling_hours_start),
     calling_hours_end: String(d.calling_hours_end),
     calling_days: d.calling_days as number[],
-    max_concurrent: Number(d.max_concurrent),
-    daily_call_limit: Number(d.daily_call_limit),
-    calls_per_minute: Number(d.calls_per_minute),
-    max_attempts: Number(d.max_attempts),
-    retry_interval_minutes: Number(d.retry_interval_minutes),
-    all_contacts: true,
+    contact_list_ids: [] as number[],
+    contact_ids: [] as number[],
 });
+
+const toggleList = (id: number) =>
+    (form.contact_list_ids = form.contact_list_ids.includes(id)
+        ? form.contact_list_ids.filter((x) => x !== id)
+        : [...form.contact_list_ids, id]);
+const toggleOne = (id: number) =>
+    (form.contact_ids = form.contact_ids.includes(id)
+        ? form.contact_ids.filter((x) => x !== id)
+        : [...form.contact_ids, id]);
+const finding = ref('');
+const shownPeople = computed(() => {
+    const q = finding.value.trim().toLowerCase();
+
+    return props.people
+        .filter(
+            (p) =>
+                !q ||
+                (p.name ?? '').toLowerCase().includes(q) ||
+                p.phone_e164.includes(q),
+        )
+        .slice(0, 50);
+});
+
+/** Who would be called, worked out by the server so it matches what is saved. */
+const audience = ref<{ will_call: number; skipped: number } | null>(null);
+const asking = useHttp({
+    contact_list_ids: [] as number[],
+    contact_ids: [] as number[],
+});
+let askTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+    () => [form.contact_list_ids, form.contact_ids],
+    () => {
+        clearTimeout(askTimer);
+
+        if (!form.contact_list_ids.length && !form.contact_ids.length) {
+            audience.value = null;
+
+            return;
+        }
+
+        askTimer = setTimeout(async () => {
+            asking.contact_list_ids = form.contact_list_ids;
+            asking.contact_ids = form.contact_ids;
+
+            try {
+                audience.value = (await asking.post(
+                    teamUrl('/calling/campaigns/audience'),
+                )) as { will_call: number; skipped: number };
+            } catch {
+                audience.value = null;
+            }
+        }, 250);
+    },
+    { deep: true },
+);
 const days = [
     [1, 'Mon'],
     [2, 'Tue'],
@@ -115,7 +168,8 @@ const create = () =>
             preserveScroll: true,
             onSuccess: () => {
                 open.value = false;
-                form.reset('name');
+                form.reset('name', 'contact_list_ids', 'contact_ids');
+                audience.value = null;
             },
         });
 const act = (c: Row, action: 'start' | 'pause') =>
@@ -301,15 +355,95 @@ const progress = (c: Row) =>
                         Calling is not switched on yet. Please check back soon.
                     </p>
                 </div>
-                <label class="flex items-center gap-2 text-sm sm:col-span-2"
-                    ><Toggle v-model="form.all_contacts" /> Add all
-                    {{ contactCount }} contacts</label
-                >
             </div>
-            <div
-                v-else-if="step === 1"
-                class="grid animate-rise gap-4 sm:grid-cols-2"
-            >
+            <div v-else-if="step === 1" class="grid animate-rise gap-4">
+                <div class="grid gap-2">
+                    <Label>Who should it call?</Label>
+                    <p class="text-sm text-muted-foreground">
+                        Choose one or more lists. Nobody is called unless you
+                        pick them here or add them later.
+                    </p>
+                    <div v-if="lists.length" class="flex flex-wrap gap-2">
+                        <button
+                            v-for="l in lists"
+                            :key="l.id"
+                            type="button"
+                            class="rounded-full border px-3.5 py-1.5 text-sm transition-colors"
+                            :class="
+                                form.contact_list_ids.includes(l.id)
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'bg-card hover:bg-accent'
+                            "
+                            :aria-pressed="form.contact_list_ids.includes(l.id)"
+                            @click="toggleList(l.id)"
+                        >
+                            {{ l.name }} · {{ l.contacts_count }}
+                        </button>
+                    </div>
+                    <p v-else class="text-sm">
+                        You have no lists yet.
+                        <Link
+                            :href="teamUrl('/calling/contacts')"
+                            class="font-medium text-primary underline-offset-4 hover:underline"
+                            >Make one on the Contacts page</Link
+                        >, or pick people below.
+                    </p>
+                </div>
+                <details v-if="people.length" class="rounded-xl border p-3">
+                    <summary class="cursor-pointer text-sm font-medium">
+                        Or pick people one by one
+                        <span
+                            v-if="form.contact_ids.length"
+                            class="text-muted-foreground"
+                            >({{ form.contact_ids.length }} picked)</span
+                        >
+                    </summary>
+                    <Input
+                        v-model="finding"
+                        type="search"
+                        placeholder="Search name or number"
+                        class="mt-3"
+                    />
+                    <ul class="mt-2 max-h-48 divide-y overflow-y-auto text-sm">
+                        <li v-for="p in shownPeople" :key="p.id">
+                            <label class="flex items-center gap-2 py-1.5">
+                                <input
+                                    type="checkbox"
+                                    class="size-4 accent-primary"
+                                    :checked="form.contact_ids.includes(p.id)"
+                                    @change="toggleOne(p.id)"
+                                />
+                                <span class="min-w-0 flex-1 truncate">{{
+                                    p.name ?? p.phone_e164
+                                }}</span>
+                                <span
+                                    v-if="p.name"
+                                    class="text-muted-foreground tabular-nums"
+                                    >{{ p.phone_e164 }}</span
+                                >
+                            </label>
+                        </li>
+                    </ul>
+                </details>
+                <p
+                    class="rounded-xl bg-muted/60 p-3 text-sm"
+                    aria-live="polite"
+                >
+                    <template v-if="audience">
+                        <strong>{{ audience.will_call }}</strong>
+                        {{ audience.will_call === 1 ? 'person' : 'people' }}
+                        will be called<template v-if="audience.skipped">
+                            · {{ audience.skipped }} left out (do not call or
+                            opted out)</template
+                        >.
+                    </template>
+                    <template v-else
+                        >Nobody picked yet. You can still make the campaign and
+                        add people later.</template
+                    >
+                </p>
+            </div>
+            <div v-else class="grid animate-rise gap-4 sm:grid-cols-2">
                 <div class="grid gap-2">
                     <Label>Calling hours start</Label
                     ><Input v-model="form.calling_hours_start" type="time" />
@@ -341,50 +475,11 @@ const progress = (c: Row) =>
                     <Label>Time zone for daily limits</Label
                     ><Input v-model="form.timezone" />
                 </div>
+                <p class="text-sm text-muted-foreground sm:col-span-2">
+                    How fast it calls, and how many times it tries each person,
+                    is set for your account, so you do not need to choose.
+                </p>
             </div>
-            <div v-else class="grid animate-rise gap-4 sm:grid-cols-2">
-                <div class="grid gap-2">
-                    <Label>Calls at once</Label
-                    ><Input
-                        v-model.number="form.max_concurrent"
-                        type="number"
-                        min="1"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Calls per day</Label
-                    ><Input
-                        v-model.number="form.daily_call_limit"
-                        type="number"
-                        min="1"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Calls per minute</Label
-                    ><Input
-                        v-model.number="form.calls_per_minute"
-                        type="number"
-                        min="1"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Tries per contact</Label
-                    ><Input
-                        v-model.number="form.max_attempts"
-                        type="number"
-                        min="1"
-                    />
-                </div>
-                <div class="grid gap-2">
-                    <Label>Wait before retry (minutes)</Label
-                    ><Input
-                        v-model.number="form.retry_interval_minutes"
-                        type="number"
-                        min="5"
-                    />
-                </div>
-            </div>
-
             <template #footer>
                 <Button
                     v-if="step > 0"

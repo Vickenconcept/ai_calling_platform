@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Calling\Campaigns\ContactImporter;
+use App\Calling\Campaigns\ContactLists;
 use App\Calling\Enums\ConsentStatus;
 use App\Calling\Support\PhoneRegions;
 use App\Http\Controllers\Controller;
@@ -105,14 +106,15 @@ class ContactController extends Controller
      * Import contacts from a CSV file
      *
      * The first row must name the columns. Only `phone` is required; `name`, `email`, `company`, `country`,
-     * `timezone`, `language`, `consent` (yes or no) and `consent_source` are also read. At most 5 MB.
+     * `timezone`, `language`, `consent` (yes or no) and `consent_source` are also read. At most 5 MB. Send `list_id`, or `new_list` with a name, to put everyone in the file into a list.
      *
      * @response array{created: int, updated: int, invalid: int, errors: string[]}
      */
-    public function import(Request $request, ContactImporter $importer): JsonResponse
+    public function import(Request $request, ContactImporter $importer, ContactLists $lists): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
-        $result = $importer->import($request->attributes->get('team')->id, (string) file_get_contents($request->file('file')->getRealPath()));
+        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'], 'list_id' => ['nullable', 'integer'], 'new_list' => ['nullable', 'string', 'max:120']]);
+        $list = $lists->choose($request->integer('list_id') ?: null, $request->input('new_list'));
+        $result = $importer->import($request->attributes->get('team')->id, (string) file_get_contents($request->file('file')->getRealPath()), 'csv', null, $list?->id);
 
         return response()->json(['created' => $result['created'], 'updated' => $result['updated'], 'invalid' => $result['invalid'], 'errors' => array_slice($result['errors'], 0, 10)]);
     }

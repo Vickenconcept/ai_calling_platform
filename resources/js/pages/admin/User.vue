@@ -53,8 +53,48 @@ const props = defineProps<{
             reason?: string;
         } | null;
         shared: string[];
+        limits: {
+            own: Partial<Record<LimitKey, number | null>>;
+            platform: Record<LimitKey, number>;
+            effective: Record<LimitKey, number>;
+        };
     }[];
 }>();
+
+type LimitKey =
+    | 'max_concurrent'
+    | 'calls_per_minute'
+    | 'daily_call_limit'
+    | 'max_attempts'
+    | 'retry_interval_minutes';
+const limitFields: { key: LimitKey; label: string }[] = [
+    { key: 'max_concurrent', label: 'Calls at once' },
+    { key: 'calls_per_minute', label: 'Calls per minute' },
+    { key: 'daily_call_limit', label: 'Calls per day' },
+    { key: 'max_attempts', label: 'Tries per contact' },
+    { key: 'retry_interval_minutes', label: 'Minutes before a retry' },
+];
+const limitInputs = ref<Record<number, Record<string, string | number>>>(
+    Object.fromEntries(
+        props.workspaces.map((w) => [
+            w.id,
+            Object.fromEntries(
+                limitFields.map((f) => [f.key, w.limits.own[f.key] ?? '']),
+            ),
+        ]),
+    ),
+);
+const saveLimits = (id: number) =>
+    router.put(
+        `/admin/workspaces/${id}/limits`,
+        Object.fromEntries(
+            Object.entries(limitInputs.value[id]).map(([k, v]) => [
+                k,
+                v === '' ? null : v,
+            ]),
+        ),
+        { preserveScroll: true },
+    );
 
 const days = ref<Record<number, string>>({});
 const setTrial = (team: number, count: number) =>
@@ -264,6 +304,44 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                             >End trial</Button
                         >
                     </div>
+
+                    <form
+                        class="mt-4 grid gap-3 border-t pt-4 text-sm"
+                        @submit.prevent="saveLimits(w.id)"
+                    >
+                        <p class="font-medium">Campaign limits</p>
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            <label
+                                v-for="f in limitFields"
+                                :key="f.key"
+                                class="grid gap-1"
+                            >
+                                <span class="text-muted-foreground">{{
+                                    f.label
+                                }}</span>
+                                <Input
+                                    v-model="limitInputs[w.id][f.key]"
+                                    type="number"
+                                    min="1"
+                                    :placeholder="`${w.limits.platform[f.key]} (everyone)`"
+                                />
+                            </label>
+                        </div>
+                        <p class="text-muted-foreground">
+                            Now in use: {{ w.limits.effective.max_concurrent }}
+                            at once,
+                            {{ w.limits.effective.calls_per_minute }} per
+                            minute,
+                            {{ w.limits.effective.daily_call_limit }} per day,
+                            {{ w.limits.effective.max_attempts }} tries,
+                            {{ w.limits.effective.retry_interval_minutes }}
+                            minutes between tries. A blank box uses the platform
+                            value.
+                        </p>
+                        <div>
+                            <Button type="submit" size="sm">Save limits</Button>
+                        </div>
+                    </form>
 
                     <p
                         v-if="w.setup"

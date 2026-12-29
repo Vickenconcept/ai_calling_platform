@@ -7,6 +7,7 @@ use App\Calling\Support\PhoneRegions;
 use App\Models\CallingSetting;
 use App\Models\ConsentEvent;
 use App\Models\Contact;
+use App\Models\ContactList;
 use App\Models\Suppression;
 
 /**
@@ -18,7 +19,7 @@ use App\Models\Suppression;
 class ContactImporter
 {
     /** @return array{created: int, updated: int, invalid: int, suppressed: int, errors: list<string>} */
-    public function import(int $teamId, string $csv, string $source = 'csv', ?string $defaultCountry = null): array
+    public function import(int $teamId, string $csv, string $source = 'csv', ?string $defaultCountry = null, ?int $listId = null): array
     {
         // Local numbers are read as the workspace's country; international (+...) numbers work from anywhere.
         $defaultCountry ??= CallingSetting::forTeam($teamId)->country;
@@ -32,6 +33,7 @@ class ContactImporter
             return $result;
         }
 
+        $inList = [];
         $max = (int) config('calling.limits.csv_max_rows');
         foreach (array_slice($rows, 0, $max) as $i => $row) {
             if (count(array_filter($row, fn ($c) => trim((string) $c) !== '')) === 0) {
@@ -75,6 +77,7 @@ class ContactImporter
 
             $contact = Contact::withoutGlobalScopes()->updateOrCreate(['team_id' => $teamId, 'phone_e164' => $phone], $data);
             $contact->wasRecentlyCreated ? $result['created']++ : $result['updated']++;
+            $inList[] = $contact->id;
 
             if ($applyConsent) {
                 ConsentEvent::withoutGlobalScopes()->create(['team_id' => $teamId, 'contact_id' => $contact->id, 'status' => $status->value, 'source' => $data['consent_source'], 'recorded_at' => now()]);
@@ -85,6 +88,11 @@ class ContactImporter
             if (Suppression::withoutGlobalScopes()->where('team_id', $teamId)->where('phone_e164', $phone)->exists()) {
                 $result['suppressed']++;
             }
+        }
+
+        // Everyone in the file goes into the chosen list, new and existing contacts alike.
+        if ($listId && $inList) {
+            ContactList::withoutGlobalScopes()->where('team_id', $teamId)->find($listId)?->attachContacts($inList);
         }
 
         return $result;

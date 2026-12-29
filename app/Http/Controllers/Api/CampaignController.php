@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Campaigns\CampaignCreator;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Calling\StoreCampaignRequest;
 use App\Http\Resources\CampaignResource;
-use App\Models\Agent;
 use App\Models\Campaign;
 use App\Models\Contact;
 use Dedoc\Scramble\Attributes\Group;
@@ -35,25 +34,15 @@ class CampaignController extends Controller
     /**
      * Create a campaign
      *
-     * Creates it paused. It calls nobody until you add contacts and **Start** it. Send `all_contacts: true` to add every contact in the workspace. The agent and the phone number must belong to the workspace.
+     * Creates it paused. It calls nobody until you **Start** it. Choose who to call with `contact_list_ids` (lists made with the lists endpoints) and `contact_ids`; people on the do-not-call list or who opted out are left out. `all_contacts: true` adds every contact in the workspace. How fast it calls and how it retries is set by the platform for the account, and anything sent for it is ignored. The agent and the phone number must belong to the workspace.
      *
      * @response 201 CampaignResource
      */
-    public function store(StoreCampaignRequest $request): JsonResponse
+    public function store(StoreCampaignRequest $request, CampaignCreator $creator): JsonResponse
     {
-        $data = $request->validated();
-        // Both ids must belong to this tenant: the scoped queries 404 otherwise.
-        Agent::query()->findOrFail($data['agent_id']);
-        if ($data['phone_number_id'] ?? null) {
-            abort_unless(app(CallingNumbers::class)->available($request->attributes->get('team')->id)->contains('id', (int) $data['phone_number_id']), 404);
-        }
+        $made = $creator->create($request->attributes->get('team')->id, $request->validated());
 
-        $campaign = Campaign::create(collect($data)->except('all_contacts')->all());
-        if ($request->boolean('all_contacts')) {
-            $campaign->attachContacts(Contact::query()->pluck('id')->all());
-        }
-
-        return (new CampaignResource($campaign->refresh()))->response()->setStatusCode(201);
+        return (new CampaignResource($made['campaign']->refresh()))->response()->setStatusCode(201);
     }
 
     /**

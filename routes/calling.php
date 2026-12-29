@@ -7,6 +7,7 @@ use App\Http\Controllers\Calling\BillingController;
 use App\Http\Controllers\Calling\CallController;
 use App\Http\Controllers\Calling\CampaignController;
 use App\Http\Controllers\Calling\ContactController;
+use App\Http\Controllers\Calling\ContactListController;
 use App\Http\Controllers\Calling\InsightChatController;
 use App\Http\Controllers\Calling\InsightController;
 use App\Http\Controllers\Calling\IntegrationController;
@@ -42,8 +43,15 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
     Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 
+    Route::post('lists', [ContactListController::class, 'store'])->name('lists.store');
+    Route::put('lists/{list}', [ContactListController::class, 'update'])->name('lists.update');
+    Route::delete('lists/{list}', [ContactListController::class, 'destroy'])->name('lists.destroy');
+    Route::post('lists/{list}/contacts', [ContactListController::class, 'addContacts'])->name('lists.contacts.add');
+    Route::delete('lists/{list}/contacts', [ContactListController::class, 'removeContacts'])->name('lists.contacts.remove');
+
     Route::get('campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
     Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
+    Route::post('campaigns/audience', [CampaignController::class, 'audience'])->name('campaigns.audience');
     Route::post('campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
     Route::post('campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
     Route::post('campaigns/{campaign}/contacts', [CampaignController::class, 'addContacts'])->name('campaigns.contacts');

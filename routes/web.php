@@ -50,6 +50,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
     Route::put('errors/{failure}', [FailureController::class, 'resolve'])->name('errors.resolve');
     Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');
     Route::post('workspaces/{team:id}/trial', [AdminController::class, 'trial'])->name('workspaces.trial');
+    Route::put('workspaces/{team:id}/limits', [AdminController::class, 'limits'])->name('workspaces.limits');
 
     Route::get('numbers', [NumberController::class, 'index'])->name('numbers.index');
     Route::put('numbers/settings', [NumberController::class, 'settings'])->name('numbers.settings');

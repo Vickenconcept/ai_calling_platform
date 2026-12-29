@@ -5,15 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Teams\StartNewAccount;
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\Trial;
+use App\Calling\Campaigns\CampaignLimits;
 use App\Calling\Numbers\CallingNumbers;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Call;
+use App\Models\CallingSetting;
 use App\Models\PhoneNumber;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -67,6 +70,11 @@ class UserController extends Controller
                 'role' => (string) $team->pivot->getRawOriginal('role'),
                 'balance_cents' => $credits->balanceCents($team->id),
                 'trial' => app(Trial::class)->status($team->id),
+                'limits' => [
+                    'own' => Arr::only(CallingSetting::forTeam($team->id)->getAttributes(), CampaignLimits::FIELDS),
+                    'platform' => Arr::only(config('calling.defaults'), CampaignLimits::FIELDS),
+                    'effective' => app(CampaignLimits::class)->forTeam($team->id),
+                ],
                 'setup' => $team->setup_profile ? [...$team->setup_profile, 'industry' => config("industries.{$team->setup_profile['industry']}.label")] : null,
                 'numbers' => PhoneNumber::withoutGlobalScopes()->where('team_id', $team->id)->pluck('e164'),
                 'own_numbers_enabled' => $team->own_numbers_enabled || config('calling.numbers.own_for_all'),

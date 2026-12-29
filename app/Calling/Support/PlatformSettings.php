@@ -24,6 +24,11 @@ class PlatformSettings
         'ngn_per_usd' => 'calling.payments.per_usd.NGN',
         'main_carrier' => 'calling.numbers.main_carrier',
         'main_voice' => 'calling.default_voice_provider',
+        'campaign_max_concurrent' => 'calling.defaults.max_concurrent',
+        'campaign_calls_per_minute' => 'calling.defaults.calls_per_minute',
+        'campaign_daily_call_limit' => 'calling.defaults.daily_call_limit',
+        'campaign_max_attempts' => 'calling.defaults.max_attempts',
+        'campaign_retry_interval_minutes' => 'calling.defaults.retry_interval_minutes',
     ];
 
     private const CACHE = 'calling:platform-settings';

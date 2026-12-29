@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CampaignController;
 use App\Http\Controllers\Api\ContactController;
+use App\Http\Controllers\Api\ContactListController;
 use App\Http\Controllers\Api\PhoneNumberController;
 use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\Calling\AgentController as WebAgentController;
@@ -59,6 +60,10 @@ Route::name('api.')->group(function () {
                 Route::put('contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
                 Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
                 Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
+
+                Route::get('lists', [ContactListController::class, 'index'])->name('lists.index');
+                Route::post('lists', [ContactListController::class, 'store'])->name('lists.store');
+                Route::post('lists/{list}/contacts', [ContactListController::class, 'addContacts'])->name('lists.contacts');
 
                 Route::get('campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
                 Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');

@@ -49,6 +49,11 @@ class ApiReference
                     'status: granted or revoked (required)', 'source', 'evidence',
                 ]),
             ]],
+            ['title' => 'Contact lists', 'endpoints' => [
+                self::endpoint('GET', 'lists', 'api.lists.index', 'Your lists, with how many people are in each.'),
+                self::endpoint('POST', 'lists', 'api.lists.store', 'Make a list, like "May leads".', ['name (required)']),
+                self::endpoint('POST', 'lists/{list}/contacts', 'api.lists.contacts', 'Put contacts into a list.', ['contact_ids: list of contact ids']),
+            ]],
             ['title' => 'Appointments', 'endpoints' => [
                 self::endpoint('GET', 'appointments', 'api.appointments.index', 'Visits and meetings your agents arranged, soonest first.', [
                     'status: booked, done or cancelled', 'upcoming: true for those still to come', 'include_tests: true to show test calls too',
@@ -60,9 +65,9 @@ class ApiReference
             ]],
             ['title' => 'Campaigns', 'endpoints' => [
                 self::endpoint('GET', 'campaigns', 'api.campaigns.index', 'Your campaigns.'),
-                self::endpoint('POST', 'campaigns', 'api.campaigns.store', 'Create a campaign.', [
+                self::endpoint('POST', 'campaigns', 'api.campaigns.store', 'Create a campaign. How fast it calls and how it retries is set by the platform for your account.', [
                     'name, agent_id, timezone (required)', 'calling_hours_start and calling_hours_end, like 09:00 and 17:00', 'calling_days: list of 1 (Monday) to 7',
-                    'max_concurrent, daily_call_limit, calls_per_minute, max_attempts, retry_interval_minutes', 'phone_number_id', 'starts_at', 'all_contacts: true to add everyone',
+                    'contact_list_ids: lists to call', 'contact_ids: people to call', 'phone_number_id', 'starts_at', 'all_contacts: true to add everyone',
                 ]),
                 self::endpoint('POST', 'campaigns/{campaign}/contacts', 'api.campaigns.contacts', 'Add contacts to a campaign.', ['contact_ids: list of contact ids']),
                 self::endpoint('POST', 'campaigns/{campaign}/start', 'api.campaigns.start', 'Start calling.'),

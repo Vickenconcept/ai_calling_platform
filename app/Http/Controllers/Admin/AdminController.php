@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\Trial;
+use App\Calling\Campaigns\CampaignLimits;
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Payments\Payments;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PlatformSettings;
 use App\Http\Controllers\Controller;
+use App\Models\CallingSetting;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +40,7 @@ class AdminController extends Controller
 
         return Inertia::render('admin/Index', [
             'settings' => PlatformSettings::current(),
+            'ceilings' => ['max_concurrent' => app(CampaignLimits::class)->hardCeiling('max_concurrent'), 'calls_per_minute' => app(CampaignLimits::class)->hardCeiling('calls_per_minute')],
             'services' => $services,
         ]);
     }
@@ -55,11 +58,49 @@ class AdminController extends Controller
             'trial_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             'analysis_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             'chat_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            ...$this->limitRules(),
         ]));
         // Trials already running follow the new length too.
         $trial->shiftRunning((int) config('calling.trial.days') - $days);
+        // Campaigns that are not finished follow the new limits too.
+        app(CampaignLimits::class)->applyToAllCampaigns();
 
         return back()->with('success', 'Settings saved.');
+    }
+
+    /** Gives one account its own campaign limits. A blank box returns that limit to the platform value. */
+    public function limits(Request $request, Team $team, CampaignLimits $limits): RedirectResponse
+    {
+        $data = $request->validate(array_map(fn (array $rules) => ['nullable', ...array_slice($rules, 1)], $this->accountLimitRules()));
+        CallingSetting::forTeam($team->id)->forceFill(array_merge(array_fill_keys(CampaignLimits::FIELDS, null), array_filter($data, fn ($v) => $v !== null)))->save();
+        $limits->applyToCampaigns($team->id);
+
+        return back()->with('success', "Limits saved for {$team->name}.");
+    }
+
+    /** @return array<string, list<string>> */
+    private function limitRules(): array
+    {
+        $rules = [];
+        foreach ($this->accountLimitRules() as $field => $rule) {
+            $rules["campaign_{$field}"] = ['sometimes', ...$rule];
+        }
+
+        return $rules;
+    }
+
+    /** @return array<string, list<string>> */
+    private function accountLimitRules(): array
+    {
+        $limits = app(CampaignLimits::class);
+
+        return [
+            'max_concurrent' => ['required', 'integer', 'min:1', 'max:'.$limits->hardCeiling('max_concurrent')],
+            'calls_per_minute' => ['required', 'integer', 'min:1', 'max:'.$limits->hardCeiling('calls_per_minute')],
+            'daily_call_limit' => ['required', 'integer', 'min:1', 'max:10000'],
+            'max_attempts' => ['required', 'integer', 'min:1', 'max:10'],
+            'retry_interval_minutes' => ['required', 'integer', 'min:5', 'max:10080'],
+        ];
     }
 
     /** Gives a workspace more free days, or ends its trial (days 0). */
