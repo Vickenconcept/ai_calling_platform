@@ -2,7 +2,9 @@
 import {
     BellRing,
     CalendarCheck,
+    CircleAlert,
     Clock3,
+    Phone,
     FileSpreadsheet,
     History,
     Mail,
@@ -24,17 +26,18 @@ const { t } = useScene(root, 12, 10);
 const after = (s: number) => t.value >= s;
 
 const rows = [
-    ['Tunde Okafor', '0803 555 0121', faces.tunde],
-    ['Grace Bello', '0802 555 0144', faces.grace],
-    ['David Romero', '0805 555 0187', faces.david],
-    ['Mei Lin', '0809 555 0163', faces.mei],
+    ['Tunde Okafor', '0803 555 0121', faces.tunde, 'Answered', 'ok'],
+    ['Grace Bello', '0802 555 0144', faces.grace, 'Talking', 'now'],
+    ['David Romero', '0805 555 0187', faces.david, 'Ringing', 'ring'],
+    ['Mei Lin', '0809 555', faces.mei, 'Fix number', 'bad'],
 ];
 const visits = [
-    { day: 0, top: 8, name: 'Grace', face: faces.grace, tone: 'b', at: 2 },
-    { day: 1, top: 46, name: 'Sam', face: faces.bello, tone: 'g', at: 3 },
-    { day: 2, top: 20, name: 'Tunde', face: faces.tunde, tone: 'y', at: 4 },
-    { day: 3, top: 58, name: 'Mei', face: faces.mei, tone: 'b', at: 5 },
-    { day: 4, top: 12, name: 'David', face: faces.david, tone: 'g', at: 6 },
+    { day: 0, top: 4, name: 'Grace', time: '09:00', tone: 'b', at: 1.4 },
+    { day: 1, top: 38, name: 'Sam', time: '11:00', tone: 'g', at: 2.2 },
+    { day: 2, top: 21, name: 'Tunde', time: '10:00', tone: 'y', at: 3 },
+    { day: 3, top: 55, name: 'Mei', time: '12:00', tone: 'b', at: 3.8 },
+    { day: 4, top: 4, name: 'David', time: '09:00', tone: 'g', at: 4.6 },
+    { day: 0, top: 55, name: 'Zainab', time: '12:00', tone: 'y', at: 6 },
 ];
 const trend = smooth([
     [0, 58],
@@ -51,26 +54,66 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
     <ul ref="root" class="scenes">
         <li class="list" data-reveal>
             <div class="art" aria-hidden="true">
-                <p class="file" :class="{ in: after(0.4) }">
-                    <FileSpreadsheet class="size-6" />patients.csv
-                </p>
-                <div class="table">
-                    <div
-                        v-for="([name, phone, face], i) in rows"
-                        :key="name"
-                        :class="{ in: after(1.2 + i * 0.5) }"
-                    >
-                        <img :src="face" alt="" /><b>{{ name }}</b
-                        ><span>{{ phone }}</span>
+                <div class="screen sheet">
+                    <p class="bar">
+                        <span class="chip"
+                            ><FileSpreadsheet
+                                class="size-4"
+                            />patients.csv</span
+                        >
+                        <span class="go" :class="{ press: t > 3 && t < 3.5 }"
+                            ><Play class="size-3.5 fill-current" />{{
+                                after(3.4) ? 'Calling' : 'Start'
+                            }}</span
+                        >
+                    </p>
+                    <p class="checked" :class="{ in: after(0.8) }">
+                        <b>120 rows read</b><em class="ok">117 ready</em
+                        ><em class="bad">3 to fix</em>
+                    </p>
+                    <p class="heads">
+                        <span>Name</span><span>Phone</span><span>Status</span>
+                    </p>
+                    <div class="table">
+                        <div
+                            v-for="(
+                                [name, phone, face, status, tone], i
+                            ) in rows"
+                            :key="name"
+                            :class="{ in: after(1.2 + i * 0.4) }"
+                        >
+                            <span class="who"
+                                ><img :src="face" alt="" /><b>{{
+                                    name
+                                }}</b></span
+                            ><span class="num">{{ phone }}</span>
+                            <em
+                                :class="
+                                    tone === 'bad' || after(3.6 + i * 0.6)
+                                        ? tone
+                                        : 'wait'
+                                "
+                                >{{
+                                    tone === 'bad' || after(3.6 + i * 0.6)
+                                        ? status
+                                        : 'Waiting'
+                                }}</em
+                            >
+                        </div>
+                    </div>
+                    <div class="progress">
+                        <span
+                            ><s
+                                :style="{
+                                    width: after(3.4)
+                                        ? `${Math.min(62, (t - 3.4) * 10)}%`
+                                        : '0%',
+                                }" /></span
+                        >Calls go out inside your calling hours
                     </div>
                 </div>
-                <span class="go" :class="{ press: t > 4.2 && t < 4.7 }"
-                    ><Play class="size-4 fill-current" />{{
-                        after(4.6) ? 'Calling 120 people' : 'Start'
-                    }}</span
-                >
             </div>
-            <h3>Drop in your list, press Start</h3>
+            <h3><i>1</i>Drop in your list, press Start</h3>
             <p class="about">
                 Bring the spreadsheet you already have. Bad numbers are pointed
                 out before a single call is made.
@@ -83,19 +126,37 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
 
         <li class="back" data-reveal>
             <div class="art" aria-hidden="true">
-                <span class="waves"><i /><i /><i /></span>
-                <img :src="faces.zainab" alt="" />
-                <p>
-                    <PhoneIncoming class="size-5" /><b
-                        >Zainab is calling back</b
-                    >
-                </p>
-                <p class="memory" :class="{ in: after(2.5) }">
-                    <img :src="faces.ada" alt="" />“Hello Zainab! Is this about
-                    your visit on Friday?”
-                </p>
+                <div class="mobile">
+                    <span class="notch" />
+                    <div class="ringer">
+                        <p class="small">
+                            <PhoneIncoming class="size-3.5" />{{
+                                after(2.6) ? 'Answered by Ada' : 'Incoming call'
+                            }}
+                        </p>
+                        <span class="caller">
+                            <i v-if="!after(2.6)" /><i v-if="!after(2.6)" />
+                            <img :src="faces.zainab" alt="" />
+                        </span>
+                        <p class="name">Zainab is calling back</p>
+                        <p class="small">0807 ••• 0198</p>
+                    </div>
+                    <div class="recall" :class="{ in: after(2.8) }">
+                        <p class="last">
+                            <History class="size-3.5" />Last call, Tuesday
+                        </p>
+                        <p>Asked to move her visit to Friday</p>
+                    </div>
+                    <p class="memory" :class="{ in: after(4.2) }">
+                        <img :src="faces.ada" alt="" />“Hello Zainab! Is this
+                        about your visit on Friday?”
+                    </p>
+                    <span v-if="!after(2.6)" class="pick"
+                        ><Phone class="size-5"
+                    /></span>
+                </div>
             </div>
-            <h3>It remembers who is ringing back</h3>
+            <h3><i>2</i>It remembers who is ringing back</h3>
             <p class="about">
                 The same agent picks up, knows the person and carries on from
                 the first call.
@@ -108,28 +169,58 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
 
         <li class="diary" data-reveal>
             <div class="art" aria-hidden="true">
-                <div class="week">
-                    <div
-                        v-for="(d, i) in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']"
-                        :key="d"
-                    >
-                        <b>{{ d }}</b><span>{{ 11 + i }}</span>
+                <div class="screen diary-screen">
+                    <p class="bar">
+                        <span class="chip"
+                            ><CalendarCheck class="size-4" />Appointments</span
+                        >
+                        <span class="range">11 to 15 May</span>
+                    </p>
+                    <div class="week">
+                        <span />
+                        <div
+                            v-for="(d, i) in [
+                                'Mon',
+                                'Tue',
+                                'Wed',
+                                'Thu',
+                                'Fri',
+                            ]"
+                            :key="d"
+                            :class="{ today: i === 0 }"
+                        >
+                            {{ d }}<b>{{ 11 + i }}</b>
+                        </div>
                     </div>
-                </div>
-                <div class="grid">
-                    <span
-                        v-for="v in visits"
-                        :key="v.name"
-                        :class="[v.tone, { in: after(v.at) }]"
-                        :style="{
-                            left: `calc(${v.day * 20}% + 5px)`,
-                            top: `${v.top}%`,
-                        }"
-                        ><img :src="v.face" alt="" />{{ v.name }}</span
-                    >
+                    <div class="hours">
+                        <p>
+                            <span v-for="h in [9, 10, 11, 12, 13]" :key="h"
+                                >{{ h }}:00</span
+                            >
+                        </p>
+                        <div class="grid">
+                            <span
+                                v-for="v in visits"
+                                :key="v.name"
+                                :class="[v.tone, { in: after(v.at) }]"
+                                :style="{
+                                    left: `calc(${v.day * 20}% + 3px)`,
+                                    top: `${v.top}%`,
+                                }"
+                                ><b>{{ v.name }}</b
+                                >{{ v.time }}</span
+                            >
+                        </div>
+                    </div>
+                    <p class="toast" :class="{ in: after(6.6) }">
+                        <CalendarCheck class="size-4" /><span
+                            ><b>Booked on a call just now</b>Zainab, Monday
+                            12:00</span
+                        >
+                    </p>
                 </div>
             </div>
-            <h3>Agreed times fill your diary</h3>
+            <h3><i>3</i>Agreed times fill your diary</h3>
             <p class="about">
                 Visits people agree to on the phone appear in Appointments,
                 ready for your team.
@@ -143,9 +234,13 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
         <li class="mail" data-reveal>
             <div class="art" aria-hidden="true">
                 <div class="letter">
-                    <p>
-                        <span><Mail class="size-5" /></span
-                        ><b>Your week in calls</b>
+                    <p class="from">
+                        <span><Mail class="size-5" /></span>
+                        <span
+                            ><b>Your week in calls</b>AI Calling Platform, to
+                            you</span
+                        >
+                        <time>Mon 08:00</time>
                     </p>
                     <div class="figures">
                         <div class="ring-chart">
@@ -201,13 +296,24 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
                             </svg>
                         </div>
                     </div>
-                    <div class="tags">
-                        <span class="r">Waiting time</span
-                        ><span class="g">Kind nurses</span>
+                    <div class="todo">
+                        <p class="label">Do first</p>
+                        <p :class="{ in: after(2.6) }">
+                            <CircleAlert class="size-4 text-[#d1453b]" />Cut the
+                            waiting time <em>6 people</em>
+                        </p>
+                        <p :class="{ in: after(3.3) }">
+                            <Phone class="size-4 text-[#2547d9]" />Ring back
+                            about insurance <em>4 people</em>
+                        </p>
+                        <p :class="{ in: after(4) }">
+                            <UserRound class="size-4 text-[#17a884]" />Thank the
+                            nurses <em>9 praised them</em>
+                        </p>
                     </div>
                 </div>
             </div>
-            <h3>Monday brings the whole week</h3>
+            <h3><i>4</i>Monday brings the whole week</h3>
             <p class="about">
                 One email with what people complained about, what they liked and
                 what to do first.
@@ -244,11 +350,29 @@ b {
     font-weight: 600;
 }
 h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin-top: 22px;
     padding-inline: 22px;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+h3 i {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: #2f5bea;
+    color: #fff;
+    font-family: 'Onest', sans-serif;
+    font-size: 14px;
+    font-style: normal;
 }
 .scenes > li {
     transition:
@@ -291,18 +415,16 @@ h3 {
 }
 .art {
     position: relative;
-    height: 390px;
+    height: 420px;
     overflow: hidden;
     border-radius: 24px;
     color: #0f1838;
+    font-size: 14px;
 }
 .list .art {
     background: #cfdcfb;
 }
 .back .art {
-    display: grid;
-    align-content: center;
-    justify-items: center;
     background: #ffc145;
 }
 .diary .art {
@@ -311,234 +433,455 @@ h3 {
 .mail .art {
     background: #0b1535;
 }
-
-.file {
+.art em {
+    font-style: normal;
+}
+.screen {
     position: absolute;
-    top: 34px;
-    left: 34px;
+    top: 22px;
+    right: 24px;
+    bottom: 0;
+    left: 24px;
     display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 13px 20px 13px 15px;
-    border-radius: 14px;
-    background: #12805f;
-    color: #fff;
-    font-weight: 500;
-    opacity: 0;
-    transform: translate(-40px, -50px) rotate(-9deg);
-    transition: 0.7s cubic-bezier(0.2, 0.9, 0.2, 1.1);
-}
-.file.in {
-    opacity: 1;
-    transform: rotate(-3deg);
-}
-.table {
-    position: absolute;
-    right: 34px;
-    bottom: -6px;
-    left: 34px;
-    display: grid;
-    padding: 12px 20px 26px;
-    border-radius: 18px;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 16px 16px 0 0;
     background: #fff;
     box-shadow: 0 30px 60px -34px #0b1535cc;
 }
-.table div {
-    display: grid;
-    grid-template-columns: 44px 1fr auto;
-    align-items: center;
-    gap: 14px;
-    padding-block: 9px;
-    opacity: 0;
-    transform: translateY(16px);
-    transition: 0.45s;
-}
-.table div.in {
-    opacity: 1;
-    transform: none;
-}
-.table div + div {
-    border-top: 1px solid #e6eaf4;
-}
-.table img {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-}
-.table span {
-    color: #5a6480;
-    font-variant-numeric: tabular-nums;
-}
-.go {
-    position: absolute;
-    top: 34px;
-    right: 34px;
+.bar {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 13px 22px;
-    border-radius: 14px;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e8ecf6;
+}
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+.sheet .chip {
+    color: #12805f;
+}
+.go {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    border-radius: 10px;
     background: #2547d9;
     color: #fff;
     font-weight: 500;
     transition: transform 0.18s;
 }
 .go.press {
-    transform: scale(0.92);
+    transform: scale(0.9);
+}
+.checked {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #f6f8fd;
+    opacity: 0;
+    transition: opacity 0.4s;
+}
+.checked.in {
+    opacity: 1;
+}
+.checked b {
+    margin-right: auto;
+}
+.checked em,
+.table em {
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.ok {
+    background: #dcf5ec;
+    color: #0c6f57;
+}
+.bad {
+    background: #fde3e1;
+    color: #b4332b;
+}
+.now {
+    background: #e0e8ff;
+    color: #2547d9;
+}
+.ring {
+    background: #ffefc9;
+    color: #8a5a00;
+}
+.wait {
+    background: #eef1f7;
+    color: #7a84a0;
+}
+.heads,
+.table > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 118px 92px;
+    align-items: center;
+    gap: 10px;
+    padding-inline: 16px;
+}
+.heads {
+    padding-block: 8px;
+    border-bottom: 1px solid #e8ecf6;
+    color: #8a93ad;
+    font-size: 12px;
+}
+.table > div {
+    padding-block: 9px;
+    border-bottom: 1px solid #f0f2f9;
+    opacity: 0;
+    transform: translateY(14px);
+    transition: 0.4s;
+}
+.table > div.in {
+    opacity: 1;
+    transform: none;
+}
+.table em {
+    justify-self: start;
+}
+.who {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+.who img {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+}
+.num {
+    color: #5a6480;
+    font-variant-numeric: tabular-nums;
+}
+.progress {
+    display: grid;
+    gap: 7px;
+    margin-top: auto;
+    padding: 12px 16px 16px;
+    color: #7a84a0;
+    font-size: 12.5px;
+}
+.progress > span {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #e8ecf6;
+}
+.progress s {
+    display: block;
+    height: 100%;
+    background: #2547d9;
+    transition: width 0.3s linear;
 }
 
-.back .art > img {
-    position: relative;
-    width: 168px;
-    height: 168px;
-    border: 6px solid #fff;
-    border-radius: 50%;
-    object-fit: cover;
-}
-.waves i {
+.mobile {
     position: absolute;
-    top: 142px;
+    top: 20px;
+    bottom: -34px;
     left: 50%;
-    width: 168px;
-    height: 168px;
-    margin: -84px;
-    border: 2px solid #fff;
+    width: min(270px, 86%);
+    padding: 8px 8px 42px;
+    border-radius: 42px;
+    background: linear-gradient(160deg, #46517a, #10162c 40%, #2a3358);
+    box-shadow: 0 34px 60px -30px #0b1535;
+    translate: -50% 0;
+}
+.notch {
+    position: absolute;
+    top: 17px;
+    left: 50%;
+    width: 76px;
+    height: 20px;
+    border-radius: 20px;
+    background: #05081a;
+    translate: -50% 0;
+}
+.ringer {
+    display: grid;
+    height: 100%;
+    align-content: start;
+    justify-items: center;
+    padding: 46px 14px 0;
+    border-radius: 35px;
+    background: linear-gradient(#1d2f72, #0b1535);
+    color: #fff;
+}
+.small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #aebbe6;
+    font-size: 13px;
+}
+.caller {
+    position: relative;
+    display: grid;
+    width: 92px;
+    height: 92px;
+    margin: 20px 0 12px;
+}
+.caller img {
+    position: relative;
+    width: 92px;
+    height: 92px;
     border-radius: 50%;
-    animation: out 2.4s linear infinite;
 }
-.waves i:nth-child(2) {
-    animation-delay: -0.8s;
+.caller i {
+    position: absolute;
+    inset: 0;
+    border: 2px solid #ffffff77;
+    border-radius: 50%;
+    animation: out 1.5s ease-out infinite;
 }
-.waves i:nth-child(3) {
-    animation-delay: -1.6s;
+.caller i + i {
+    animation-delay: -0.75s;
 }
 @keyframes out {
     to {
         opacity: 0;
-        transform: scale(2.3);
+        transform: scale(1.7);
     }
 }
-.back p {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-top: 18px;
-    font-size: 19px;
+.name {
+    font-size: 17px;
+    font-weight: 600;
 }
-.back .memory {
-    gap: 12px;
-    margin: 14px 24px 0;
-    padding: 11px 18px 11px 11px;
-    border-radius: 16px;
+.recall,
+.memory {
+    position: absolute;
+    right: 18px;
+    left: 18px;
+    border-radius: 14px;
     background: #fff;
-    font-size: 16px;
-    line-height: 1.35;
     opacity: 0;
-    transform: translateY(18px);
-    transition: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform: translateY(16px);
+    transition: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.recall.in,
 .memory.in {
     opacity: 1;
     transform: none;
 }
+.recall {
+    top: 262px;
+    padding: 9px 12px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+.last {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #8a93ad;
+    font-size: 11.5px;
+}
+.memory {
+    top: 330px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px 9px 9px;
+    background: #2547d9;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.35;
+}
 .memory img {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+}
+.pick {
+    position: absolute;
+    bottom: 56px;
+    left: 50%;
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    border-radius: 50%;
+    background: #1fbf7a;
+    color: #fff;
+    translate: -50% 0;
+    animation: shake 0.9s ease-in-out infinite;
+}
+@keyframes shake {
+    25% {
+        rotate: -14deg;
+    }
+    50% {
+        rotate: 12deg;
+    }
 }
 
+.range {
+    color: #7a84a0;
+}
 .week,
-.grid {
-    position: absolute;
-    right: 30px;
-    left: 30px;
+.hours {
+    display: grid;
+    grid-template-columns: 46px repeat(5, 1fr);
 }
 .week {
-    top: 30px;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    padding: 15px 0 13px;
-    border-radius: 18px 18px 0 0;
-    background: #fff;
+    padding-block: 8px;
+    border-bottom: 1px solid #e8ecf6;
     text-align: center;
 }
-.week span {
+.week div {
+    color: #8a93ad;
+    font-size: 12px;
+}
+.week b {
     display: block;
-    color: #5a6480;
+    color: #0f1838;
+    font-size: 16px;
+}
+.week .today b {
+    width: 28px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: #2547d9;
+    color: #fff;
+}
+.hours {
+    flex: 1;
+}
+.hours p {
+    display: grid;
+    grid-template-rows: repeat(5, 1fr);
+    padding-top: 6px;
+    color: #9aa3bc;
+    font-size: 11px;
+    text-align: center;
 }
 .grid {
-    top: 102px;
-    bottom: -10px;
+    position: relative;
+    grid-column: 2 / -1;
     background:
-        repeating-linear-gradient(90deg, #e3e8f3 0 1px, #0000 1px 20%),
-        repeating-linear-gradient(#e3e8f3 0 1px, #0000 1px 56px), #fff;
+        repeating-linear-gradient(90deg, #eef1f8 0 1px, #0000 1px 20%),
+        repeating-linear-gradient(#eef1f8 0 1px, #0000 1px 20%);
 }
 .grid span {
     position: absolute;
-    display: flex;
-    width: calc(20% - 10px);
-    height: 82px;
-    align-items: center;
-    gap: 9px;
-    padding: 9px;
-    border-radius: 13px;
-    font-size: 15px;
-    font-weight: 600;
+    display: grid;
+    width: calc(20% - 6px);
+    height: 16%;
+    align-content: center;
+    padding: 0 7px;
+    overflow: hidden;
+    border-left: 3px solid;
+    border-radius: 7px;
+    font-size: 11.5px;
+    line-height: 1.3;
     opacity: 0;
     transform: scale(0.6);
     transition: 0.45s cubic-bezier(0.2, 0.9, 0.2, 1.25);
+}
+.grid span b {
+    font-size: 12.5px;
 }
 .grid span.in {
     opacity: 1;
     transform: none;
 }
-.grid img {
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
-}
 .b {
-    background: #d5e0ff;
+    border-color: #2547d9;
+    background: #e0e8ff;
 }
 .g {
-    background: #c4f0e4;
+    border-color: #17a884;
+    background: #d6f4ea;
 }
 .y {
-    background: #ffe3a1;
+    border-color: #e79a1c;
+    background: #ffedc4;
+}
+.toast {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px 10px 12px;
+    border-radius: 12px;
+    background: #0b1535;
+    color: #fff;
+    font-size: 12.5px;
+    line-height: 1.35;
+    box-shadow: 0 18px 30px -16px #0b1535;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: 0.45s cubic-bezier(0.2, 0.9, 0.2, 1.15);
+}
+.toast.in {
+    opacity: 1;
+    transform: none;
+}
+.toast b {
+    display: block;
+    font-size: 13px;
 }
 
 .letter {
     position: absolute;
-    top: 48px;
-    right: 44px;
-    bottom: -24px;
-    left: 44px;
+    top: 22px;
+    right: 24px;
+    bottom: 0;
+    left: 24px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 24px 26px 52px;
-    border-radius: 20px;
+    gap: 14px;
+    padding: 16px 18px;
+    border-radius: 16px 16px 0 0;
     background: #fff;
 }
-.letter p {
+.from {
     display: flex;
     align-items: center;
-    gap: 13px;
-    font-size: 19px;
+    gap: 11px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e8ecf6;
+    color: #8a93ad;
+    font-size: 12px;
+    line-height: 1.35;
 }
-.letter p span {
+.from > span:first-child {
     display: grid;
-    width: 44px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
+    flex: none;
     place-items: center;
-    border-radius: 13px;
+    border-radius: 11px;
     background: #2547d9;
     color: #fff;
 }
+.from b {
+    display: block;
+    color: #0f1838;
+    font-size: 15.5px;
+}
+.from time {
+    align-self: flex-start;
+    margin-left: auto;
+    white-space: nowrap;
+}
 .figures {
     display: grid;
-    flex: 1;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 20px;
@@ -610,18 +953,37 @@ h3 {
     stroke-width: 3;
     vector-effect: non-scaling-stroke;
 }
-.tags {
+.todo {
+    display: grid;
+    gap: 6px;
+}
+.todo .label {
+    color: #8a93ad;
+    font-size: 12px;
+}
+.todo p:not(.label) {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 9px;
-}
-.tags span {
-    padding: 6px 14px;
+    padding: 8px 11px;
     border-radius: 10px;
+    background: #f4f6fd;
+    font-size: 13.5px;
     font-weight: 500;
+    opacity: 0;
+    transform: translateX(-12px);
+    transition: 0.4s;
 }
-.r {
-    background: #fbd9d7;
+.todo p.in {
+    opacity: 1 !important;
+    transform: none !important;
+}
+.todo em {
+    margin-left: auto;
+    color: #8a93ad;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
 }
 @media (max-width: 1020px) {
     .scenes > li {
@@ -629,55 +991,41 @@ h3 {
     }
 }
 @media (max-width: 620px) {
-    .art {
-        height: 350px;
+    .screen,
+    .letter {
+        right: 12px;
+        left: 12px;
     }
-    .file,
-    .go {
-        top: 22px;
-        padding: 10px 13px;
-        font-size: 15px;
+    .heads,
+    .table > div {
+        grid-template-columns: minmax(0, 1fr) 88px;
+        padding-inline: 12px;
     }
-    .file {
-        left: 18px;
-        font-size: 0;
-    }
-    .go {
-        right: 18px;
-    }
-    .table {
-        right: 18px;
-        left: 18px;
-        padding-inline: 14px;
-        font-size: 15px;
-    }
-    .table div {
-        gap: 8px;
+    .heads span:nth-child(2),
+    .num {
+        display: none;
     }
     .week,
-    .grid {
-        right: 14px;
-        left: 14px;
+    .hours {
+        grid-template-columns: 34px repeat(5, 1fr);
     }
     .grid span {
-        display: grid;
-        height: 78px;
-        justify-items: center;
-        gap: 2px;
-        padding: 6px 2px;
-        font-size: 13px;
+        padding: 0 3px;
+        border-left-width: 2px;
+        font-size: 10px;
     }
-    .letter {
-        right: 16px;
-        left: 16px;
-        padding-inline: 18px;
-    }
-    .figures {
-        gap: 12px;
+    .grid span b {
+        font-size: 10.5px;
     }
     .ring-chart {
         width: 92px;
         height: 92px;
+    }
+    .figures {
+        gap: 12px;
+    }
+    .todo em {
+        display: none;
     }
 }
 </style>

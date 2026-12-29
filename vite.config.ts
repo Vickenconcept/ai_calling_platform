@@ -22,7 +22,11 @@ export default defineConfig({
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.ts'],
             refresh: true,
-            fonts: [bunny('Onest', { weights: [400, 500, 600, 700] })],
+            fonts: [
+                bunny('Onest', { weights: [400, 500, 600, 700] }),
+                // Headings on the public pages.
+                bunny('Bricolage Grotesque', { weights: [600, 700] }),
+            ],
         }),
         inertia(),
         tailwindcss(),

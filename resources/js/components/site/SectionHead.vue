@@ -5,6 +5,8 @@ defineProps<{
     icon: Component;
     eyebrow: string;
     title: string;
+    /** The end of the headline, in colour. */
+    accent: string;
     text: string;
     /** On a dark band. */
     dark?: boolean;
@@ -16,7 +18,9 @@ defineProps<{
         <p class="eyebrow">
             <span><component :is="icon" class="size-4" /></span>{{ eyebrow }}
         </p>
-        <h2>{{ title }}</h2>
+        <h2>
+            {{ title }} <em>{{ accent }}</em>
+        </h2>
         <p class="text">{{ text }}</p>
     </header>
 </template>
@@ -54,11 +58,22 @@ defineProps<{
 }
 h2 {
     max-width: 17ch;
-    font-size: clamp(34px, 4.3vw, 60px);
-    font-weight: 600;
-    letter-spacing: -0.045em;
-    line-height: 1.05;
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
+    font-size: clamp(36px, 4.6vw, 66px);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
     text-wrap: balance;
+}
+h2 em {
+    background: linear-gradient(90deg, #2547d9, #12a98a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-style: normal;
+}
+.on-ink h2 em {
+    background-image: linear-gradient(90deg, #7ea2ff, #6fe0b8);
 }
 .text {
     max-width: 58ch;

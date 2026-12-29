@@ -171,6 +171,7 @@ nav a:hover {
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
     font-size: clamp(30px, 8.2vw, 128px);
     font-weight: 700;
     letter-spacing: -0.055em;

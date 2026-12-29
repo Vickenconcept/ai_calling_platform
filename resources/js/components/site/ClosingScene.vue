@@ -7,6 +7,7 @@ import {
     PhoneCall,
     Smile,
 } from '@lucide/vue';
+import PhoneBackdrop from '@/components/site/PhoneBackdrop.vue';
 import { faces } from '@/lib/faces';
 
 /** The last word: people around the invitation, with what calls bring back. */
@@ -39,6 +40,7 @@ const chips = [
     <section class="closing">
         <div class="glow" aria-hidden="true"><i /><i /><i /></div>
         <div class="grid" aria-hidden="true" />
+        <PhoneBackdrop class="behind" />
         <div class="around" aria-hidden="true">
             <img
                 v-for="p in ring"
@@ -138,6 +140,20 @@ const chips = [
     -webkit-mask: radial-gradient(circle at 50% 50%, #000, #0000 72%);
     mask: radial-gradient(circle at 50% 50%, #000, #0000 72%);
 }
+/* The phone turns behind the invitation, faint enough to read over. */
+.closing .behind {
+    right: auto;
+    left: 50%;
+    width: 300px;
+    opacity: 0.3;
+    translate: -50% -50%;
+} /* Nothing to read on it here: the headline sits in front, so only the phone and its ringing show. */
+.behind :deep(.small),
+.behind :deep(.who),
+.behind :deep(.answer),
+.behind :deep(.caller img) {
+    visibility: hidden;
+}
 .around img,
 .around span {
     position: absolute;
@@ -173,9 +189,10 @@ const chips = [
 }
 h2 {
     max-width: 11ch;
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
     font-size: clamp(46px, 6.8vw, 98px);
-    font-weight: 600;
-    letter-spacing: -0.05em;
+    font-weight: 700;
+    letter-spacing: -0.04em;
     line-height: 0.98;
     text-wrap: balance;
 }
@@ -225,6 +242,9 @@ small {
     .closing {
         min-height: 0;
         padding-block: 190px 170px;
+    }
+    .closing .behind {
+        width: 230px;
     }
     .around span,
     .around img:nth-child(2n) {

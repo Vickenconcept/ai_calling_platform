@@ -201,9 +201,10 @@ onBeforeUnmount(() => clearTimeout(wait));
     line-height: 1.42;
 }
 h2 {
-    font-size: clamp(34px, 4.3vw, 60px);
-    font-weight: 600;
-    letter-spacing: -0.045em;
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
+    font-size: clamp(36px, 4.6vw, 66px);
+    font-weight: 700;
+    letter-spacing: -0.035em;
     line-height: 1.05;
 }
 .asks {

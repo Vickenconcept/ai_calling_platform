@@ -36,11 +36,11 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import AskAda from '@/components/site/AskAda.vue';
-import CallFilm from '@/components/site/CallFilm.vue';
 import ClosingScene from '@/components/site/ClosingScene.vue';
 import ControlScene from '@/components/site/ControlScene.vue';
 import DashboardScene from '@/components/site/DashboardScene.vue';
 import DayScenes from '@/components/site/DayScenes.vue';
+import HeroFlow from '@/components/site/HeroFlow.vue';
 import PremiumFooter from '@/components/site/PremiumFooter.vue';
 import SectionHead from '@/components/site/SectionHead.vue';
 import TalkScene from '@/components/site/TalkScene.vue';
@@ -185,28 +185,28 @@ const cost = computed(
 
         <main>
             <section ref="hero" class="hero" aria-labelledby="title">
-                <div class="opening wrap">
+                <HeroFlow class="wrap">
+                    <p class="tag">
+                        <span><PhoneCall class="size-3.5" /></span>AI phone
+                        calls for your business
+                    </p>
                     <h1 id="title">
-                        It makes the calls.<br />You get the answers.
+                        <span>An AI that phones</span>
+                        <span>your customers</span>
+                        <em>for you.</em>
                     </h1>
-                    <div>
-                        <p>
-                            An AI agent phones your customers, speaks like
-                            someone on your team, and tells you which of them
-                            need you.
-                        </p>
-                        <div class="row">
-                            <Link :href="start" class="btn big light"
-                                >{{ startLabel }} <ArrowRight class="size-4.5"
-                            /></Link>
-                            <a href="#talks" class="btn big line"
-                                >Watch a call</a
-                            >
-                        </div>
-                        <small>{{ offer }}</small>
+                    <p class="lede">
+                        Give it your list. It rings everyone, talks like a
+                        person, and tells you who said yes and who needs you.
+                    </p>
+                    <div class="row opening">
+                        <Link :href="start" class="btn big light"
+                            >{{ startLabel }} <ArrowRight class="size-4.5"
+                        /></Link>
+                        <a href="#talks" class="btn big line">Watch a call</a>
                     </div>
-                </div>
-                <div class="wrap"><CallFilm /></div>
+                    <small>{{ offer }}</small>
+                </HeroFlow>
             </section>
 
             <section id="talks" class="band mist">
@@ -214,7 +214,8 @@ const cost = computed(
                     <SectionHead
                         :icon="PhoneCall"
                         eyebrow="On the call"
-                        title="Watch it take a call."
+                        title="Watch it take"
+                        accent="a call."
                         text="Pick a business and listen in. The agent says who is calling, hears the answer and writes down what was agreed."
                     />
                     <div data-reveal><TalkScene /></div>
@@ -235,12 +236,14 @@ const cost = computed(
                 </div>
             </section>
 
-            <section id="learns" class="band">
+            <section id="learns" class="band ink stagelit">
                 <div class="wrap">
                     <SectionHead
+                        dark
                         :icon="BarChart3"
                         eyebrow="Command Center"
-                        title="Every call read. Every pattern found."
+                        title="Every call read."
+                        accent="Every pattern found."
                         text="Calls are read for complaints, requests and questions nobody could answer, then counted against last week. Ask in plain words and hear the calls behind the answer."
                     />
                     <div data-reveal><DashboardScene /></div>
@@ -252,20 +255,22 @@ const cost = computed(
                     <SectionHead
                         :icon="Clock3"
                         eyebrow="From list to report"
-                        title="Your day, minus the phone."
+                        title="Your day,"
+                        accent="minus the phone."
                         text="Add the people once. Calling, calling back, booking and reporting happen on their own, inside the hours you choose."
                     />
                     <DayScenes />
                 </div>
             </section>
 
-            <section id="control" class="band ink">
+            <section id="control" class="band ink stagelit">
                 <div class="wrap">
                     <SectionHead
                         dark
                         :icon="SlidersHorizontal"
                         eyebrow="You stay in charge"
-                        title="It speaks for you. You hold the switch."
+                        title="It speaks for you."
+                        accent="You hold the switch."
                         text="Hours, limits, refusals, roles and money. A machine that rings your customers has to behave, so the rules are built in."
                     />
                     <div data-reveal><ControlScene /></div>
@@ -277,7 +282,8 @@ const cost = computed(
                     <SectionHead
                         :icon="Wallet"
                         eyebrow="Simple pricing"
-                        title="Pay for talking. Nothing else."
+                        title="Pay for talking."
+                        accent="Nothing else."
                         :text="`$${(pricePerMinuteCents / 100).toFixed(2)} for each minute started. No monthly plan, and a call nobody answers costs nothing.`"
                     />
                     <div class="pricing" data-reveal>
@@ -363,14 +369,16 @@ const cost = computed(
     padding-inline: var(--gutter);
 }
 h1,
-h2 {
-    font-weight: 600;
-    letter-spacing: -0.045em;
+h2,
+.included h3 {
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.032em;
     text-wrap: balance;
 }
 h1 {
-    font-size: clamp(39px, 4.9vw, 72px);
-    line-height: 1;
+    font-size: clamp(38px, min(3.9vw, 8.2svh), 66px);
+    line-height: 1.02;
 }
 h2 {
     font-size: clamp(34px, 4.3vw, 60px);
@@ -499,24 +507,66 @@ input:focus-visible {
 }
 
 .hero {
+    display: grid;
+    min-height: min(100svh, 900px);
     margin-top: -72px;
-    padding-block: 72px 56px;
-    background: var(--ink);
+    /* Clear of the menu bar, which lies over the top of this section. */
+    padding-block: 128px 40px;
+    align-items: center;
+    background:
+        radial-gradient(44% 58% at 76% 52%, #2f5bea66, #2f5bea00),
+        radial-gradient(40% 30% at 10% 16%, #7b4fe038, #7b4fe000),
+        radial-gradient(36% 30% at 36% 96%, #17a88424, #17a88400), var(--ink);
     color: #fff;
 }
-.opening {
-    display: grid;
-    grid-template-columns: 1.6fr 1fr;
-    align-items: end;
-    gap: 32px 56px;
-    padding-block: clamp(40px, 5vw, 72px) clamp(40px, 4.4vw, 64px);
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 16px 5px 6px;
+    border: 1px solid #ffffff24;
+    border-radius: 40px;
+    background: #ffffff10;
+    color: #d5defa;
+    font-size: 14.5px;
+    font-weight: 500;
 }
-.opening p {
-    max-width: 42ch;
-    margin-bottom: 22px;
+.tag span {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border-radius: 50%;
+    background: #2f5bea;
+    color: #fff;
+}
+h1 span,
+h1 em {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+}
+h1 em {
+    background: linear-gradient(90deg, #7ea2ff, #6fe0b8);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-style: normal;
+}
+/* Three lines, always: the size follows the width of the column the words sit in. */
+.hero h1 {
+    margin-top: clamp(14px, 2.6svh, 24px);
+    font-size: min(11.4cqw, 9svh, 72px);
+}
+.lede {
+    max-width: 48ch;
+    margin-top: clamp(12px, 2.4svh, 22px);
     color: #cdd7f0;
     font-size: 19px;
-    line-height: 1.5;
+    line-height: 1.55;
+}
+.opening {
+    margin-top: clamp(18px, 3.6svh, 32px);
 }
 small {
     display: block;
@@ -535,6 +585,12 @@ small {
 .ink {
     background: var(--ink);
     color: #fff;
+}
+.stagelit {
+    background:
+        radial-gradient(56% 38% at 50% 46%, #2f5bea4d, #2f5bea00),
+        radial-gradient(34% 26% at 8% 14%, #7b4fe033, #7b4fe000),
+        radial-gradient(34% 26% at 92% 80%, #17a88429, #17a88400), var(--ink);
 }
 .split {
     display: grid;
@@ -725,12 +781,15 @@ section:not(.mist) + .tight {
     .top {
         grid-template-columns: 1fr auto;
     }
-    .opening,
     .pricing {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 @media (max-width: 620px) {
+    .hero .opening {
+        justify-self: stretch;
+        justify-content: center;
+    }
     .incall {
         grid-template-columns: 1fr;
     }

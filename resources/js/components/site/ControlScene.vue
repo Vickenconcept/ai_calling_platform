@@ -153,6 +153,7 @@ h3 {
     color: #fff;
 }
 h3 {
+    font-family: 'Bricolage Grotesque', 'Onest', sans-serif;
     display: flex;
     align-items: center;
     gap: 12px;
