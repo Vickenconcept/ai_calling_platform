@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Coins } from '@lucide/vue';
+import { Coins, Gift } from '@lucide/vue';
 import { computed } from 'vue';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
@@ -28,6 +28,10 @@ const detail = computed(() => {
         return `free trial, ${c.trial_days} ${c.trial_days === 1 ? 'day' : 'days'} left`;
     }
 
+    if (c.trial_ended) {
+        return 'free trial ended';
+    }
+
     return c.state === 'empty'
         ? 'add credit'
         : `about ${c.minutes.toLocaleString()} min`;
@@ -48,13 +52,21 @@ const tone = computed(
     <Link
         v-if="credit"
         :href="teamUrl('/calling/billing')"
-        class="flex h-9 items-center gap-2 rounded-full border bg-card pr-3.5 pl-1.5 text-sm shadow-xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm active:scale-[0.98]"
+        class="flex h-9 items-center gap-2 rounded-md border bg-card pr-3 pl-1.5 text-sm transition-colors hover:bg-accent"
         :aria-label="`Call credit: ${money}, ${detail}. Open billing.`"
+        :title="credit.trial_used ?? undefined"
     >
-        <span class="grid size-6 place-items-center rounded-full" :class="tone"
-            ><Coins class="size-3.5"
+        <span class="grid size-6 place-items-center rounded" :class="tone"
+            ><component
+                :is="credit.trial_ended ? Gift : Coins"
+                class="size-3.5"
         /></span>
         <span class="font-semibold tabular-nums">{{ money }}</span>
         <span class="hidden text-muted-foreground lg:inline">{{ detail }}</span>
+        <span
+            v-if="credit.trial_ended"
+            class="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            >Add credit</span
+        >
     </Link>
 </template>

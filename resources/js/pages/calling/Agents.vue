@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button';
 import { useRegion } from '@/composables/useRegion';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 import { useVoiceGroups } from '@/composables/useVoiceGroups';
-import { persona } from '@/lib/agentPersonas';
 import type { Agent, AgentTemplate, Industry, VoiceProfile } from '@/types';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'AI Agents', href: '#' }] } });
@@ -184,10 +183,7 @@ const remove = (a: Agent) =>
                 @click="open = false"
                 ><ArrowLeft />Back to agents</Button
             >
-            <Button
-                v-else
-                class="rounded-full shadow-lg shadow-primary/30"
-                @click="startNew"
+            <Button v-else class="rounded-full shadow-xs" @click="startNew"
                 ><Plus />New agent</Button
             >
         </PageHeader>
@@ -239,13 +235,9 @@ const remove = (a: Agent) =>
                 <article
                     v-for="(a, i) in agents"
                     :key="a.id"
-                    class="relative flex surface-hover animate-rise flex-col overflow-hidden surface p-5"
+                    class="relative flex animate-rise flex-col overflow-hidden surface surface-hover p-5"
                     :style="{ '--i': i }"
                 >
-                    <div
-                        class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b to-transparent"
-                        :class="persona(a.use_case).glow"
-                    />
                     <div class="relative flex items-center gap-4">
                         <AgentAvatar :template="a.use_case" class="size-16" />
                         <div class="min-w-0 flex-1">

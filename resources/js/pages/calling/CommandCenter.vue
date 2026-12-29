@@ -5,7 +5,6 @@ import {
     ChevronRight,
     Frown,
     LoaderCircle,
-    MessageCircle,
     MessageSquareWarning,
     PhoneCall,
     PhoneIncoming,
@@ -16,6 +15,7 @@ import {
     TrendingUp,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import LineChart from '@/components/calling/charts/LineChart.vue';
 import MiniBars from '@/components/calling/charts/MiniBars.vue';
@@ -278,8 +278,9 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                 />
                 Include test calls
             </label>
-            <Button class="rounded-full" @click="chatting = true">
-                <MessageCircle class="size-4" /> Ask your calls
+            <Button class="rounded-full pl-1.5" @click="chatting = true">
+                <AgentAvatar template="receptionist" class="size-7 !ring-2" />
+                Ask your calls
             </Button>
         </PageHeader>
 
@@ -309,7 +310,7 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                     v-for="u in report.urgent"
                     :key="u.id"
                     :href="teamUrl(`/calling/calls/${u.id}`)"
-                    class="flex surface-hover animate-rise items-center gap-3 surface p-4"
+                    class="flex animate-rise items-center gap-3 surface surface-hover p-4"
                 >
                     <span
                         class="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300"
@@ -343,12 +344,18 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                 </div>
             </section>
 
+            <!-- Three then two until all five fit on one row, so no gap is left. -->
             <section
-                class="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5"
+                class="grid grid-cols-2 gap-3 md:grid-cols-6 xl:grid-cols-5"
             >
                 <StatCard
                     v-for="(c, n) in cards"
                     :key="c.key"
+                    :class="[
+                        n < 3 ? 'md:col-span-2' : 'md:col-span-3',
+                        'xl:col-span-1',
+                        n === 4 && 'max-md:col-span-2',
+                    ]"
                     :icon="c.icon"
                     :tone="c.tone"
                     :index="n"
@@ -462,7 +469,7 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                             class="rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-all"
                             :class="
                                 filter === f.key
-                                    ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                                    ? 'bg-primary text-primary-foreground shadow-xs'
                                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                             "
                             @click="filter = f.key"
@@ -482,7 +489,7 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                         v-for="(i, n) in shown"
                         :key="`${i.kind}|${i.topic}`"
                         type="button"
-                        class="group relative surface-hover animate-rise overflow-hidden surface p-5 text-left"
+                        class="group relative animate-rise overflow-hidden surface surface-hover p-5 text-left"
                         :style="{ '--i': n }"
                         @click="openKey = `${i.kind}|${i.topic}`"
                     >
@@ -732,7 +739,7 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                         class="rounded-full border px-3 py-1 text-sm transition-all duration-200 active:scale-95"
                         :class="
                             r.id === weekly.id
-                                ? 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/30'
+                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                                 : 'bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
                         "
                         @click="reportId = r.id"

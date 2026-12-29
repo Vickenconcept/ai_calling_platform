@@ -20,7 +20,7 @@ const { isCurrentUrl } = useCurrentUrl();
 <template>
     <SidebarGroup class="px-2 py-1">
         <SidebarGroupLabel
-            class="text-[11px] font-semibold tracking-widest uppercase"
+            class="text-[11px] font-semibold tracking-widest text-muted-foreground/80 uppercase"
             >{{ label }}</SidebarGroupLabel
         >
         <SidebarMenu>
@@ -29,7 +29,7 @@ const { isCurrentUrl } = useCurrentUrl();
                     as-child
                     :is-active="item.isActive ?? isCurrentUrl(item.href)"
                     :tooltip="item.title"
-                    class="h-10 rounded-xl transition-all duration-200 hover:translate-x-0.5 data-[active=true]:bg-primary/12 data-[active=true]:font-semibold data-[active=true]:text-primary"
+                    class="h-10 gap-3 rounded-lg data-[active=true]:bg-sidebar-primary data-[active=true]:font-medium data-[active=true]:text-sidebar-primary-foreground [&>svg]:size-[18px]"
                 >
                     <Link :href="item.href">
                         <component :is="item.icon" />

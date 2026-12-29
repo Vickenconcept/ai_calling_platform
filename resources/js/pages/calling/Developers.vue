@@ -148,7 +148,7 @@ const tone: Record<string, string> = {
             <section class="animate-rise overflow-hidden surface">
                 <div class="flex flex-wrap items-center gap-4 p-6">
                     <span
-                        class="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary"
+                        class="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"
                         ><KeyRound class="size-5"
                     /></span>
                     <div class="min-w-0 flex-1">
@@ -233,7 +233,7 @@ const tone: Record<string, string> = {
             >
                 <div class="flex items-center gap-3 p-6 pb-4">
                     <span
-                        class="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/25 to-emerald-500/5 text-emerald-600"
+                        class="flex size-11 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600"
                         ><Zap class="size-5"
                     /></span>
                     <div>
@@ -339,7 +339,7 @@ const tone: Record<string, string> = {
         >
             <div class="flex flex-wrap items-center gap-3 p-6 pb-4">
                 <span
-                    class="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/25 to-sky-500/5 text-sky-600"
+                    class="flex size-11 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-600"
                     ><BookOpen class="size-5"
                 /></span>
                 <div>

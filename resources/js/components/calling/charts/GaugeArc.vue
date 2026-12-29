@@ -14,7 +14,7 @@ const percent = computed(() =>
 </script>
 
 <template>
-    <div class="relative mx-auto w-full max-w-36">
+    <div class="relative mx-auto w-full max-w-28">
         <svg viewBox="0 0 100 56" class="w-full" aria-hidden="true">
             <defs>
                 <linearGradient :id="gradientId" x1="0" y1="0" x2="1" y2="0">

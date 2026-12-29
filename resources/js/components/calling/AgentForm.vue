@@ -163,7 +163,7 @@ const textarea =
                     type="button"
                     role="radio"
                     :aria-checked="form.use_case === key"
-                    class="group relative flex flex-col items-center overflow-hidden rounded-2xl border bg-card p-4 text-center shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-primary"
+                    class="group relative flex flex-col items-center overflow-hidden rounded-2xl border bg-card p-4 text-center shadow-sm transition duration-200 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary"
                     :class="
                         form.use_case === key
                             ? 'border-primary shadow-lg ring-2 ring-primary/30'
@@ -171,10 +171,6 @@ const textarea =
                     "
                     @click="pick(String(key))"
                 >
-                    <span
-                        class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b to-transparent"
-                        :class="persona(String(key)).glow"
-                    />
                     <span
                         v-if="form.use_case === key"
                         class="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
@@ -309,11 +305,8 @@ const textarea =
             </section>
 
             <aside
-                class="relative flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 p-6 text-white shadow-lg lg:col-span-2"
+                class="relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 p-6 text-white shadow-lg lg:col-span-2"
             >
-                <div
-                    class="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-blue-500/25 blur-3xl"
-                />
                 <div class="relative flex items-center gap-3">
                     <AgentAvatar
                         :template="form.use_case"

@@ -64,9 +64,6 @@ const saveSafety = () =>
         <div
             class="relative flex animate-rise flex-wrap items-center gap-4 overflow-hidden surface p-6"
         >
-            <div
-                class="pointer-events-none absolute -top-12 right-10 size-40 animate-orb rounded-full bg-emerald-400/20 blur-3xl"
-            />
             <span
                 class="flex size-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600"
                 ><ShieldCheck class="size-6"

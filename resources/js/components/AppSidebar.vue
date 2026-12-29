@@ -117,7 +117,7 @@ const adminItems = computed<NavItem[]>(() => [
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="inset">
+    <Sidebar collapsible="icon" variant="sidebar">
         <SidebarHeader class="pt-[calc(0.5rem+env(safe-area-inset-top))]">
             <SidebarMenu>
                 <SidebarMenuItem>
@@ -135,7 +135,7 @@ const adminItems = computed<NavItem[]>(() => [
             </SidebarMenu>
         </SidebarHeader>
 
-        <SidebarContent>
+        <SidebarContent class="[scrollbar-width:none]">
             <NavMain label="Home" :items="homeItems" />
             <NavMain label="Calling" :items="callingItems" />
             <NavMain label="Workspace" :items="workspaceItems" />

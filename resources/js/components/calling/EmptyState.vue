@@ -6,9 +6,6 @@ defineProps<{ title: string; description?: string }>();
     <div
         class="relative animate-rise overflow-hidden surface border-dashed p-12 text-center"
     >
-        <div
-            class="pointer-events-none absolute -top-16 left-1/2 size-48 -translate-x-1/2 animate-orb rounded-full bg-primary/15 blur-3xl"
-        />
         <p class="relative text-lg font-medium">{{ title }}</p>
         <p
             v-if="description"

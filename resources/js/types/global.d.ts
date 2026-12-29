@@ -24,6 +24,8 @@ declare module '@inertiajs/core' {
                 cents: number;
                 minutes: number;
                 trial_days: number | null;
+                trial_ended: boolean;
+                trial_used: string | null;
                 state: 'platform' | 'trial' | 'good' | 'low' | 'empty';
             } | null;
             impersonating: boolean;

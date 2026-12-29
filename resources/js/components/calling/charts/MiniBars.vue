@@ -21,11 +21,7 @@ const bars = computed(() => {
             v-for="(bar, index) in bars"
             :key="index"
             class="flex-1 rounded-sm transition-[height] duration-500"
-            :class="
-                bar.isLatest
-                    ? 'bg-gradient-to-t from-primary to-sky-400'
-                    : 'bg-primary/20'
-            "
+            :class="bar.isLatest ? 'bg-primary' : 'bg-primary/20'"
             :style="{ height: `${bar.height}%` }"
         />
     </div>

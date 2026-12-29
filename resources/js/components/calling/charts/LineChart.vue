@@ -114,7 +114,11 @@ const onPointerMove = (event: PointerEvent) => {
 </script>
 
 <template>
-    <div role="img" :aria-label="`Chart with ${values.length} data points`">
+    <div
+        role="img"
+        class="@container"
+        :aria-label="`Chart with ${values.length} data points`"
+    >
         <div class="relative h-52" :style="{ color }">
             <span
                 v-for="line in gridLines"
@@ -211,9 +215,12 @@ const onPointerMove = (event: PointerEvent) => {
         <div
             class="mt-2 ml-8 flex justify-between text-xs text-muted-foreground"
         >
-            <span v-for="(label, index) in axisLabels" :key="index">{{
-                label
-            }}</span>
+            <span
+                v-for="(label, index) in axisLabels"
+                :key="index"
+                :class="index % 2 ? '@max-xs:hidden' : ''"
+                >{{ label }}</span
+            >
         </div>
     </div>
 </template>

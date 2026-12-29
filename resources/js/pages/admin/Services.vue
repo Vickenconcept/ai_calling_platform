@@ -325,9 +325,6 @@ const saveProvider = () => {
             class="relative overflow-hidden surface p-6"
             aria-label="How calls connect right now"
         >
-            <div
-                class="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-primary/10 blur-3xl"
-            />
             <p class="text-sm font-medium text-muted-foreground">
                 How calls connect right now
             </p>
@@ -616,7 +613,7 @@ const saveProvider = () => {
                                     class="grid size-10 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
                                     :class="
                                         playing === v.voice_id
-                                            ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                                            ? 'bg-primary text-primary-foreground shadow-xs'
                                             : 'bg-primary/10 text-primary hover:bg-primary/20'
                                     "
                                     :disabled="!v.preview_url"

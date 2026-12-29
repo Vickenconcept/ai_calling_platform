@@ -90,9 +90,7 @@ const remove = () =>
                 @click="importing = true"
                 ><Upload />Import CSV</Button
             >
-            <Button
-                class="rounded-full shadow-lg shadow-primary/30"
-                @click="adding = true"
+            <Button class="rounded-full shadow-xs" @click="adding = true"
                 ><UserPlus />Add contact</Button
             >
         </PageHeader>
@@ -181,8 +179,12 @@ const remove = () =>
         <AppModal v-model:open="renaming" title="Rename list">
             <form id="rename-form" class="grid gap-3" @submit.prevent="rename">
                 <Label for="rename-name">List name</Label>
-                <Input id="rename-name" v-model="renameForm.name"
- placeholder="e.g. May leads" required />
+                <Input
+                    id="rename-name"
+                    v-model="renameForm.name"
+                    placeholder="e.g. May leads"
+                    required
+                />
                 <p
                     v-if="renameForm.errors.name"
                     class="text-sm text-destructive"

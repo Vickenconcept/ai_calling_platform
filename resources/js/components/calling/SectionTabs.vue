@@ -18,7 +18,7 @@ const { isActive, path } = useCallingNav();
             class="rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-200 sm:px-4 sm:text-sm"
             :class="
                 (t.exact ? path === t.match : isActive(t.match))
-                    ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             "
         >

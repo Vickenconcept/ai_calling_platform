@@ -137,9 +137,7 @@ const added = (iso: string) =>
                 @click="importing = true"
                 ><Upload />Import CSV</Button
             >
-            <Button
-                class="rounded-full shadow-lg shadow-primary/30"
-                @click="adding = true"
+            <Button class="rounded-full shadow-xs" @click="adding = true"
                 ><UserPlus />Add contact</Button
             >
         </PageHeader>
@@ -170,7 +168,7 @@ const added = (iso: string) =>
                         class="rounded-full px-4 py-1.5 text-sm font-medium transition-all"
                         :class="
                             view === 'lists'
-                                ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                                ? 'bg-primary text-primary-foreground shadow-xs'
                                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                         "
                         >Lists · {{ listCount }}</Link
@@ -180,7 +178,7 @@ const added = (iso: string) =>
                         class="rounded-full px-4 py-1.5 text-sm font-medium transition-all"
                         :class="
                             view === 'people'
-                                ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                                ? 'bg-primary text-primary-foreground shadow-xs'
                                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                         "
                         >Everyone · {{ everyone }}</Link

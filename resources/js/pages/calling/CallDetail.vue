@@ -79,7 +79,7 @@ const kinds = {
                             class="mt-1 h-2 overflow-hidden rounded-full bg-muted"
                         >
                             <div
-                                class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500"
+                                class="h-full rounded-full bg-primary"
                                 :style="{ width: `${call.interest_score}%` }"
                             />
                         </div>

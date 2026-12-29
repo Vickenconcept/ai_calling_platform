@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { Bot, LoaderCircle, Send, Trash2 } from '@lucide/vue';
+import {
+    ArrowUp,
+    CircleHelp,
+    Lightbulb,
+    MessageSquareWarning,
+    PhoneCall,
+    Sparkle,
+    Trash2,
+    TrendingUp,
+} from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
+import AgentAvatar from '@/components/calling/AgentAvatar.vue';
+import ChatThinking from '@/components/calling/ChatThinking.vue';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
@@ -33,12 +44,27 @@ const pending = ref('');
 const error = ref('');
 const list = ref<HTMLElement | null>(null);
 const ideas = computed(() => [
-    `What are ${props.chat.person}s complaining about?`,
-    'What changed since last week?',
-    'Which questions could my agent not answer?',
-    'What should I fix first?',
+    {
+        text: `What are ${props.chat.person}s complaining about?`,
+        icon: MessageSquareWarning,
+        tone: 'bg-rose-500',
+    },
+    {
+        text: 'What changed since last week?',
+        icon: TrendingUp,
+        tone: 'bg-emerald-600',
+    },
+    {
+        text: 'Which questions could my agent not answer?',
+        icon: CircleHelp,
+        tone: 'bg-amber-500',
+    },
+    {
+        text: 'What should I fix first?',
+        icon: Lightbulb,
+        tone: 'bg-violet-600',
+    },
 ]);
-
 const bottom = () =>
     nextTick(() => list.value?.scrollTo({ top: list.value.scrollHeight }));
 watch(open, (isOpen) => isOpen && bottom());
@@ -84,71 +110,105 @@ const parts = (content: string) =>
 
 <template>
     <Sheet v-model:open="open">
-        <SheetContent class="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-            <SheetHeader class="border-b">
-                <SheetTitle class="flex items-center gap-2"
-                    ><Bot class="size-5 text-primary" /> Ask your
-                    calls</SheetTitle
-                >
-                <SheetDescription
-                    >Answers come from your own calls, with links to
-                    them.</SheetDescription
-                >
+        <SheetContent
+            class="flex w-full flex-col gap-0 bg-background p-0 sm:max-w-lg"
+        >
+            <SheetHeader
+                class="flex-row items-center gap-3 border-b bg-card py-4 pr-12"
+            >
+                <span class="relative">
+                    <AgentAvatar template="receptionist" class="size-12" />
+                    <span
+                        v-if="chat.available"
+                        class="absolute right-0 bottom-0 size-3 rounded-full bg-emerald-500 ring-2 ring-background"
+                    />
+                </span>
+                <div class="min-w-0">
+                    <SheetTitle>Ask your calls</SheetTitle>
+                    <SheetDescription
+                        >Answers come from your own calls, with links to
+                        them.</SheetDescription
+                    >
+                </div>
             </SheetHeader>
 
             <div
                 ref="list"
-                class="flex-1 space-y-3 overflow-y-auto p-4"
+                class="flex-1 space-y-4 overflow-y-auto p-4"
                 aria-live="polite"
             >
                 <div
                     v-if="!chat.messages.length && !pending"
                     class="grid gap-2"
                 >
+                    <div class="flex flex-col items-center gap-3 py-6">
+                        <AgentAvatar template="receptionist" class="size-20" />
+                        <p class="text-center text-sm text-muted-foreground">
+                            What would you like to know about your calls?
+                        </p>
+                    </div>
                     <button
                         v-for="idea in ideas"
-                        :key="idea"
+                        :key="idea.text"
                         type="button"
-                        class="surface-hover rounded-2xl border bg-card p-3 text-left text-sm"
+                        class="flex items-center gap-3 rounded-2xl border surface-hover bg-card p-3 text-left text-sm font-medium"
                         :disabled="!chat.available"
-                        @click="ask(idea)"
+                        @click="ask(idea.text)"
                     >
-                        {{ idea }}
+                        <span
+                            class="grid size-9 shrink-0 place-items-center rounded-xl text-white"
+                            :class="idea.tone"
+                            ><component :is="idea.icon" class="size-4"
+                        /></span>
+                        {{ idea.text }}
                     </button>
                 </div>
                 <div
                     v-for="m in chat.messages"
                     :key="m.id"
-                    class="max-w-[88%] rounded-2xl px-4 py-2.5 text-sm break-words whitespace-pre-wrap"
-                    :class="
-                        m.role === 'user'
-                            ? 'ml-auto bg-primary text-primary-foreground'
-                            : 'bg-muted'
-                    "
+                    class="flex items-end gap-2"
+                    :class="m.role === 'user' && 'justify-end'"
                 >
-                    <template v-for="(p, n) in parts(m.content)" :key="n">
-                        <Link
-                            v-if="p.call"
-                            :href="teamUrl(`/calling/calls/${p.call}`)"
-                            class="mx-0.5 inline-block rounded-full bg-primary/15 px-2 text-xs font-medium text-primary hover:underline"
-                            >call {{ p.call }}</Link
-                        ><template v-else>{{ p.text }}</template>
-                    </template>
-                    <span
-                        v-if="
-                            m.citations.length && !m.content.includes('[call ')
+                    <AgentAvatar
+                        v-if="m.role !== 'user'"
+                        template="receptionist"
+                        class="size-8"
+                    />
+                    <div
+                        class="max-w-[85%] min-w-0 rounded-2xl px-4 py-2.5 text-sm break-words whitespace-pre-wrap"
+                        :class="
+                            m.role === 'user'
+                                ? 'rounded-br-md bg-primary text-primary-foreground'
+                                : 'rounded-bl-md border bg-card'
                         "
-                        class="mt-2 block text-xs text-muted-foreground"
                     >
-                        Calls looked at:
-                        <Link
-                            v-for="id in m.citations"
-                            :key="id"
-                            :href="teamUrl(`/calling/calls/${id}`)"
-                            class="mr-1 inline-block rounded-full bg-primary/15 px-2 font-medium text-primary hover:underline"
-                            >call {{ id }}</Link
+                        <template v-for="(p, n) in parts(m.content)" :key="n">
+                            <Link
+                                v-if="p.call"
+                                :href="teamUrl(`/calling/calls/${p.call}`)"
+                                class="mx-0.5 inline-block rounded-full bg-primary/15 px-2 text-xs font-medium text-primary hover:underline"
+                                >call {{ p.call }}</Link
+                            ><template v-else>{{ p.text }}</template>
+                        </template>
+                        <span
+                            v-if="
+                                m.citations.length &&
+                                !m.content.includes('[call ')
+                            "
+                            class="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-2.5"
                         >
-                    </span>
+                            <span class="text-xs text-muted-foreground"
+                                >From</span
+                            >
+                            <Link
+                                v-for="id in m.citations"
+                                :key="id"
+                                :href="teamUrl(`/calling/calls/${id}`)"
+                                class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/20"
+                                ><PhoneCall class="size-3" />call {{ id }}</Link
+                            >
+                        </span>
+                    </div>
                 </div>
                 <template v-if="pending">
                     <div
@@ -156,17 +216,12 @@ const parts = (content: string) =>
                     >
                         {{ pending }}
                     </div>
-                    <div
-                        class="flex w-fit items-center gap-2 rounded-2xl bg-muted px-4 py-2.5 text-sm text-muted-foreground"
-                    >
-                        <LoaderCircle class="size-4 animate-spin" /> Reading
-                        your calls…
-                    </div>
+                    <ChatThinking />
                 </template>
             </div>
 
             <form
-                class="border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                class="border-t bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
                 @submit.prevent="ask(question)"
             >
                 <p
@@ -176,24 +231,41 @@ const parts = (content: string) =>
                 >
                     {{ error }}
                 </p>
-                <div class="flex gap-2">
+                <div
+                    v-if="chat.messages.length && chat.available"
+                    class="mb-3 flex [scrollbar-width:none] gap-2 overflow-x-auto"
+                >
+                    <button
+                        v-for="idea in ideas"
+                        :key="idea.text"
+                        type="button"
+                        class="flex shrink-0 items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary/40"
+                        :disabled="!!pending"
+                        @click="ask(idea.text)"
+                    >
+                        <Sparkle class="size-3 text-primary" />{{ idea.text }}
+                    </button>
+                </div>
+                <div
+                    class="flex items-center gap-2 rounded-2xl border bg-background p-1.5 pl-4 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10"
+                >
                     <input
                         v-model="question"
                         maxlength="500"
                         aria-label="Your question"
                         placeholder="Ask about your calls"
-                        class="min-w-0 flex-1 rounded-full border bg-card px-4 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        class="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
                         :disabled="!chat.available"
                     />
                     <Button
                         type="submit"
                         size="icon"
-                        class="rounded-full"
+                        class="rounded-xl"
                         aria-label="Send"
                         :disabled="
                             !question.trim() || !!pending || !chat.available
                         "
-                        ><Send class="size-4"
+                        ><ArrowUp class="size-4"
                     /></Button>
                 </div>
                 <div

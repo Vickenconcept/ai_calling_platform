@@ -7,14 +7,11 @@ const page = usePage();
 
 <template>
     <div
-        class="flex aspect-square size-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30"
+        class="flex aspect-square size-9 items-center justify-center rounded-xl bg-sidebar-primary text-white"
     >
-        <AppLogoIcon class="size-6" />
+        <AppLogoIcon class="size-5" />
     </div>
     <div class="ml-1 grid flex-1 text-left text-sm leading-tight">
         <span class="truncate font-semibold">{{ page.props.name }}</span>
-        <span class="truncate text-xs text-muted-foreground">{{
-            page.props.currentTeam?.name
-        }}</span>
     </div>
 </template>

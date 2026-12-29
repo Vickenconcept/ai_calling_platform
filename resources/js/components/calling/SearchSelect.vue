@@ -97,7 +97,7 @@ const toggle = (value: boolean) => {
             <ComboboxContent
                 position="popper"
                 :side-offset="4"
-                class="z-50 w-[max(var(--reka-combobox-trigger-width),17rem)] animate-in overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl shadow-primary/15 fade-in-0 zoom-in-95"
+                class="z-50 w-[max(var(--reka-combobox-trigger-width),17rem)] animate-in overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg fade-in-0 zoom-in-95"
             >
                 <div class="flex items-center gap-2 border-b px-3">
                     <Search class="size-4 shrink-0 opacity-50" />

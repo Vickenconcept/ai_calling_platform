@@ -11,7 +11,7 @@ const { country: home } = useRegion();
 <template>
     <span
         v-if="persona(template).blank"
-        class="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-md ring-4 ring-card"
+        class="flex shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-md ring-4 ring-card"
         ><Bot class="size-1/2"
     /></span>
     <img

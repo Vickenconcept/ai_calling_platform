@@ -34,7 +34,7 @@ const saveCountry = (code: string) => {
 
 <template>
     <header
-        class="sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-2 border-b border-sidebar-border/70 bg-background/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md"
+        class="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-2 border-b bg-background px-4 pt-[env(safe-area-inset-top)] md:px-6"
     >
         <div class="flex items-center gap-2">
             <SidebarTrigger class="-ml-1 hidden md:inline-flex" />
@@ -52,9 +52,8 @@ const saveCountry = (code: string) => {
                 @update:model-value="saveCountry"
             />
             <Button
-                variant="outline"
+                variant="ghost"
                 size="icon"
-                class="rounded-full"
                 aria-label="Toggle theme"
                 @click="
                     updateAppearance(

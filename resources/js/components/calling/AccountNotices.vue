@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Gift, Info, X } from '@lucide/vue';
-import { computed, onMounted, ref } from 'vue';
+import { Info, X } from '@lucide/vue';
+import { onMounted, ref } from 'vue';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 
-const props = defineProps<{
-    trial: {
-        active: boolean;
-        days_left: number;
-        minutes_used: number;
-        minutes_limit: number;
-    } | null;
-    onSharedLine: boolean;
-}>();
+defineProps<{ onSharedLine: boolean }>();
 const page = usePage();
 const { teamUrl } = useTeamUrl();
 
@@ -24,49 +16,11 @@ const dismiss = () => {
     localStorage.setItem(KEY, '1');
     read.value = true;
 };
-const trialText = computed(() => {
-    const t = props.trial!;
-    const days = `${t.days_left} ${t.days_left === 1 ? 'day' : 'days'} left`;
-
-    return t.minutes_limit
-        ? `${days} · ${t.minutes_used} of ${t.minutes_limit} free minutes used`
-        : days;
-});
 </script>
 
 <template>
-    <div v-if="trial || (onSharedLine && !read)" class="grid gap-3">
+    <div v-if="onSharedLine && !read" class="grid gap-3">
         <div
-            v-if="trial"
-            class="flex animate-rise items-center gap-3 surface p-4"
-        >
-            <span
-                class="grid size-10 shrink-0 place-items-center rounded-xl"
-                :class="
-                    trial.active
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                "
-                ><Gift class="size-5"
-            /></span>
-            <div class="min-w-0">
-                <p class="font-semibold">
-                    {{
-                        trial.active
-                            ? 'Free trial'
-                            : 'Your free trial has ended'
-                    }}
-                </p>
-                <p class="text-sm text-muted-foreground">
-                    {{
-                        trial.active ? trialText : 'Add credit to keep calling.'
-                    }}
-                </p>
-            </div>
-        </div>
-
-        <div
-            v-if="onSharedLine && !read"
             class="relative flex animate-rise items-start gap-3 surface p-4 pr-10"
         >
             <span

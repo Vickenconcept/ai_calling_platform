@@ -293,7 +293,7 @@ const share = (c: Row, count: number) =>
             >
             <Button
                 v-if="campaigns.length"
-                class="rounded-full shadow-lg shadow-primary/30"
+                class="rounded-full shadow-xs"
                 @click="startNew"
                 ><Plus />New campaign</Button
             >
@@ -328,7 +328,7 @@ const share = (c: Row, count: number) =>
             <div
                 v-for="(c, i) in campaigns"
                 :key="c.id"
-                class="surface-hover animate-rise surface p-6"
+                class="animate-rise surface surface-hover p-6"
                 :style="{ '--i': i }"
             >
                 <div class="flex items-start justify-between gap-3">

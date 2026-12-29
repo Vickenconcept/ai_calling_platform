@@ -33,7 +33,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     class="absolute inset-2 animate-ping rounded-full bg-primary/20 [animation-delay:0.5s] [animation-duration:2s] motion-reduce:animate-none"
                 />
                 <span
-                    class="relative grid size-12 place-items-center rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-lg shadow-primary/40"
+                    class="relative grid size-12 place-items-center rounded-full bg-primary text-white shadow-xs"
                     ><Phone class="size-5"
                 /></span>
             </span>

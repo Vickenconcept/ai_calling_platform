@@ -146,7 +146,10 @@ watch(
         );
         known = new Set(props.messages.map((m) => m.id));
 
-        if (!fresh || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (
+            !fresh ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
             return;
         }
 
@@ -173,7 +176,9 @@ onBeforeUnmount(() => {
     clearInterval(typeTimer);
 });
 const content = (m: Message) =>
-    typing.value?.id === m.id ? m.content.slice(0, typing.value.chars) : m.content;
+    typing.value?.id === m.id
+        ? m.content.slice(0, typing.value.chars)
+        : m.content;
 const retry = () => {
     const last = [...shown.value].reverse().find((m) => m.role === 'user');
 
@@ -191,12 +196,10 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
 <template>
     <Sheet v-model:open="open">
         <SheetContent class="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-            <SheetHeader
-                class="border-b bg-gradient-to-br from-primary/10 via-transparent to-transparent"
-            >
+            <SheetHeader class="border-b">
                 <div class="flex items-center gap-3">
                     <span
-                        class="relative flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-lg shadow-primary/30"
+                        class="relative flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-xs"
                     >
                         <Sparkles class="size-5" />
                         <span
@@ -226,7 +229,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                         v-for="idea in ideas"
                         :key="idea"
                         type="button"
-                        class="surface-hover group flex items-center gap-2 rounded-2xl border bg-card p-3 text-left text-sm"
+                        class="group flex items-center gap-2 rounded-2xl border surface-hover bg-card p-3 text-left text-sm"
                         :disabled="!available"
                         @click="ask(idea)"
                     >
@@ -247,7 +250,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                     </div>
                     <div
                         v-if="m.role === 'user'"
-                        class="animate-in duration-300 fade-in slide-in-from-bottom-2 flex flex-col items-end gap-1"
+                        class="flex animate-in flex-col items-end gap-1 duration-300 fade-in slide-in-from-bottom-2"
                     >
                         <div
                             class="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-primary-foreground shadow-sm"
@@ -260,10 +263,10 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                     </div>
                     <div
                         v-else
-                        class="animate-in duration-500 fade-in slide-in-from-bottom-2 flex items-start gap-2.5"
+                        class="flex animate-in items-start gap-2.5 duration-500 fade-in slide-in-from-bottom-2"
                     >
                         <span
-                            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-md shadow-primary/20"
+                            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
                         >
                             <Sparkles class="size-4" />
                         </span>
@@ -314,7 +317,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
 
                 <template v-if="pending">
                     <div
-                        class="animate-in duration-300 fade-in slide-in-from-bottom-2 flex flex-col items-end gap-1"
+                        class="flex animate-in flex-col items-end gap-1 duration-300 fade-in slide-in-from-bottom-2"
                     >
                         <div
                             class="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm break-words text-primary-foreground shadow-sm"
@@ -326,10 +329,10 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                         >
                     </div>
                     <div
-                        class="animate-in duration-300 fade-in flex items-start gap-2.5"
+                        class="flex animate-in items-start gap-2.5 duration-300 fade-in"
                     >
                         <span
-                            class="relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-md shadow-primary/20"
+                            class="relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
                         >
                             <span
                                 class="absolute inset-0 animate-ping rounded-xl bg-primary/40"
@@ -344,12 +347,14 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                                     v-for="dot in 3"
                                     :key="dot"
                                     class="size-1.5 animate-bounce rounded-full bg-primary"
-                                    :style="{ animationDelay: `${dot * 140}ms` }"
+                                    :style="{
+                                        animationDelay: `${dot * 140}ms`,
+                                    }"
                                 />
                             </div>
                             <p
                                 :key="step"
-                                class="animate-in fade-in mt-2 bg-gradient-to-r from-muted-foreground via-foreground to-muted-foreground bg-clip-text text-transparent"
+                                class="mt-2 animate-in bg-gradient-to-r from-muted-foreground via-foreground to-muted-foreground bg-clip-text text-transparent fade-in"
                             >
                                 {{ steps[step] }}…
                             </p>

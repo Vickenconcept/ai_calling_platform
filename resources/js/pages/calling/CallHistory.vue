@@ -96,7 +96,7 @@ const kindOf = (c: CallRow) =>
                     class="rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm"
                     :class="
                         show === f.key
-                            ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                            ? 'bg-primary text-primary-foreground shadow-xs'
                             : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                     "
                     >{{ f.label }}</Link
