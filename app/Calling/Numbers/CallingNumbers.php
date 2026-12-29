@@ -23,9 +23,25 @@ class CallingNumbers
     /** @return Collection<int, PhoneNumber> */
     public function available(int $teamId): Collection
     {
-        $own = PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('status', 'active')->orderBy('id')->get();
+        $own = PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('status', 'active')
+            // A number whose rent is unpaid rests until there is credit; calls use the shared lines meanwhile.
+            ->whereNull('rent_overdue_since')->orderBy('id')->get();
 
         return $own->isNotEmpty() ? $own : $this->shared($teamId);
+    }
+
+    /**
+     * The numbers a page may offer. A shared number is the platform's, so only the admin is told what it is.
+     *
+     * @return list<array{id: int, e164: string|null, label: string|null, shared: bool}>
+     */
+    public function choices(int $teamId, bool $admin): array
+    {
+        return $this->available($teamId)->map(function (PhoneNumber $number) use ($admin) {
+            $visible = $admin || ! $number->shared;
+
+            return ['id' => $number->id, 'e164' => $visible ? $number->e164 : null, 'label' => $visible ? $number->label : null, 'shared' => (bool) $number->shared];
+        })->values()->all();
     }
 
     /** @return Collection<int, PhoneNumber> */

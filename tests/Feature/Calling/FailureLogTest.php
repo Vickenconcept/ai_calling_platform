@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Calling;
 
+use App\Calling\Tenancy\TenantContext;
 use App\Models\SystemFailure;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -25,6 +27,30 @@ class FailureLogTest extends TestCase
         $fail(3);
 
         $this->assertNull($failure->refresh()->resolved_at);
+    }
+
+    public function test_a_failure_says_whose_account_it_was_and_what_was_being_done(): void
+    {
+        config(['app.admin_email' => 'boss@example.com', 'inertia.ssr.enabled' => false, 'calling.default_telephony_provider' => 'zernio', 'calling.numbers.main_carrier' => 'zernio', 'calling.providers.telephony.zernio.credentials.api_key' => 'z', 'calling.numbers.own_for_all' => true]);
+        Http::fake(fn () => Http::response('bad key', 401));
+        $user = User::factory()->create(['name' => 'Ngozi']);
+        $team = $user->currentTeam;
+
+        // On a page, and in a background job for the same workspace.
+        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/search", ['country' => 'US', 'telephony_provider' => 'zernio'])->assertSessionHas('error');
+        app(TenantContext::class)->set(null);
+        try {
+            app(TenantContext::class)->run($team->id, fn () => throw new RuntimeException('Job trouble'));
+        } catch (RuntimeException $e) {
+            report($e);
+        }
+
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        $failures = collect($this->actingAs($admin)->get(route('admin.errors'))->assertOk()->inertiaProps('failures'))->keyBy(fn ($f) => $f['message'] === 'Job trouble' ? 'job' : 'page');
+
+        $this->assertSame(['Searching numbers to buy', $team->name, 'Ngozi'], [$failures['page']['hits'][0]['action'], $failures['page']['hits'][0]['workspace'], $failures['page']['hits'][0]['person']]);
+        $this->assertStringContainsString('refused our key', $failures['page']['advice']);
+        $this->assertSame($team->name, $failures['job']['hits'][0]['workspace']);
     }
 
     public function test_only_the_admin_sees_the_errors_page(): void

@@ -3,19 +3,25 @@
 namespace Tests\Feature\Calling;
 
 use App\Calling\Calls\CallFinalizer;
+use App\Calling\Calls\CallPlacer;
 use App\Calling\Calls\ConversationMemory;
 use App\Calling\Campaigns\CampaignScheduler;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Enums\CallOutcome;
+use App\Calling\Outbox\OutboxDispatcher;
 use App\Jobs\PlaceCallJob;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\CampaignContact;
+use App\Models\PhoneNumber;
 use App\Models\Suppression;
+use App\Models\SystemFailure;
 use App\Models\UsageEntry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\CreatesTenants;
 use Tests\TestCase;
@@ -359,6 +365,102 @@ class CampaignSchedulingTest extends TestCase
         app(CampaignScheduler::class)->dispatchDue();
 
         $this->assertSame('completed', $this->campaign->fresh()->status);
+    }
+
+    public function test_one_broken_campaign_does_not_stop_the_others(): void
+    {
+        [, $other] = $this->tenant();
+        $this->grantCredit($other);
+        $theirs = $this->campaign($other, $this->agent($other), $this->number($other, ['e164' => '+2348099999999']));
+        $this->enroll($theirs, $this->contact($other));
+        $this->enrolled();
+        $broken = $this->campaign->id;
+        Call::creating(fn (Call $call) => $call->campaign_id === $broken ? throw new \RuntimeException('broken') : null);
+
+        $stats = app(CampaignScheduler::class)->dispatchDue();
+
+        $this->assertSame(1, $stats['queued']);
+        $this->assertSame($this->team->id, SystemFailure::query()->where('message', 'broken')->sole()->team_id);
+        $this->assertSame('pending', CampaignContact::withoutGlobalScopes()->where('campaign_id', $broken)->sole()->status);
+    }
+
+    public function test_people_who_must_wait_do_not_hold_up_the_ones_behind_them(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            $this->enrolled(['timezone' => 'Pacific/Auckland']); // night there
+        }
+        $ready = $this->enrolled();
+
+        app(CampaignScheduler::class)->dispatchDue();
+        app(CampaignScheduler::class)->dispatchDue();
+
+        $this->assertSame('queued', $ready->fresh()->status);
+    }
+
+    public function test_a_waiting_call_is_checked_again_before_dialing(): void
+    {
+        $this->enrolled();
+        app(CampaignScheduler::class)->dispatchDue();
+        $call = Call::withoutGlobalScopes()->sole();
+        $this->campaign->update(['status' => 'paused']);
+
+        $this->assertFalse(app(CallPlacer::class)->place($call));
+        $this->assertSame(['cancelled', 'campaign_not_running'], [$call->fresh()->status, $call->fresh()->error]);
+        $this->assertSame(['pending', 0], [$call->campaignContact->fresh()->status, $call->campaignContact->fresh()->attempts]);
+
+        $this->campaign->update(['status' => 'running']);
+        $again = Call::withoutGlobalScopes()->create([...$call->only(['team_id', 'campaign_id', 'campaign_contact_id', 'contact_id', 'agent_id', 'from_number', 'to_number']), 'idempotency_key' => 'again', 'status' => 'queued']);
+        $call->campaignContact->update(['status' => 'queued']);
+        $call->contact->update(['do_not_call' => true]);
+
+        $this->assertFalse(app(CallPlacer::class)->place($again));
+        $this->assertSame(['skipped', 'do_not_call'], [$call->campaignContact->fresh()->status, $call->campaignContact->fresh()->skip_reason]);
+    }
+
+    public function test_a_call_whose_dialing_was_never_confirmed_is_not_dialed_again_at_once(): void
+    {
+        config(['calling.providers.voice_agent.retell.credentials' => ['api_key' => 'r']]);
+        PhoneNumber::withoutGlobalScopes()->update(['voice_provider' => 'retell']);
+        $this->campaign->agent->forceFill(['voice_provider' => 'retell', 'provider_agent_id' => 'agent_r'])->save();
+        $cc = $this->enrolled();
+        app(CampaignScheduler::class)->dispatchDue();
+        $call = Call::withoutGlobalScopes()->sole();
+        Http::fake(fn () => throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received'));
+
+        $job = new PlaceCallJob($call->id);
+        $job->withFakeQueueInteractions();
+        $job->handle(app(CallPlacer::class));
+        $job->assertFailed();
+        $job->failed($job->job->failedWith);
+
+        $this->assertSame('failed', $call->fresh()->status);
+        $this->assertSame(['pending', 1], [$cc->fresh()->status, $cc->fresh()->attempts]);
+        $this->assertTrue($cc->fresh()->next_attempt_at->greaterThan(now()->addMinutes(30)));
+    }
+
+    public function test_a_call_whose_report_was_lost_is_looked_up_and_billed(): void
+    {
+        $cc = $this->enrolled([], ['status' => 'queued']);
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'lost', 'to_number' => '+2348030000001', 'status' => 'in_progress', 'voice_provider' => 'fake', 'provider_call_id' => 'fake-lost']);
+        Call::withoutGlobalScopes()->whereKey($call->id)->update(['updated_at' => now()->subHour()]);
+
+        app(CampaignScheduler::class)->reapStaleCalls();
+        app(OutboxDispatcher::class)->dispatchPending();
+
+        $this->assertSame(['completed', 42], [$call->fresh()->status, $call->fresh()->duration_seconds]);
+        $this->assertSame(-15, UsageEntry::withoutGlobalScopes()->where('call_id', $call->id)->sole()->amount_cents);
+        $this->assertSame('completed', $cc->fresh()->status);
+    }
+
+    public function test_a_nearly_empty_balance_starts_only_the_calls_it_can_pay_for(): void
+    {
+        UsageEntry::withoutGlobalScopes()->delete();
+        $this->grantCredit($this->team, 30); // two minutes
+        for ($i = 0; $i < 5; $i++) {
+            $this->enrolled();
+        }
+
+        $this->assertSame(2, app(CampaignScheduler::class)->dispatchDue()['queued']);
     }
 
     public function test_stale_calls_free_their_slot_and_never_dialed_ones_keep_their_attempt(): void

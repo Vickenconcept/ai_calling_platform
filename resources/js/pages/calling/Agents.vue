@@ -30,7 +30,7 @@ const props = defineProps<{
     voiceProfiles: VoiceProfile[];
     countryLanguages: Record<string, string[]>;
     testNumber: string | null;
-    numbers: { id: number; e164: string; label: string | null }[];
+    numbers: { id: number; e164: string | null; label: string | null }[];
     contacts: { id: number; name: string | null }[];
     industries: Industry[];
     library: Record<string, Record<string, AgentTemplate>>;

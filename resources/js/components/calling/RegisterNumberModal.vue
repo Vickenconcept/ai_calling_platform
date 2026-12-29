@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label';
 const props = defineProps<{
     carriers: { key: string; label: string; ready: boolean }[];
     workspaces: { id: number; name: string }[];
+    /** The workspace that asked for this number, chosen already. */
+    workspace?: string | null;
 }>();
 const open = defineModel<boolean>('open', { required: true });
 
@@ -18,6 +20,11 @@ const form = useForm({
     e164: '',
     workspace: 'shared',
     max_concurrent: '',
+});
+watch(open, (isOpen) => {
+    if (isOpen) {
+        form.workspace = props.workspace ?? 'shared';
+    }
 });
 const carrier = computed(() =>
     props.carriers.find((c) => c.key === form.telephony_provider),
@@ -54,11 +61,17 @@ const submit = () =>
                         carriers.map((c) => ({ value: c.key, label: c.label }))
                     "
                 />
-                <p v-if="carrier && !carrier.ready" class="text-sm text-amber-600">
-                    Add {{ carrier.label }}'s SIP details to the server
-                    settings first.
+                <p
+                    v-if="carrier && !carrier.ready"
+                    class="text-sm text-amber-600"
+                >
+                    Add {{ carrier.label }}'s SIP details to the server settings
+                    first.
                 </p>
-                <p v-if="form.errors.telephony_provider" class="text-sm text-destructive">
+                <p
+                    v-if="form.errors.telephony_provider"
+                    class="text-sm text-destructive"
+                >
                     {{ form.errors.telephony_provider }}
                 </p>
             </div>
@@ -93,7 +106,9 @@ const submit = () =>
                 </p>
             </div>
             <div class="grid gap-2">
-                <Label for="register-limit">Most calls at once (optional)</Label>
+                <Label for="register-limit"
+                    >Most calls at once (optional)</Label
+                >
                 <Input
                     id="register-limit"
                     v-model="form.max_concurrent"

@@ -22,7 +22,11 @@ trait GuardsProviderCalls
                 try {
                     return $callback();
                 } catch (ConnectionException $e) {
-                    throw new ProviderException($this->label().' unreachable: '.$e->getMessage(), true);
+                    // Failing to connect means nothing was sent; losing the answer means it may have been.
+                    $lost = str_contains($e->getMessage(), 'cURL error 52') || str_contains($e->getMessage(), 'cURL error 56')
+                        || (str_contains($e->getMessage(), 'cURL error 28') && str_contains($e->getMessage(), 'Operation timed out'));
+
+                    throw new ProviderException($this->label().' unreachable: '.$e->getMessage(), true, null, $lost);
                 }
             } catch (ProviderException $e) {
                 FailureLog::record($e, $this->label());
@@ -40,7 +44,7 @@ trait GuardsProviderCalls
             // 408/429/5xx are worth retrying; other 4xx will fail the same way again.
             $retryable = $status >= 500 || in_array($status, [408, 429], true);
 
-            throw new ProviderException($this->label()." {$what} failed ({$status}): ".mb_substr((string) $response->body(), 0, 300), $retryable, $status);
+            throw new ProviderException($this->label()." {$what} failed ({$status}): ".mb_substr((string) $response->body(), 0, 300), $retryable, $status, $status === 504);
         }
 
         $json = $response->json();

@@ -40,6 +40,9 @@ export type PhoneNumber = {
     telephony_provider: string;
     status: string;
     source: string;
+    monthly_cost_cents: number;
+    rent_paid_until: string | null;
+    rent_overdue_since: string | null;
     last_error: string | null;
     inbound_agent_id: number | null;
 };

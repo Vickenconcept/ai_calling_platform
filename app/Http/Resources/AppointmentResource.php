@@ -17,7 +17,12 @@ class AppointmentResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $zone = app(AppointmentBook::class)->timezone($this->team_id);
+        // Read once for the whole list, not once per appointment.
+        $key = "timezone:{$this->team_id}";
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, app(AppointmentBook::class)->timezone($this->team_id));
+        }
+        $zone = $request->attributes->get($key);
         $local = $this->starts_at->copy()->setTimezone($zone);
 
         return [

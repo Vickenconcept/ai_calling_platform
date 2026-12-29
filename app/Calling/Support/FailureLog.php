@@ -2,7 +2,6 @@
 
 namespace App\Calling\Support;
 
-use App\Calling\Tenancy\TenantContext;
 use App\Models\SystemFailure;
 use Illuminate\Support\Str;
 use Throwable;
@@ -24,6 +23,9 @@ class FailureLog
         'Email' => ['Mail', 'Notification'],
     ];
 
+    /** How many of the latest times are kept for each failure. */
+    private const KEEP = 50;
+
     /** @var WeakMap<Throwable, true>|null */
     private static ?WeakMap $seen = null;
 
@@ -41,9 +43,10 @@ class FailureLog
             $part ??= self::part($e);
             // Ids, numbers and times differ each time; the same fault must count as one.
             $fingerprint = sha1($part.'|'.$e::class.'|'.$location.'|'.preg_replace('/\d+/', '#', Str::limit($e->getMessage(), 120)));
+            $context = FailureContext::of($e);
             $latest = [
                 'message' => Str::limit($e->getMessage() ?: class_basename($e), 497),
-                'team_id' => app(TenantContext::class)->id(),
+                'team_id' => $context['team_id'],
                 'last_seen_at' => now(),
                 'resolved_at' => null,
             ];
@@ -51,6 +54,12 @@ class FailureLog
             $failure = SystemFailure::query()->firstOrCreate(['fingerprint' => $fingerprint], [...$latest, 'part' => $part, 'location' => $location]);
             if (! $failure->wasRecentlyCreated) {
                 $failure->increment('times', 1, $latest);
+            }
+
+            $hit = $failure->hits()->create([...$context, 'message' => $latest['message']]);
+            if ($failure->times % self::KEEP === 0) {
+                $oldest = $failure->hits()->latest('id')->skip(self::KEEP - 1)->value('id');
+                $failure->hits()->where('id', '<', $oldest ?? $hit->id)->delete();
             }
         } catch (Throwable) {
             // The log file still has it.

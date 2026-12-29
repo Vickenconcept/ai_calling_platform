@@ -96,6 +96,10 @@ class NumberController extends Controller
             'shared' => $workspace === null && $request->boolean('shared', true), 'max_concurrent' => $data['max_concurrent'] ?? null,
         ]);
         $numbers->queueConnect($number);
+        if ($workspace) {
+            // The number they asked for is on its way, so the request is answered.
+            Team::query()->whereKey($workspace)->update(['own_numbers_requested_at' => null, 'own_number_request' => null]);
+        }
 
         return back()->with('success', "{$e164} is being connected.");
     }
@@ -147,9 +151,18 @@ class NumberController extends Controller
         return back()->with('success', $data['shared'] ? "Everyone can now call from {$number->e164}." : "{$number->e164} is no longer shared.");
     }
 
-    public function ownNumbers(Request $request, Team $team): RedirectResponse
+    public function ownNumbers(Request $request, Team $team, NumberRouting $routing): RedirectResponse
     {
         $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $asked = $team->own_number_request;
+
+        // Allowing them is not enough where numbers are not sold online: the request stays open until theirs is added.
+        if ($data['enabled'] && isset($asked['country']) && ! isset($asked['setup']) && ! $routing->sellsOnline($asked['country'])) {
+            $team->forceFill(['own_numbers_enabled' => true, 'own_number_request' => ['setup' => '1'] + $asked])->save();
+
+            return back()->with('success', "Allowed. {$asked['country']} numbers are not sold online, so add one for {$team->name}.");
+        }
+
         $team->forceFill(['own_numbers_enabled' => $data['enabled'], 'own_numbers_requested_at' => null, 'own_number_request' => null])->save();
 
         return back()->with('success', $data['enabled'] ? "{$team->name} can now get its own number." : "Private numbers are off for {$team->name}.");

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { LogIn, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
@@ -51,6 +51,7 @@ const props = defineProps<{
             country?: string;
             business?: string;
             reason?: string;
+            setup?: string;
         } | null;
         shared: string[];
         limits: {
@@ -384,6 +385,33 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                             >
                                 {{ w.request.business }} ·
                                 {{ w.request.country }} ·
+                                {{ w.request.reason }}
+                            </p>
+                        </div>
+                        <div
+                            v-if="w.requested && w.own_numbers_enabled"
+                            class="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3"
+                        >
+                            <span class="font-medium"
+                                >Wants you to set up a
+                                {{ w.request?.country }} number</span
+                            >
+                            <Button as-child size="sm"
+                                ><Link :href="`/admin/numbers?register=${w.id}`"
+                                    >Add their number</Link
+                                ></Button
+                            >
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                @click="allow(w.id, true)"
+                                >Dismiss</Button
+                            >
+                            <p
+                                v-if="w.request"
+                                class="w-full text-muted-foreground"
+                            >
+                                {{ w.request.business }} ·
                                 {{ w.request.reason }}
                             </p>
                         </div>

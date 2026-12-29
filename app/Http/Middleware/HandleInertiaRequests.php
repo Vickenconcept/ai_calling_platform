@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Calling\Billing\Credits;
+use App\Calling\Billing\Trial;
 use App\Calling\Numbers\OwnNumberAccess;
 use App\Models\CallingSetting;
 use Illuminate\Http\Request;
@@ -47,6 +49,8 @@ class HandleInertiaRequests extends Middleware
                 'isAdmin' => (bool) $user?->isPlatformAdmin(),
                 'ownNumbers' => fn () => $user?->currentTeam ? OwnNumberAccess::relevant($user->currentTeam, $user) : false,
             ],
+            // What is left to call with, shown at the top of every page.
+            'credit' => fn () => $user?->currentTeam ? $this->credit($user->currentTeam->id) : null,
             'impersonating' => fn () => $request->hasSession() && $request->session()->has('impersonator_id'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'currentTeam' => fn () => $user?->currentTeam ? $user->toUserTeam($user->currentTeam) : null,
@@ -63,6 +67,27 @@ class HandleInertiaRequests extends Middleware
                 'countries' => collect(config('countries'))->map(fn (array $c, string $code) => ['code' => $code, 'name' => $c['name'], 'dial' => $c['dial'], 'tz' => $c['tz']])->sortBy('name')->values(),
             ] : null,
             'teams' => fn () => $user?->toUserTeams(includeCurrent: true) ?? [],
+        ];
+    }
+
+    /** @return array{cents: int, minutes: int, trial_days: int|null, state: string} */
+    private function credit(int $teamId): array
+    {
+        $cents = app(Credits::class)->balanceCents($teamId);
+        $price = max(1, (int) config('calling.billing.price_cents_per_minute'));
+        $trial = app(Trial::class)->status($teamId);
+        $onTrial = (bool) ($trial['active'] ?? false);
+
+        return [
+            'cents' => $cents,
+            'minutes' => max(0, intdiv($cents, $price)),
+            'trial_days' => $onTrial ? $trial['days_left'] : null,
+            'state' => match (true) {
+                $onTrial => 'trial',
+                $cents <= 0 => 'empty',
+                $cents < $price * 20 => 'low',
+                default => 'good',
+            },
         ];
     }
 }

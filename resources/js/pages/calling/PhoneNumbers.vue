@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Clock, Phone, RotateCw, Search, Send, Trash2 } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import BuyNumberModal from '@/components/calling/BuyNumberModal.vue';
@@ -35,9 +35,10 @@ const props = defineProps<{
         verification_url: string;
     }[];
     canManage: boolean;
-    sharedNumbers: { id: number; e164: string }[];
+    usesPlatformNumbers: boolean;
     canGetOwn: boolean;
     requestedOwn: boolean;
+    setupRequested: string | null;
 }>();
 const { teamUrl } = useTeamUrl();
 const { setupTabs } = useCallingNav();
@@ -46,7 +47,7 @@ const isAdmin = computed(() => page.props.auth.isAdmin);
 const buyOpen = ref(false);
 
 const own = computed(() => page.props.auth.ownNumbers);
-const { country: homeCountry } = useRegion();
+const { country: homeCountry, countryName } = useRegion();
 const ask = useForm({
     country: homeCountry.value ?? 'US',
     business: '',
@@ -77,7 +78,7 @@ const setAnswering = (n: PhoneNumber, value: string) =>
 const usingShared = computed(
     () =>
         !props.numbers.some((n) => n.status === 'active') &&
-        props.sharedNumbers.length > 0,
+        props.usesPlatformNumbers,
 );
 const retry = (n: PhoneNumber) =>
     router.post(
@@ -104,7 +105,7 @@ const remove = (n: PhoneNumber) =>
             "
         >
             <Button
-                v-if="canManage && canGetOwn"
+                v-if="canManage && canGetOwn && !usingShared"
                 variant="outline"
                 class="rounded-full"
                 @click="buyOpen = true"
@@ -174,14 +175,47 @@ const remove = (n: PhoneNumber) =>
             </form>
         </div>
 
-        <div v-if="own && usingShared" class="surface p-5">
-            <h2 class="font-semibold">You're ready to call</h2>
-            <p class="mt-1 text-sm text-muted-foreground">
-                There is nothing to set up. Your calls go out from
-                <span class="font-medium text-foreground tabular-nums">{{
-                    sharedNumbers.map((n) => n.e164).join(', ')
-                }}</span>.
-            </p>
+        <div
+            v-if="own && usingShared"
+            class="flex flex-wrap items-center justify-between gap-4 surface p-5"
+        >
+            <div class="flex gap-3">
+                <span
+                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                    ><Phone class="size-5"
+                /></span>
+                <div>
+                    <h2 class="font-semibold">You're ready to call</h2>
+                    <p class="mt-1 max-w-xl text-sm text-muted-foreground">
+                        There is nothing to set up. We pick the right line for
+                        every call. Want a number that is only yours? Get one
+                        and your calls will show it.
+                    </p>
+                </div>
+            </div>
+            <Button
+                v-if="canManage && canGetOwn"
+                class="rounded-full"
+                @click="buyOpen = true"
+                ><Search />Get your own number</Button
+            >
+        </div>
+
+        <div v-if="setupRequested" class="flex gap-3 surface p-5">
+            <span
+                class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                ><Clock class="size-5"
+            /></span>
+            <div>
+                <h2 class="font-semibold">
+                    Your {{ countryName(setupRequested) }} number is being set
+                    up
+                </h2>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    It will appear on this page when it is ready. Keep calling
+                    as usual meanwhile.
+                </p>
+            </div>
         </div>
 
         <ul v-if="orders.length" class="space-y-2">
@@ -240,6 +274,32 @@ const remove = (n: PhoneNumber) =>
                 >
                     {{ n.last_error }}
                 </p>
+                <p
+                    v-if="n.rent_overdue_since"
+                    class="my-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm"
+                >
+                    This month's
+                    {{ `$${(n.monthly_cost_cents / 100).toFixed(2)}` }} is not
+                    paid, so calls use our shared lines for now.
+                    <Link
+                        :href="teamUrl('/calling/billing')"
+                        class="font-medium text-primary underline"
+                        >Add credit</Link
+                    >
+                </p>
+                <p
+                    v-else-if="n.rent_paid_until"
+                    class="mb-1 text-xs text-muted-foreground"
+                >
+                    {{ `$${(n.monthly_cost_cents / 100).toFixed(2)}` }} a month,
+                    next on
+                    {{
+                        new Date(n.rent_paid_until).toLocaleDateString(
+                            undefined,
+                            { day: 'numeric', month: 'short' },
+                        )
+                    }}
+                </p>
                 <div
                     v-if="canManage && n.status === 'active'"
                     class="my-2 grid gap-1"
@@ -288,6 +348,7 @@ const remove = (n: PhoneNumber) =>
             v-model:open="buyOpen"
             :carriers="carriers"
             :routing="routing"
+            :setup-requested="setupRequested"
         />
     </div>
 </template>

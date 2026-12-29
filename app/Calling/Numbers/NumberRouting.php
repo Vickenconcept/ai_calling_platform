@@ -25,6 +25,19 @@ class NumberRouting
         return array_values(array_filter($keys, fn (string $key) => $this->registry->has(ProviderKind::Telephony, $key)));
     }
 
+    /** Whether a number in this country can be bought online now, or has to be set up by hand. */
+    public function sellsOnline(string $country): bool
+    {
+        foreach ($this->carriersFor($country) as $key) {
+            $carrier = $this->registry->telephony($key);
+            if ($carrier->capabilities()['purchase'] && $carrier->configured()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** A carrier that lists no countries sells wherever it is asked. */
     private function sells(string $key, string $country): bool
     {

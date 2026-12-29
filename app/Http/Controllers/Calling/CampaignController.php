@@ -33,8 +33,7 @@ class CampaignController extends Controller
                 'campaignContacts as completed' => fn ($q) => $q->whereIn('status', ['completed', 'exhausted']),
             ])->latest()->get(),
             'agents' => Agent::query()->where('status', 'published')->get(['id', 'name']),
-            'numbers' => app(CallingNumbers::class)->available($request->attributes->get('team')->id)
-                ->map->only(['id', 'e164', 'label', 'shared'])->values(),
+            'numbers' => app(CallingNumbers::class)->choices($request->attributes->get('team')->id, $request->user()->isPlatformAdmin()),
             'defaults' => config('calling.defaults'),
             'contactCount' => Contact::query()->count(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),

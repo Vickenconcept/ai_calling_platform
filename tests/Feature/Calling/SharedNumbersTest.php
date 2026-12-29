@@ -116,7 +116,7 @@ class SharedNumbersTest extends TestCase
 
         $this->assertCount(0, app(CallingNumbers::class)->available($team->id));
         $this->actingAs($user)->get("/{$team->slug}/calling/numbers")
-            ->assertInertia(fn ($page) => $page->where('canGetOwn', true)->has('sharedNumbers', 0));
+            ->assertInertia(fn ($page) => $page->where('canGetOwn', true)->where('usesPlatformNumbers', false));
     }
 
     public function test_the_admin_can_remove_a_platform_number(): void

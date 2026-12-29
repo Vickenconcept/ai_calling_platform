@@ -3,6 +3,8 @@
 namespace App\Calling\Tenancy;
 
 use Closure;
+use Throwable;
+use WeakMap;
 
 /**
  * The tenant (team) the current request or job acts for. Tenant-owned models
@@ -11,6 +13,9 @@ use Closure;
  */
 class TenantContext
 {
+    /** @var WeakMap<Throwable, int>|null the tenant each failure happened for, kept after its work was left */
+    private static ?WeakMap $failures = null;
+
     private ?int $teamId = null;
 
     public function set(?int $teamId): void
@@ -21,6 +26,11 @@ class TenantContext
     public function id(): ?int
     {
         return $this->teamId;
+    }
+
+    public static function teamOf(Throwable $e): ?int
+    {
+        return self::$failures[$e] ?? null;
     }
 
     /**
@@ -36,6 +46,11 @@ class TenantContext
 
         try {
             return $callback();
+        } catch (Throwable $e) {
+            self::$failures ??= new WeakMap;
+            self::$failures[$e] ??= $teamId;
+
+            throw $e;
         } finally {
             $this->teamId = $previous;
         }

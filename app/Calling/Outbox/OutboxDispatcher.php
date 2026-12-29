@@ -2,6 +2,8 @@
 
 namespace App\Calling\Outbox;
 
+use App\Calling\Billing\RecordCallUsage;
+use App\Calling\Support\FailureLog;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\OutboxMessage;
 use Throwable;
@@ -13,14 +15,17 @@ use Throwable;
  */
 class OutboxDispatcher
 {
+    /** With the growing wait between tries this is about two days, long enough to outlast an outage. */
+    private const MAX_ATTEMPTS = 50;
+
     public function __construct(private readonly TenantContext $tenant) {}
 
-    public function dispatchPending(int $limit = 100): int
+    public function dispatchPending(int $limit = 500): int
     {
         $done = 0;
 
         OutboxMessage::query()
-            ->whereNull('dispatched_at')->where('available_at', '<=', now())->where('attempts', '<', 10)
+            ->whereNull('dispatched_at')->where('available_at', '<=', now())->where('attempts', '<', self::MAX_ATTEMPTS)
             ->orderBy('id')->limit($limit)->get()
             ->each(function (OutboxMessage $m) use (&$done) {
                 $this->deliver($m);
@@ -45,6 +50,7 @@ class OutboxDispatcher
                 $message->team_id ? $this->tenant->run($message->team_id, $run) : $run();
                 $delivered[] = $class;
             } catch (Throwable $e) {
+                FailureLog::record($e, $class === RecordCallUsage::class ? 'Billing' : 'After a call');
                 $errors[] = class_basename($class).': '.$e->getMessage();
             }
         }

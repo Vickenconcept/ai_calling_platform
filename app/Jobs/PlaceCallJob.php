@@ -40,7 +40,8 @@ class PlaceCallJob implements ShouldQueue
             // Circuit open: wait it out instead of burning attempts against a vendor that is down.
             $this->release($e->retryAfterSeconds);
         } catch (ProviderException $e) {
-            if (! $e->retryable) {
+            // The person may already be ringing: dialing again could call them twice.
+            if (! $e->retryable || $e->unconfirmed) {
                 $this->fail($e);
 
                 return;
@@ -51,9 +52,14 @@ class PlaceCallJob implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
+        report($e); // A job that gives up by itself is not reported by the queue.
         $call = Call::withoutGlobalScopes()->find($this->callId);
         if ($call && $call->status === 'queued' && ! $call->provider_call_id) {
-            app(CallPlacer::class)->markNeverDispatched($call, $e->getMessage());
+            if ($e instanceof ProviderException && $e->unconfirmed) {
+                app(CallPlacer::class)->markUnconfirmed($call, $e->getMessage());
+            } else {
+                app(CallPlacer::class)->markNeverDispatched($call, $e->getMessage());
+            }
         }
     }
 }

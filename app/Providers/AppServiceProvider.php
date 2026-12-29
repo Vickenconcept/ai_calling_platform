@@ -2,14 +2,17 @@
 
 namespace App\Providers;
 
+use App\Calling\Support\FailureContext;
 use App\Calling\Support\PlatformSettings;
 use App\Models\ApiToken;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +41,11 @@ class AppServiceProvider extends ServiceProvider
         $this->configureApiDocs();
         PlatformSettings::apply();
         // Long-running workers pick up changes made in the admin page.
-        Queue::before(fn () => PlatformSettings::apply());
+        Queue::before(function (JobProcessing $event) {
+            FailureContext::working($event->job);
+            PlatformSettings::apply();
+        });
+        Queue::after(fn () => FailureContext::working(null));
         $this->configureDevWorker();
     }
 
@@ -97,6 +104,9 @@ class AppServiceProvider extends ServiceProvider
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);
+
+        // A list that asks the database once per row fails the tests, never a customer.
+        Model::preventLazyLoading(app()->runningUnitTests());
 
         DB::prohibitDestructiveCommands(
             app()->isProduction(),

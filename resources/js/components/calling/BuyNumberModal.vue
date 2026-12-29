@@ -9,12 +9,13 @@ export type Carrier = {
 
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { Phone } from '@lucide/vue';
+import { Phone, Send } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import CountrySelect from '@/components/calling/CountrySelect.vue';
 import NumberSearchLoader from '@/components/calling/NumberSearchLoader.vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useRegion } from '@/composables/useRegion';
@@ -31,6 +32,8 @@ const props = defineProps<{
     routing: { default: string[]; countries: Record<string, string[]> };
     /** Admin only: everyone calls from the number once bought. */
     share?: boolean;
+    /** The country a number was already asked for, while the team sets it up. */
+    setupRequested?: string | null;
 }>();
 const open = defineModel<boolean>('open', { required: true });
 const { teamUrl } = useTeamUrl();
@@ -50,18 +53,8 @@ const result = computed(
             | null
             | undefined,
 );
-// Start where numbers can actually be bought.
-const sells = (country: string) =>
-    (props.routing.countries[country] ?? props.routing.default).some((key) =>
-        props.carriers.some(
-            (c) => c.key === key && c.ready && c.capabilities.search,
-        ),
-    );
 const searchForm = useForm({
-    country:
-        homeCountry.value && sells(homeCountry.value)
-            ? homeCountry.value
-            : 'US',
+    country: homeCountry.value ?? 'US',
     telephony_provider: '',
 });
 
@@ -88,6 +81,24 @@ const shown = computed(() =>
         : null,
 );
 
+// Nothing to buy: no carrier sells there, or the search came back empty.
+const nothingToBuy = computed(
+    () =>
+        !suppliers.value.length ||
+        (!searchForm.processing &&
+            !!shown.value &&
+            !shown.value.offers.length &&
+            !shown.value.document_types.length),
+);
+// Where numbers cannot be bought online, the team sets one up and the workspace asks for it.
+const ask = useForm({ country: '', business: '', reason: '' });
+const requestSetup = () => {
+    ask.country = searchForm.country;
+    ask.post(teamUrl('/calling/numbers/request-setup'), {
+        preserveScroll: true,
+        onSuccess: () => ask.reset(),
+    });
+};
 const search = () =>
     searchForm.post(teamUrl('/calling/numbers/search'), {
         preserveScroll: true,
@@ -135,7 +146,7 @@ const verify = (type: string) =>
     <AppModal
         v-model:open="open"
         title="Get a new number"
-        description="Pick one from the list. Nothing is bought until you confirm."
+        description="Choose the country. Nothing is bought until you confirm."
     >
         <form class="grid gap-4" @submit.prevent="search">
             <div class="grid gap-2">
@@ -167,22 +178,68 @@ const verify = (type: string) =>
             >
                 From {{ suppliers[0].label }}
             </p>
-            <p v-if="!suppliers.length" class="text-sm text-muted-foreground">
-                We can't sell numbers for this country yet. Choose another one.
-            </p>
         </form>
 
         <p
-            v-if="
-                homeCountry &&
-                !sells(homeCountry) &&
-                searchForm.country !== homeCountry
-            "
-            class="mt-3 text-xs text-muted-foreground"
+            v-if="nothingToBuy && share"
+            class="mt-4 text-sm text-muted-foreground"
         >
-            Numbers in {{ countryName(homeCountry) }} can't be bought here yet,
-            so another country is shown.
+            Numbers for this country are not sold online. Get one from the
+            carrier, then use "Add a number you already have".
         </p>
+        <div
+            v-else-if="nothingToBuy"
+            class="mt-4 grid gap-3 rounded-xl border bg-muted/40 p-4"
+        >
+            <template v-if="setupRequested === searchForm.country">
+                <p class="font-medium">Request sent</p>
+                <p class="text-sm text-muted-foreground">
+                    We will set up your {{ countryName(searchForm.country) }}
+                    number and it will appear on this page. Keep calling as
+                    usual meanwhile.
+                </p>
+            </template>
+            <form v-else class="grid gap-3" @submit.prevent="requestSetup">
+                <p class="font-medium">
+                    We set up {{ countryName(searchForm.country) }} numbers for
+                    you
+                </p>
+                <p class="text-sm text-muted-foreground">
+                    These are not bought online. Tell us what you need and we
+                    will add the number to your account.
+                </p>
+                <Input
+                    v-model="ask.business"
+                    placeholder="Your business or church name"
+                    required
+                    aria-label="Business name"
+                />
+                <textarea
+                    v-model="ask.reason"
+                    rows="2"
+                    maxlength="500"
+                    required
+                    placeholder="What will you use it for? e.g. Calling members to check in on them"
+                    aria-label="What will you use it for"
+                    class="rounded-xl border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+                <p
+                    v-for="(message, key) in ask.errors"
+                    :key="key"
+                    role="alert"
+                    class="text-sm text-destructive"
+                >
+                    {{ message }}
+                </p>
+                <Button
+                    type="submit"
+                    class="justify-self-start rounded-full"
+                    :disabled="ask.processing"
+                    ><Send />Send request</Button
+                >
+            </form>
+        </div>
+
         <NumberSearchLoader
             v-if="searchForm.processing && suppliers.length"
             :key="searchForm.country"
@@ -212,12 +269,6 @@ const verify = (type: string) =>
                 >Start identity check ({{ type }})</Button
             >
         </div>
-        <p
-            v-else-if="shown && !shown.offers.length && !searchForm.processing"
-            class="mt-4 text-sm text-muted-foreground"
-        >
-            No numbers on sale right now.
-        </p>
         <ul
             v-if="shown?.offers.length && !searchForm.processing"
             class="mt-4 space-y-2"

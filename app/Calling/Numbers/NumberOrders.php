@@ -21,6 +21,7 @@ class NumberOrders
     public function __construct(
         private readonly ProviderRegistry $registry,
         private readonly NumberProvisioner $numbers,
+        private readonly NumberRentals $rentals,
     ) {}
 
     public function start(int $teamId, string $carrierKey, string $country, string $type, string $returnUrl): NumberOrder
@@ -99,8 +100,9 @@ class NumberOrders
             return;
         }
 
-        $order->update(['status' => NumberOrder::READY, 'e164' => $found['e164'], 'note' => null]);
         if (PhoneNumber::withoutGlobalScopes()->where('e164', $found['e164'])->exists()) {
+            $order->update(['status' => NumberOrder::READY, 'e164' => $found['e164'], 'note' => null]);
+
             return;
         }
 
@@ -111,7 +113,9 @@ class NumberOrders
             'source' => $byo ? 'purchased' : 'managed', 'monthly_cost_cents' => (int) config('calling.numbers.monthly_fee_cents'),
             'status' => 'connecting',
         ]);
-        $this->numbers->charge($number);
+        // Closed only once the number is kept, so a failure in between is picked up on the next round.
+        $order->update(['status' => NumberOrder::READY, 'e164' => $found['e164'], 'note' => null]);
+        $this->rentals->start($number);
         $this->numbers->queueConnect($number);
     }
 }

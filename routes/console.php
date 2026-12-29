@@ -2,6 +2,8 @@
 
 use App\Jobs\DispatchDueCampaignsJob;
 use App\Jobs\DispatchOutboxJob;
+use App\Jobs\ReconcilePaymentsJob;
+use App\Jobs\RenewNumberRentalsJob;
 use App\Jobs\SendAppointmentRemindersJob;
 use App\Jobs\SendWeeklyReportsJob;
 use App\Jobs\SyncNumberOrdersJob;
@@ -10,6 +12,8 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::job(new DispatchDueCampaignsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new DispatchOutboxJob)->everyMinute()->withoutOverlapping();
+Schedule::job(new RenewNumberRentalsJob)->hourly()->withoutOverlapping();
+Schedule::job(new ReconcilePaymentsJob)->hourly()->withoutOverlapping();
 Schedule::job(new SyncNumberOrdersJob)->everyFiveMinutes()->withoutOverlapping();
 // Sends each workspace its report on Monday morning in its own country.
 Schedule::job(new SendAppointmentRemindersJob)->hourly()->withoutOverlapping();

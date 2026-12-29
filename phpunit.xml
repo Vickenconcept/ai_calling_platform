@@ -27,6 +27,7 @@
         <env name="CALLING_WEBHOOK_BASE_URL" value="" force="true"/>
         <env name="RETELL_API_KEY" value="" force="true"/>
         <env name="ELEVENLABS_API_KEY" value="" force="true"/>
+        <env name="ELEVENLABS_INBOUND_SECRET" value="" force="true"/>
         <env name="ZERNIO_API_KEY" value="" force="true"/>
         <env name="PAYSTACK_SECRET_KEY" value="" force="true"/>
         <env name="OPENAI_API_KEY" value="" force="true"/>

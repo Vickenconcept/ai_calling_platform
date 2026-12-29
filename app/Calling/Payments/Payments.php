@@ -3,9 +3,11 @@
 namespace App\Calling\Payments;
 
 use App\Calling\Billing\Credits;
+use App\Jobs\RenewNumberRentalsJob;
 use App\Models\Payment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /** Buying call credit: opens a checkout, and adds the credit once the gateway confirms the money. */
 class Payments
@@ -78,8 +80,28 @@ class Payments
             $locked->update(['status' => 'paid', 'paid_at' => now()]);
             $this->credits->grant($locked->team_id, $locked->amount_cents, $this->gateway($locked->gateway)->label().' payment');
         });
+        // A number resting for unpaid rent comes back as soon as there is credit. Trouble here never undoes the payment.
+        rescue(fn () => RenewNumberRentalsJob::dispatch());
 
         return true;
+    }
+
+    /**
+     * Payments whose customer never came back and whose notice never arrived. Checkouts nobody finished are asked
+     * about for a day, then left alone.
+     */
+    public function confirmPending(): void
+    {
+        $pending = Payment::withoutGlobalScopes()->where('status', 'pending')
+            ->whereBetween('created_at', [now()->subDay(), now()->subMinutes(10)]);
+
+        foreach ($pending->lazyById(100) as $payment) {
+            try {
+                $this->confirm($payment);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     private function rate(string $currency): float

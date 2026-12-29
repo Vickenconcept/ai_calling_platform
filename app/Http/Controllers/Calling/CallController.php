@@ -15,7 +15,7 @@ class CallController extends Controller
     {
         return Inertia::render('calling/LiveCalls', [
             'calls' => Call::query()->active()->with(['contact:id,name', 'campaign:id,name', 'agent:id,name'])->latest()->limit(50)
-                ->get(['id', 'campaign_id', 'contact_id', 'agent_id', 'to_number', 'from_number', 'status', 'is_test', 'direction', 'started_at', 'created_at']),
+                ->get(['id', 'campaign_id', 'contact_id', 'agent_id', 'to_number', 'status', 'is_test', 'direction', 'started_at', 'created_at']),
         ]);
     }
 
@@ -44,7 +44,7 @@ class CallController extends Controller
     public function show(Call $call): Response
     {
         return Inertia::render('calling/CallDetail', [
-            'call' => $call->load(['contact:id,name,company', 'campaign:id,name', 'agent:id,name', 'insights:id,call_id,kind,topic,detail,quote,severity']),
+            'call' => $call->load(['contact:id,name,company', 'campaign:id,name', 'agent:id,name', 'insights:id,call_id,kind,topic,detail,quote,severity'])->makeHidden('from_number'),
         ]);
     }
 }

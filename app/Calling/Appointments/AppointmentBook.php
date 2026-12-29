@@ -28,7 +28,8 @@ class AppointmentBook
             return;
         }
 
-        $phone = $call->direction === 'inbound' ? $call->from_number : $call->to_number;
+        // On every call, incoming ones too, to_number is the person and from_number is our line.
+        $phone = $call->to_number;
         $start = $change === 'cancelled' ? null : $this->start($call, (string) ($found['date'] ?? ''), (string) ($found['time'] ?? ''));
         // A move without a clear new day keeps the old one, for a person to sort out.
         if ($change !== 'cancelled' && ! $start) {

@@ -137,7 +137,7 @@ trait HasTeams
     {
         return $this->teams()
             ->get()
-            ->map(fn (Team $team) => ! $includeCurrent && $this->isCurrentTeam($team) ? null : $this->toUserTeam($team))
+            ->map(fn (Team $team) => ! $includeCurrent && $this->isCurrentTeam($team) ? null : $this->toUserTeam($team, TeamRole::tryFrom((string) $team->pivot->role)))
             ->filter()
             ->values();
     }
@@ -145,9 +145,9 @@ trait HasTeams
     /**
      * Get the user's team as a UserTeam object.
      */
-    public function toUserTeam(Team $team): UserTeam
+    public function toUserTeam(Team $team, ?TeamRole $role = null): UserTeam
     {
-        $role = $this->teamRole($team);
+        $role ??= $this->teamRole($team);
 
         return new UserTeam(
             id: $team->id,

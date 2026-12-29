@@ -2,18 +2,30 @@
 
 namespace App\Calling\Campaigns;
 
+use App\Calling\Calls\CallEventProcessor;
+use App\Calling\Calls\CallFinalizer;
 use App\Calling\Calls\CallPlacer;
 use App\Calling\Compliance\ComplianceGate;
+use App\Calling\Data\ParsedEvent;
+use App\Calling\Enums\CallEventType;
+use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
+use App\Calling\Exceptions\ProviderException;
 use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Support\FailureLog;
+use App\Calling\Tenancy\TenantContext;
 use App\Jobs\PlaceCallJob;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\CampaignContact;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Turns pending campaign contacts into queued calls without ever fanning out
@@ -22,10 +34,18 @@ use Illuminate\Support\Str;
  */
 class CampaignScheduler
 {
+    /** People looked at in one round, at least. */
+    private const LOOK_AHEAD = 30;
+
+    /** Reasons to wait that are about one person, not the whole campaign. */
+    private const ABOUT_THE_PERSON = ['timezone_unknown', 'outside_calling_hours'];
+
     public function __construct(
         private readonly ComplianceGate $gate,
         private readonly CallPlacer $placer,
         private readonly CallingNumbers $numbers,
+        private readonly TenantContext $tenant,
+        private readonly ProviderRegistry $registry,
     ) {}
 
     /** @return array{queued: int, blocked: int, deferred: int} */
@@ -34,20 +54,34 @@ class CampaignScheduler
         $now = $now ? Carbon::instance($now) : now();
         $stats = ['queued' => 0, 'blocked' => 0, 'deferred' => 0];
 
-        $this->reapStaleCalls();
+        // Each part on its own: one that fails is logged and the others still run.
+        $this->separately(fn () => $this->reapStaleCalls());
 
         Campaign::withoutGlobalScopes()
             ->where('status', 'running')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
             ->with('agent')
-            ->each(function (Campaign $campaign) use (&$stats, $now) {
-                foreach ($this->dispatchForCampaign($campaign, $now) as $k => $v) {
-                    $stats[$k] += $v;
-                }
-                $this->completeIfDone($campaign);
+            ->eachById(function (Campaign $campaign) use (&$stats, $now) {
+                $this->separately(function () use ($campaign, &$stats, $now) {
+                    $sent = $this->tenant->run($campaign->team_id, fn () => $this->dispatchForCampaign($campaign, $now));
+                    foreach ($sent as $k => $v) {
+                        $stats[$k] += $v;
+                    }
+                    $this->completeIfDone($campaign);
+                });
             });
 
         return $stats;
+    }
+
+    private function separately(Closure $part): void
+    {
+        try {
+            $part();
+        } catch (Throwable $e) {
+            FailureLog::record($e, 'Campaigns');
+            report($e);
+        }
     }
 
     /** @return array{queued: int, blocked: int, deferred: int} */
@@ -71,7 +105,7 @@ class CampaignScheduler
             ->where('campaign_id', $campaign->id)->where('status', 'pending')
             ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $now))
             ->orderBy('next_attempt_at')->orderBy('id')
-            ->limit($slots * 3)->get();
+            ->limit(max(self::LOOK_AHEAD, $slots * 3))->get();
 
         foreach ($due as $cc) {
             if ($slots <= 0) {
@@ -95,12 +129,24 @@ class CampaignScheduler
             }
             if ($decision->deferred()) {
                 $stats['deferred']++;
+                if (! in_array($decision->reason, self::ABOUT_THE_PERSON, true)) {
+                    break; // Paused, out of credit, daily limit reached: the same for everyone in the list.
+                }
+                // Steps aside so the people behind can be called, and is looked at again shortly.
+                $cc->forceFill(['next_attempt_at' => $now->copy()->addMinutes(5)])->save();
 
                 continue;
             }
 
-            $call = $this->createCall($campaign, $cc);
-            $cc->forceFill(['status' => 'queued'])->save();
+            $call = DB::transaction(function () use ($campaign, $cc) {
+                // Taken only if nobody else took them first.
+                $mine = CampaignContact::withoutGlobalScopes()->whereKey($cc->id)->where('status', 'pending')->update(['status' => 'queued']);
+
+                return $mine ? $this->createCall($campaign, $cc) : null;
+            });
+            if (! $call) {
+                continue;
+            }
             PlaceCallJob::dispatch($call->id)->delay(now()->addSeconds($this->numbers->startDelay($campaign->phoneNumber)));
             $stats['queued']++;
             $slots--;
@@ -155,8 +201,25 @@ class CampaignScheduler
         $reaped = 0;
 
         // Read in small pieces: after an outage there can be a lot of them.
-        foreach (Call::withoutGlobalScopes()->active()->where('updated_at', '<', now()->subMinutes(30))->lazyById(200) as $call) {
+        $stale = Call::withoutGlobalScopes()->where('updated_at', '<', now()->subMinutes(30))
+            // Over, but the report that says how it went never came.
+            ->where(fn ($q) => $q->active()->orWhere(fn ($over) => $over->where('status', CallStatus::Completed->value)->whereNull('outcome')->where('created_at', '>', now()->subDays(2))));
+
+        foreach ($stale->lazyById(200) as $call) {
+            $recovered = $call->provider_call_id ? $this->recover($call) : false;
+            // The voice service cannot be asked now. Closing the call would lose its bill, so it waits a few hours for an answer.
+            if ($recovered === null && $call->updated_at->greaterThan(now()->subHours(6))) {
+                continue;
+            }
             $reaped++;
+            if ($recovered) {
+                continue;
+            }
+            if ($call->status === CallStatus::Completed->value) {
+                app(CallFinalizer::class)->finalize($call, $call->duration_seconds ? CallOutcome::NotInterested : CallOutcome::NoAnswer);
+
+                continue;
+            }
             $neverDialed = $call->status === CallStatus::Queued->value && ! $call->provider_call_id;
             if ($neverDialed) {
                 $this->placer->markNeverDispatched($call, 'never_dispatched');
@@ -178,6 +241,26 @@ class CampaignScheduler
         }
 
         return $reaped;
+    }
+
+    /** Asks the voice service how a call ended when its report was lost, so it is recorded and billed like any other. Null when it could not be asked. */
+    private function recover(Call $call): ?bool
+    {
+        try {
+            return $this->tenant->run($call->team_id, function () use ($call) {
+                $state = $this->registry->voiceAgentFor($call->team_id, $call->voice_provider)->getCall($call->provider_call_id);
+                if (! in_array($state->status, [CallStatus::Completed, CallStatus::Failed], true)) {
+                    return false;
+                }
+                app(CallEventProcessor::class)->process(new ParsedEvent('recovered:'.$call->provider_call_id, CallEventType::Analyzed, $call->provider_call_id, [], $state));
+
+                return $call->refresh()->outcome !== null;
+            });
+        } catch (Throwable $e) {
+            FailureLog::record($e, 'Calls');
+
+            return $e instanceof ProviderException && $e->retryable ? null : false;
+        }
     }
 
     public function completeIfDone(Campaign $campaign): void

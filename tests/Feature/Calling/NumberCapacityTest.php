@@ -140,6 +140,50 @@ class NumberCapacityTest extends TestCase
         $this->assertTrue(app(NumberRouting::class)->canCall('africastalking', 'NG'));
     }
 
+    public function test_a_workspace_asks_for_a_number_that_is_not_sold_online_and_the_admin_adds_it_for_them_alone(): void
+    {
+        config(['calling.providers.telephony.africastalking.options.sip_host' => 'sip.example.test', 'inertia.ssr.enabled' => false]);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        $this->number($admin->currentTeam, ['shared' => true, 'e164' => '+2348000000001']);
+        [$user, $team] = $this->tenant();
+        $ask = ['country' => 'NG', 'business' => 'Grace Church', 'reason' => 'Calling members'];
+
+        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-setup", $ask)->assertForbidden();
+        $team->forceFill(['own_numbers_enabled' => true])->save();
+        $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-setup", $ask)->assertSessionHasNoErrors();
+
+        $this->actingAs($user)->get("/{$team->slug}/calling/numbers")->assertOk()->assertDontSee('+2348000000001')
+            ->assertInertia(fn ($page) => $page->where('setupRequested', 'NG')->where('usesPlatformNumbers', true));
+        $this->actingAs($user)->get("/{$team->slug}/calling/campaigns")->assertOk()->assertDontSee('+2348000000001');
+        $this->actingAs($user)->get("/{$team->slug}/calling/agents")->assertOk()->assertDontSee('+2348000000001');
+
+        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '+2347080629725', 'workspace' => $team->id])->assertSessionHasNoErrors();
+
+        $number = PhoneNumber::withoutGlobalScopes()->where('e164', '+2347080629725')->sole();
+        $this->assertSame([$team->id, false], [$number->team_id, $number->shared]);
+        $this->assertNull($team->refresh()->own_numbers_requested_at);
+        $this->actingAs($user)->get("/{$team->slug}/calling/numbers")->assertInertia(fn ($page) => $page->where('setupRequested', null)->where('numbers.0.e164', '+2347080629725'));
+    }
+
+    public function test_allowing_a_request_keeps_it_open_only_where_numbers_are_not_sold_online(): void
+    {
+        config([
+            'calling.default_telephony_provider' => 'zernio', 'calling.numbers.main_carrier' => 'zernio',
+            'calling.providers.telephony.zernio.credentials.api_key' => 'z',
+        ]);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        foreach (['NG' => true, 'US' => false] as $country => $staysOpen) {
+            [$user, $team] = $this->tenant();
+            $this->actingAs($user)->post("/{$team->slug}/calling/numbers/request-own", ['country' => $country, 'business' => 'Grace Church', 'reason' => 'Calling members'])->assertSessionHasNoErrors();
+            $this->actingAs($admin)->put("/admin/workspaces/{$team->id}/own-numbers", ['enabled' => true])->assertRedirect();
+
+            $team->refresh();
+            $this->assertTrue($team->own_numbers_enabled);
+            $this->assertSame($staysOpen, $team->own_numbers_requested_at !== null, $country);
+        }
+    }
+
     public function test_a_customer_cannot_add_numbers(): void
     {
         [$user] = $this->tenant();

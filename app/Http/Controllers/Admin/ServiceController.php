@@ -226,7 +226,7 @@ class ServiceController extends Controller
         PlatformSettings::forgetImportedRetellVoice($voice);
         PlatformSettings::forgetCustomVoice($voice);
 
-        return back()->with('success', 'Removed here, and agents that used it speak with the standard voice until changed. Retell does not let other apps delete voices, so delete it in the Retell dashboard too if you want it gone from there.');
+        return back()->with('success', 'That voice is removed. Agents that used it speak with the standard voice until they are changed.');
     }
 
     public function importVoices(RetellVoiceImporter $importer): RedirectResponse

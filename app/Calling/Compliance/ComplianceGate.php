@@ -86,7 +86,7 @@ class ComplianceGate
         if (! $this->withinCallingWindow($campaign, $contact, $now)) {
             return GateDecision::defer('outside_calling_hours');
         }
-        if (! $this->credits->hasCredit((int) $campaign->team_id)) {
+        if (! $this->credits->coversAnotherCall((int) $campaign->team_id, $ignoreCallId)) {
             return GateDecision::defer('insufficient_credits');
         }
 

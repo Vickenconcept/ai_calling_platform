@@ -2,6 +2,7 @@
 
 namespace App\Calling\Providers\ElevenLabs;
 
+use App\Calling\Contracts\AnswersInboundCalls;
 use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AgentSpec;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Http;
  * imported into ElevenLabs, and calls go out through it. Reports come back on one workspace webhook
  * that is set up once in the ElevenLabs dashboard.
  */
-class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
+class ElevenLabsVoiceAgentProvider implements AnswersInboundCalls, VoiceAgentProvider
 {
     use GuardsProviderCalls;
 
@@ -114,7 +115,7 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
                     'speculative_turn' => true,
                 ],
             ],
-            'platform_settings' => ['data_collection' => self::dataCollection()],
+            'platform_settings' => ['data_collection' => self::dataCollection()] + $this->inboundSettings(),
         ];
 
         $language = self::language($spec->voice->language);
@@ -258,6 +259,67 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
             Cache::put($this->numberKey($e164), (string) $res['phone_number_id'], now()->addDay());
         }
     }
+
+    /**
+     * Where ElevenLabs asks, as a call arrives, what to tell the agent about the caller. It is set on each agent,
+     * and only once the address and the secret that proves a request is ours are both known: an agent told to
+     * ask a webhook that cannot answer would not start its calls.
+     *
+     * @return array<string, mixed>
+     */
+    private function inboundSettings(): array
+    {
+        $base = rtrim((string) config('calling.webhook_base_url'), '/');
+        $secret = (string) $this->config->credential('inbound_secret', '');
+        if ($base === '' || $secret === '') {
+            return [];
+        }
+
+        return [
+            'overrides' => ['enable_conversation_initiation_client_data_from_webhook' => true],
+            'workspace_overrides' => ['conversation_initiation_client_data_webhook' => [
+                'url' => $base.'/webhooks/voice/elevenlabs/inbound',
+                'request_headers' => ['X-Inbound-Secret' => $secret],
+            ]],
+        ];
+    }
+
+    public function verifyInboundRequest(array $headers, string $rawBody): bool
+    {
+        $headers = array_change_key_case($headers, CASE_LOWER);
+        $sent = $headers['x-inbound-secret'] ?? null;
+        $sent = is_array($sent) ? ($sent[0] ?? null) : $sent;
+        $secret = (string) $this->config->credential('inbound_secret', '');
+
+        return $secret !== '' && is_string($sent) && hash_equals($secret, $sent);
+    }
+
+    public function parseInboundRequest(array $payload): ?array
+    {
+        $to = (string) ($payload['called_number'] ?? '');
+        if ($to === '') {
+            return null;
+        }
+
+        return [
+            // The reports that follow name the conversation, so that is how this call is remembered.
+            'call_id' => (string) ($payload['conversation_id'] ?? $payload['call_sid'] ?? $payload['call_id'] ?? ''),
+            'from' => (string) ($payload['caller_id'] ?? ''),
+            'to' => $to,
+        ];
+    }
+
+    public function inboundAnswer(?string $agentId, array $variables): array
+    {
+        // ElevenLabs answers with the number's agent; it asks for every variable the agent uses, so the empty ones are sent too.
+        return [
+            'type' => 'conversation_initiation_client_data',
+            'dynamic_variables' => array_map('strval', $variables + ['caller_context' => '']),
+        ];
+    }
+
+    /** The address is kept on each agent, so there is nothing to set per number. */
+    public function setInboundWebhook(string $e164, ?string $url): void {}
 
     public function setInboundAgent(string $e164, ?AgentRef $agent): void
     {

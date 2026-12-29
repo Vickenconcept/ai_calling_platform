@@ -10,7 +10,7 @@ import {
     Trash2,
     Users,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import BuyNumberModal from '@/components/calling/BuyNumberModal.vue';
 import type { Carrier } from '@/components/calling/BuyNumberModal.vue';
@@ -63,6 +63,14 @@ const sharing = computed(() =>
 );
 const adding = ref(false);
 const registering = ref(false);
+// Opened from a customer's request: the number is added for that workspace.
+const registerFor = ref<string | null>(null);
+onMounted(() => {
+    registerFor.value = new URLSearchParams(window.location.search).get(
+        'register',
+    );
+    registering.value = registerFor.value !== null;
+});
 type Row = (typeof props.numbers)[number];
 const removing = ref<Row | null>(null);
 const limiting = ref<Row | null>(null);
@@ -337,7 +345,10 @@ const confirmStop = () => {
                         v-if="manualCarriers.length"
                         variant="outline"
                         class="rounded-full"
-                        @click="registering = true"
+                        @click="
+                            registerFor = null;
+                            registering = true;
+                        "
                         ><Phone />Add one you have</Button
                     >
                     <Button class="rounded-full" @click="adding = true"
@@ -581,6 +592,7 @@ const confirmStop = () => {
             v-model:open="registering"
             :carriers="manualCarriers"
             :workspaces="workspaces"
+            :workspace="registerFor"
         />
         <BuyNumberModal
             v-model:open="adding"

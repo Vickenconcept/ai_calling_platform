@@ -26,7 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function () {
             // Provider webhooks: no session, no CSRF, rate limited. Signature is verified per provider.
-            Route::middleware('throttle:600,1')->group(base_path('routes/webhooks.php'));
+            Route::middleware('throttle:3000,1')->group(base_path('routes/webhooks.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

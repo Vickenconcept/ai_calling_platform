@@ -3,6 +3,7 @@ import { router } from '@inertiajs/vue3';
 import { Moon, Sun } from '@lucide/vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import CountrySelect from '@/components/calling/CountrySelect.vue';
+import CreditPill from '@/components/calling/CreditPill.vue';
 import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useAppearance } from '@/composables/useAppearance';
@@ -43,10 +44,11 @@ const saveCountry = (code: string) => {
             />
         </div>
         <div class="flex items-center gap-2">
+            <CreditPill />
             <CountrySelect
                 v-if="countries.length"
                 :model-value="country ?? ''"
-                class="w-36 sm:w-48"
+                class="hidden w-36 sm:block sm:w-48"
                 @update:model-value="saveCountry"
             />
             <Button

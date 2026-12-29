@@ -34,6 +34,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::post('numbers/search', [PhoneNumberController::class, 'search'])->name('numbers.search');
     Route::post('numbers/purchase', [PhoneNumberController::class, 'purchase'])->name('numbers.purchase');
     Route::post('numbers/request-own', [PhoneNumberController::class, 'requestOwn'])->middleware('throttle:5,1')->name('numbers.request-own');
+    Route::post('numbers/request-setup', [PhoneNumberController::class, 'requestSetup'])->middleware('throttle:5,1')->name('numbers.request-setup');
     Route::post('numbers/verify', [PhoneNumberController::class, 'verify'])->name('numbers.verify');
     Route::post('numbers/{number}/connect', [PhoneNumberController::class, 'connect'])->middleware('throttle:10,1')->name('numbers.connect');
     Route::put('numbers/{number}/answering', [PhoneNumberController::class, 'answering'])->middleware('throttle:20,1')->name('numbers.answering');

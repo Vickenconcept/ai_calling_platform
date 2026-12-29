@@ -2,11 +2,13 @@
 
 namespace App\Calling\Calls;
 
+use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Contracts\AcceptsDialIn;
 use App\Calling\Contracts\DialsIntoVoiceAgent;
 use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\CallHandle;
 use App\Calling\Data\CallRequest;
+use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Exceptions\ProviderException;
@@ -18,6 +20,7 @@ use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\CampaignContact;
 use App\Models\PhoneNumber;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Takes a queued Call and dials it through the tenant's voice agent provider.
@@ -29,21 +32,31 @@ class CallPlacer
         private readonly ProviderRegistry $registry,
         private readonly TenantContext $tenant,
         private readonly AgentPublisher $agents,
+        private readonly ComplianceGate $gate,
     ) {}
 
     /** @return bool true when the provider accepted the call */
     public function place(Call $call): bool
     {
+        // Two workers handed the same job must not both dial.
+        return (bool) Cache::lock("calling:dial:{$call->id}", 180)->get(fn () => $this->placeOnce($call));
+    }
+
+    private function placeOnce(Call $call): bool
+    {
         return $this->tenant->run($call->team_id, function () use ($call) {
-            $call = Call::query()->with(['agent', 'contact', 'practiceContact'])->find($call->id);
+            $call = Call::query()->with(['agent', 'contact', 'practiceContact', 'campaign', 'campaignContact'])->find($call->id);
             if (! $call || $call->status !== CallStatus::Queued->value || $call->provider_call_id) {
                 return false; // already dialed or cancelled: a retried job must not dial twice
             }
 
             $settings = CallingSetting::forTeam($call->team_id);
             if (config('calling.kill_switch') || $settings->kill_switch) {
-                $call->forceFill(['status' => CallStatus::Cancelled->value, 'error' => 'kill_switch', 'ended_at' => now()])->save();
+                $this->standDown($call, 'kill_switch');
 
+                return false;
+            }
+            if ($this->noLongerAllowed($call)) {
                 return false;
             }
 
@@ -80,6 +93,36 @@ class CallPlacer
 
             return true;
         });
+    }
+
+    /**
+     * A campaign call may have waited in the queue. The rules are asked again just before dialing, so nobody is
+     * called after the campaign was paused, they asked not to be, or calling hours ended.
+     */
+    private function noLongerAllowed(Call $call): bool
+    {
+        if ($call->is_test || ! $call->campaign || ! $call->campaignContact || ! $call->contact) {
+            return false;
+        }
+        $campaign = $call->campaign->setRelation('phoneNumber', PhoneNumber::withoutGlobalScopes()->where('e164', $call->from_number)->first());
+        $decision = $this->gate->check($campaign, $call->campaignContact, $call->contact, null, $call->id);
+        if ($decision->allowed()) {
+            return false;
+        }
+
+        $this->standDown($call, (string) $decision->reason, $decision->blocked());
+
+        return true;
+    }
+
+    /** Takes a waiting call back without dialing. The person keeps their place, unless they must never be called. */
+    private function standDown(Call $call, string $reason, bool $forGood = false): void
+    {
+        $call->forceFill(['status' => CallStatus::Cancelled->value, 'error' => $reason, 'ended_at' => now()])->save();
+
+        CampaignContact::withoutGlobalScopes()->whereKey($call->campaign_contact_id)->where('status', 'queued')->update($forGood
+            ? ['status' => 'skipped', 'skip_reason' => $reason]
+            : ['status' => 'pending', 'next_attempt_at' => now()->addMinutes(5)]);
     }
 
     /**
@@ -122,6 +165,13 @@ class CallPlacer
         $carrier->dialInto($request, $target);
 
         return new CallHandle($target->callId);
+    }
+
+    /** The service never said whether it dialed. It counts as an attempt, so the next one waits its usual time. */
+    public function markUnconfirmed(Call $call, string $reason): void
+    {
+        $call->forceFill(['error' => mb_substr($reason, 0, 300)])->save();
+        app(CallFinalizer::class)->finalize($call, CallOutcome::Failed);
     }
 
     /** Give up on a call that never reached the provider. The contact keeps its attempt and goes back to the queue. */

@@ -22,9 +22,6 @@ use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Campaign;
 use App\Models\PhoneNumber;
-use App\Models\Team;
-use App\Models\UsageEntry;
-use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -39,6 +36,7 @@ class NumberProvisioner
         private readonly ProviderRegistry $registry,
         private readonly NumberRouting $routing,
         private readonly Credits $credits,
+        private readonly NumberRentals $rentals,
     ) {}
 
     /**
@@ -91,14 +89,14 @@ class NumberProvisioner
             if (PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('e164', $e164)->exists()) {
                 throw new NumberSetupException('You already have that number.');
             }
-            if ($managed && ! $this->isPlatformTeam($teamId)) {
+            if ($managed && ! $this->rentals->isPlatformTeam($teamId)) {
                 $this->assertCanAfford($teamId, $fee + (int) $offer['setupCostCents']);
             }
 
             // Recorded before paying, so a lost reply can never leave a paid number unknown.
             $number = PhoneNumber::create([
                 'team_id' => $teamId, 'e164' => $e164, 'country' => $offer['country'], 'telephony_provider' => $carrierKey,
-                'source' => $managed ? 'managed' : 'purchased', 'monthly_cost_cents' => $fee, 'status' => 'ordering',
+                'source' => $managed ? 'managed' : 'purchased', 'monthly_cost_cents' => $fee, 'setup_cost_cents' => (int) $offer['setupCostCents'], 'status' => 'ordering',
             ]);
 
             try {
@@ -121,7 +119,7 @@ class NumberProvisioner
             }
 
             $number->update(['provider_number_id' => $bought->providerNumberId, 'status' => 'connecting']);
-            $this->charge($number, (int) $offer['setupCostCents']);
+            $this->rentals->start($number);
         } finally {
             $lock->release();
         }
@@ -154,8 +152,8 @@ class NumberProvisioner
             $id = $carrier->findNumberId($number->e164)
                 ?? throw new ProviderException('The carrier has not confirmed this order.');
             $number->update(['provider_number_id' => $id, 'status' => 'connecting']);
-            $this->charge($number);
         }
+        $this->rentals->start($number); // Charged once, even when the first try to charge was lost.
 
         $voice = $this->registry->voiceAgentFor($number->team_id, $voiceKey);
         if ($carrier instanceof DialsIntoVoiceAgent && $carrier->dialsIn()) {
@@ -275,25 +273,6 @@ class NumberProvisioner
         if (! config('calling.billing.allow_negative_balance') && $this->credits->balanceCents($teamId) < $cents) {
             throw new NumberSetupException('This number costs '.number_format($cents / 100, 2).' to start. Add credit first.');
         }
-    }
-
-    /** Setup fee and first month's rental, for numbers on the platform's carrier account. */
-    public function charge(PhoneNumber $number, int $setupCents = 0): void
-    {
-        $total = $number->monthly_cost_cents + $setupCents;
-        if ($number->source !== 'managed' || $total <= 0 || $this->isPlatformTeam($number->team_id)) {
-            return;
-        }
-        UsageEntry::withoutGlobalScopes()->create([
-            'team_id' => $number->team_id, 'type' => 'number_rental', 'quantity' => 1,
-            'amount_cents' => -$total, 'description' => "Number {$number->e164}, first month".($setupCents ? ' and setup' : ''),
-        ]);
-    }
-
-    /** The platform pays the carrier directly, so its administrators' workspaces need no credit for numbers. */
-    private function isPlatformTeam(int $teamId): bool
-    {
-        return (bool) Team::query()->find($teamId)?->members->contains(fn (User $user) => $user->isPlatformAdmin());
     }
 
     public function assertNotHeld(int $teamId, string $e164): void

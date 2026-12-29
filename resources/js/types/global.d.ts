@@ -20,6 +20,12 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            credit: {
+                cents: number;
+                minutes: number;
+                trial_days: number | null;
+                state: 'trial' | 'good' | 'low' | 'empty';
+            } | null;
             impersonating: boolean;
             sidebarOpen: boolean;
             currentTeam: Team | null;

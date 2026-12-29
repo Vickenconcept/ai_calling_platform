@@ -32,6 +32,8 @@ return [
                 'credentials' => [
                     'api_key' => env('ELEVENLABS_API_KEY'),
                     'webhook_secret' => env('ELEVENLABS_WEBHOOK_SECRET'),
+                    // Proves an incoming-call question really came from ElevenLabs. Put the same value in the agent's request header.
+                    'inbound_secret' => env('ELEVENLABS_INBOUND_SECRET'),
                 ],
                 'options' => [
                     'base_url' => env('ELEVENLABS_BASE_URL', 'https://api.elevenlabs.io'),

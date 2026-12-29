@@ -39,8 +39,11 @@ class PhoneNumberController extends Controller
 
         return Inertia::render('calling/PhoneNumbers', [
             'numbers' => PhoneNumber::query()->latest()->get(),
-            'sharedNumbers' => app(CallingNumbers::class)->shared($teamId)->map->only(['id', 'e164'])->values(),
+            // Only whether the platform's numbers are in use: a workspace never sees which numbers they are.
+            'usesPlatformNumbers' => app(CallingNumbers::class)->shared($teamId)->isNotEmpty(),
             'canGetOwn' => OwnNumberAccess::allowed($team, $request->user()),
+            // The country of a number the team was asked to set up and has not added yet.
+            'setupRequested' => $team->own_numbers_requested_at && isset($team->own_number_request['setup']) ? $team->own_number_request['country'] : null,
             'requestedOwn' => $team->own_numbers_requested_at !== null,
             'agents' => Agent::query()->where('status', 'published')->orderBy('name')->get(['id', 'name']),
             'carriers' => app(CarrierList::class)->for($teamId, $admin),
@@ -162,6 +165,21 @@ class PhoneNumberController extends Controller
         return back()->with('success', 'Request sent. We will switch it on for you.');
     }
 
+    /** A number in a country where none can be bought online is set up by the team, so it is asked for. */
+    public function requestSetup(Request $request)
+    {
+        abort_unless($this->canManage($request), 403);
+        $this->authorizeOwnNumbers($request);
+        $details = $request->validate([
+            'country' => ['required', 'string', 'size:2'],
+            'business' => ['required', 'string', 'max:191'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        OwnNumberAccess::requestSetup($request->attributes->get('team'), ['setup' => '1'] + $details);
+
+        return back()->with('success', 'Request sent. We will set the number up, and it will appear on this page.');
+    }
+
     private function authorizeOwnNumbers(Request $request): void
     {
         abort_unless(OwnNumberAccess::allowed($request->attributes->get('team'), $request->user()), 403, 'Private numbers are not switched on for this workspace.');
@@ -186,6 +204,8 @@ class PhoneNumberController extends Controller
         } catch (NumberSetupException $e) {
             return back()->with('error', $e->getMessage());
         } catch (UnsupportedOperation|ProviderNotConfigured $e) {
+            report($e); // The customer is only told it is unavailable; the admin is told why.
+
             return back()->with('error', CustomerMessage::for(request()->user(), $e));
         } catch (ProviderException $e) {
             report($e);

@@ -40,14 +40,14 @@ class PhoneNumberController extends Controller
     /**
      * List phone numbers
      *
-     * The workspace's own numbers, plus (in `shared_numbers`) the numbers it can call from without owning one. `can_get_own_number` says whether this person may buy a number.
+     * The workspace's own numbers, and (in `uses_platform_numbers`) whether it can call from the platform's lines without owning one. `can_get_own_number` says whether this person may buy a number.
      */
     public function index(Request $request, CallingNumbers $calling): AnonymousResourceCollection
     {
         $team = $request->attributes->get('team');
 
         return PhoneNumberResource::collection(PhoneNumber::query()->latest()->paginate(50))->additional([
-            'shared_numbers' => $calling->shared($team->id)->pluck('e164'),
+            'uses_platform_numbers' => $calling->shared($team->id)->isNotEmpty(),
             'can_get_own_number' => OwnNumberAccess::allowed($team, $request->user()),
             'own_number_requested' => $team->own_numbers_requested_at !== null,
         ]);
@@ -207,6 +207,7 @@ class PhoneNumberController extends Controller
         } catch (NumberSetupException $e) {
             $message = $e->getMessage();
         } catch (UnsupportedOperation|ProviderNotConfigured $e) {
+            report($e); // The customer is only told it is unavailable; the admin is told why.
             $message = CustomerMessage::for(request()->user(), $e);
         } catch (ProviderException $e) {
             report($e);

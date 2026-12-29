@@ -376,4 +376,40 @@ class ElevenLabsVoiceTest extends TestCase
         $this->actingAs($admin)->get('/admin/services')->assertOk()->assertInertia(fn ($page) => $page
             ->where('missingStarterVoices', ['Nigerian English (male)']));
     }
+
+    public function test_an_incoming_call_question_must_carry_the_secret_and_is_answered_with_what_we_know(): void
+    {
+        config([
+            'calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => 'xi-test', 'inbound_secret' => 's3cret'],
+        ]);
+        $body = ['caller_id' => '+2348022222222', 'called_number' => '+2347080629725', 'agent_id' => 'agent_1', 'conversation_id' => 'conv_1', 'call_sid' => 'sid_1'];
+
+        $this->postJson('/webhooks/voice/elevenlabs/inbound', $body)->assertUnauthorized();
+        $this->postJson('/webhooks/voice/elevenlabs/inbound', $body, ['X-Inbound-Secret' => 'wrong'])->assertUnauthorized();
+        $this->postJson('/webhooks/voice/elevenlabs/inbound', ['caller_id' => '+2348022222222'], ['X-Inbound-Secret' => 's3cret'])->assertStatus(422);
+
+        $this->postJson('/webhooks/voice/elevenlabs/inbound', $body, ['X-Inbound-Secret' => 's3cret'])->assertOk()
+            ->assertJsonPath('type', 'conversation_initiation_client_data')
+            ->assertJsonPath('dynamic_variables.caller_context', '');
+
+        $this->assertSame(['conv_1', '+2348022222222', '+2347080629725'], array_values($this->provider()->parseInboundRequest($body)));
+    }
+
+    public function test_an_agent_only_asks_for_caller_details_once_the_address_and_secret_are_known(): void
+    {
+        Http::fake(['api.elevenlabs.io/v1/convai/agents/create' => Http::response(['agent_id' => 'agent_1'])]);
+        $spec = new AgentSpec('Ada', 'You are Ada.', new ResolvedVoice('us', 'voice_9', 'en-US', 'native'), 'Hi', 'normal');
+
+        $this->provider()->upsertAgent($spec);
+        Http::assertSent(fn (Request $r) => ! isset($r['platform_settings']['overrides']));
+
+        config([
+            'calling.webhook_base_url' => 'https://calls.example.test',
+            'calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => 'xi-test', 'inbound_secret' => 's3cret'],
+        ]);
+        $this->provider()->upsertAgent($spec);
+        Http::assertSent(fn (Request $r) => ($r['platform_settings']['overrides']['enable_conversation_initiation_client_data_from_webhook'] ?? false) === true
+            && $r['platform_settings']['workspace_overrides']['conversation_initiation_client_data_webhook']['url'] === 'https://calls.example.test/webhooks/voice/elevenlabs/inbound'
+            && $r['platform_settings']['workspace_overrides']['conversation_initiation_client_data_webhook']['request_headers']['X-Inbound-Secret'] === 's3cret');
+    }
 }

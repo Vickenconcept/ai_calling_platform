@@ -50,7 +50,7 @@ const props = defineProps<{
     agents: { id: number; name: string }[];
     numbers: {
         id: number;
-        e164: string;
+        e164: string | null;
         label: string | null;
         shared: boolean;
     }[];
@@ -210,7 +210,7 @@ const numberOptions = computed(() => [
     { value: 'auto', label: 'Automatic' },
     ...props.numbers.map((n) => ({
         value: String(n.id),
-        label: n.label ? `${n.label} (${n.e164})` : n.e164,
+        label: n.label ? `${n.label} (${n.e164})` : (n.e164 ?? ''),
     })),
 ]);
 const toggleDay = (n: number) =>

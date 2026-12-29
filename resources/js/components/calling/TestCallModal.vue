@@ -36,7 +36,8 @@ const props = defineProps<{
     savedNumber: string | null;
     numbers: {
         id: number;
-        e164: string;
+        /** Null for a shared number, which only the admin is told. */
+        e164: string | null;
         label: string | null;
         shared?: boolean;
     }[];
@@ -276,7 +277,9 @@ const errors = computed(() => ({
                         { value: 'auto', label: 'Pick the best number for me' },
                         ...numbers.map((n) => ({
                             value: String(n.id),
-                            label: n.label ? `${n.label} (${n.e164})` : n.e164,
+                            label: n.label
+                                ? `${n.label} (${n.e164})`
+                                : (n.e164 ?? ''),
                         })),
                     ]"
                 />
