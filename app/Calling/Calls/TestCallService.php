@@ -40,9 +40,12 @@ class TestCallService
         if (config('calling.kill_switch') || $settings->kill_switch) {
             throw new TestCallRefused('Calling is switched off.');
         }
-        // A finished free trial ends the free test calls too.
-        if (app(Trial::class)->status($teamId) !== null && ! app(Credits::class)->hasCredit($teamId)) {
-            throw new TestCallRefused('Your free trial has ended. Ask us to add credit to keep calling.');
+        if (! app(Credits::class)->hasCredit($teamId)) {
+            if (app(Trial::class)->status($teamId) !== null) {
+                throw new TestCallRefused('Your free trial has ended. Add credit in Billing to keep calling.');
+            }
+
+            throw new TestCallRefused('You have no credit left. Add credit in Billing to keep calling.');
         }
         if (! $settings->test_number || ! $settings->test_number_confirmed_at) {
             throw new TestCallRefused('Save and confirm your own phone number before placing a test call.');

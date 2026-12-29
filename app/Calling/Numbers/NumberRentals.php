@@ -6,7 +6,6 @@ use App\Calling\Billing\Credits;
 use App\Models\PhoneNumber;
 use App\Models\Team;
 use App\Models\UsageEntry;
-use App\Models\User;
 use App\Notifications\NumberRentOverdue;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -62,7 +61,7 @@ class NumberRentals
                 return false; // another worker was here first
             }
 
-            $affordable = config('calling.billing.allow_negative_balance') || $this->isPlatformTeam($locked->team_id)
+            $affordable = config('calling.billing.allow_negative_balance') || $this->credits->isPlatformTeam($locked->team_id)
                 || $this->credits->balanceCents($locked->team_id) >= $locked->monthly_cost_cents;
             if (! $affordable) {
                 $first = $locked->rent_overdue_since === null;
@@ -84,15 +83,9 @@ class NumberRentals
         }
     }
 
-    /** The platform pays the carrier directly, so its administrators' workspaces need no credit for numbers. */
-    public function isPlatformTeam(int $teamId): bool
-    {
-        return (bool) Team::query()->find($teamId)?->members->contains(fn (User $user) => $user->isPlatformAdmin());
-    }
-
     private function charge(PhoneNumber $number, int $cents, string $what): void
     {
-        if ($this->isPlatformTeam($number->team_id)) {
+        if ($this->credits->isPlatformTeam($number->team_id)) {
             return;
         }
         UsageEntry::withoutGlobalScopes()->create([

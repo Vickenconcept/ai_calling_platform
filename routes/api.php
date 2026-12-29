@@ -58,6 +58,7 @@ Route::name('api.')->group(function () {
                 Route::post('contacts/import', [ContactController::class, 'import'])->name('contacts.import');
                 Route::get('contacts/{contact}', [ContactController::class, 'show'])->name('contacts.show');
                 Route::put('contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
+                Route::delete('contacts/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
                 Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
                 Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 

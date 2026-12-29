@@ -195,7 +195,8 @@ return [
     'billing' => [
         // Price charged per started minute, in cents. Placeholder until real provider costs are known.
         'price_cents_per_minute' => (int) env('CALLING_PRICE_CENTS_PER_MINUTE', 15),
-        'allow_negative_balance' => (bool) env('CALLING_ALLOW_NEGATIVE_BALANCE', false),
+        // Nobody calls or gets a number without credit. Not a server setting, so it cannot be left on by mistake.
+        'allow_negative_balance' => false,
     ],
 
     /*

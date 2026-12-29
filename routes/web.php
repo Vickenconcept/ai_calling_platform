@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AnalysisController;
 use App\Http\Controllers\Admin\CallMonitorController;
 use App\Http\Controllers\Admin\FailureController;
+use App\Http\Controllers\Admin\GuideController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\NumberController;
 use App\Http\Controllers\Admin\ServiceController;
@@ -50,6 +51,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
     Route::put('calls/workspaces/{team:id}/pause', [CallMonitorController::class, 'pause'])->name('calls.pause');
     Route::post('calls/chat', [CallMonitorController::class, 'ask'])->middleware('throttle:15,1')->name('calls.chat');
     Route::delete('calls/chat', [CallMonitorController::class, 'clear'])->name('calls.chat.clear');
+    Route::get('guide', GuideController::class)->name('guide');
     Route::get('errors', [FailureController::class, 'index'])->name('errors');
     Route::put('errors/{failure}', [FailureController::class, 'resolve'])->name('errors.resolve');
     Route::post('workspaces/{team:id}/credit', [AdminController::class, 'credit'])->name('credit');

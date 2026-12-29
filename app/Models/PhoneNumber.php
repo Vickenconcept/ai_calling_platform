@@ -14,7 +14,7 @@ class PhoneNumber extends Model
 
     protected function casts(): array
     {
-        return ['shared' => 'boolean', 'rent_paid_until' => 'datetime', 'rent_overdue_since' => 'datetime'];
+        return ['shared' => 'boolean', 'answering_paused' => 'boolean', 'rent_paid_until' => 'datetime', 'rent_overdue_since' => 'datetime'];
     }
 
     public function isActive(): bool

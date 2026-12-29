@@ -2,6 +2,7 @@
 
 namespace App\Calling\Calls;
 
+use App\Calling\Billing\Credits;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Contracts\AcceptsDialIn;
 use App\Calling\Contracts\DialsIntoVoiceAgent;
@@ -34,6 +35,7 @@ class CallPlacer
         private readonly TenantContext $tenant,
         private readonly AgentPublisher $agents,
         private readonly ComplianceGate $gate,
+        private readonly Credits $credits,
     ) {}
 
     /** @return bool true when the provider accepted the call */
@@ -85,7 +87,8 @@ class CallPlacer
                     'caller_context' => $call->is_test ? '' : ConversationMemory::about($call->team_id, $call->contact_id, $call->id),
                 ]),
                 metadata: ['call_id' => $call->id, 'team_id' => $call->team_id, 'test' => $call->is_test],
-                maxCallSeconds: $call->campaign?->max_call_seconds ?? 180,
+                // A call never runs far past what is left to pay for it.
+                maxCallSeconds: min(array_filter([$call->campaign?->max_call_seconds ?? 180, $this->credits->affordableSeconds($call->team_id, $call->id)])),
             );
 
             $handle = $this->dial($voice, $request);

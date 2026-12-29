@@ -91,7 +91,7 @@ class NumberProvisioner
             if (PhoneNumber::withoutGlobalScopes()->where('team_id', $teamId)->where('e164', $e164)->exists()) {
                 throw new NumberSetupException('You already have that number.');
             }
-            if ($managed && ! $this->rentals->isPlatformTeam($teamId)) {
+            if ($managed && ! $this->credits->isPlatformTeam($teamId)) {
                 $this->assertCanAfford($teamId, $fee + (int) $offer['setupCostCents']);
             }
 
@@ -258,7 +258,7 @@ class NumberProvisioner
 
         $this->registry->voiceAgentFor($number->team_id, $number->voice_provider)
             ->setInboundAgent($number->e164, $agent ? new AgentRef((string) $agentId) : null);
-        $number->update(['inbound_agent_id' => $agent?->id]);
+        $number->update(['inbound_agent_id' => $agent?->id, 'answering_paused' => false]);
     }
 
     /** Disconnects, and gives back a number bought through the app so it stops being billed. */

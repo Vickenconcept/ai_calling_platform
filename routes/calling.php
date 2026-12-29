@@ -43,6 +43,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('contacts', [ContactController::class, 'index'])->name('contacts.index');
     Route::post('contacts', [ContactController::class, 'store'])->name('contacts.store');
     Route::post('contacts/import', [ContactController::class, 'import'])->name('contacts.import');
+    Route::delete('contacts/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
     Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
     Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 

@@ -5,6 +5,7 @@ namespace App\Calling\Billing;
 use App\Models\Team;
 use App\Models\UsageEntry;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The free trial a new account gets: calls cost it nothing until the date passes or, when the admin
@@ -15,12 +16,26 @@ class Trial
     /** The usage entry a free minute is recorded under. */
     public const USAGE = 'trial_minutes';
 
-    public function start(Team $team): void
+    /** One trial per person: a deleted account made again, or the same mailbox written another way, gets no second one. */
+    public function start(Team $team, ?string $email = null): void
     {
         $days = (int) config('calling.trial.days');
-        if ($days > 0) {
+        $first = $email === null || DB::table('trial_claims')->insertOrIgnore(['email_hash' => self::fingerprint($email), 'created_at' => now()]) > 0;
+        if ($days > 0 && $first) {
             $team->forceFill(['trial_ends_at' => now()->addDays($days)])->save();
         }
+    }
+
+    /** The same for every way of writing one mailbox: name+anything@, and dots in a Gmail address. */
+    public static function fingerprint(string $email): string
+    {
+        [$name, $domain] = array_pad(explode('@', strtolower(trim($email)), 2), 2, '');
+        $name = explode('+', $name)[0];
+        if (in_array($domain, ['gmail.com', 'googlemail.com'], true)) {
+            [$name, $domain] = [str_replace('.', '', $name), 'gmail.com'];
+        }
+
+        return hash('sha256', $name.'@'.$domain);
     }
 
     /** Adds days to what is left, or starts again from today when it already ran out. */

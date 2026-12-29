@@ -2,12 +2,12 @@
 
 namespace App\Calling\Inbound;
 
+use App\Calling\Numbers\AnsweringGuard;
 use App\Calling\Support\PhoneRegions;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Contact;
 use App\Models\PhoneNumber;
-use App\Models\Team;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class InboundRouter
 {
+    public function __construct(private readonly AnsweringGuard $answering) {}
+
     public function route(string $to, string $from): ?InboundRoute
     {
         $number = PhoneNumber::withoutGlobalScopes()->where('e164', $to)->where('status', 'active')->first();
@@ -26,13 +28,13 @@ class InboundRouter
         $caller = PhoneRegions::normalize($from, $number->country) ?? $from;
 
         if (! $number->shared) {
-            return Team::query()->mayCall()->whereKey($number->team_id)->exists() ? $this->own($number, $caller) : null;
+            return $this->answering->mayAnswer($number->team_id) ? $this->own($number, $caller) : null;
         }
 
         // Only the business that called most recently counts. If it has since deleted or unpublished its agent,
         // the caller is not handed to an older business: they get the same answer as a stranger.
         $earlier = $this->latestCallTo($number, $caller);
-        if ($earlier?->agent && $earlier->agent->status === 'published' && Team::query()->mayCall()->whereKey($earlier->team_id)->exists()) {
+        if ($earlier?->agent && $earlier->agent->status === 'published' && $this->answering->mayAnswer($earlier->team_id)) {
             return new InboundRoute($earlier->team_id, $earlier->agent, $earlier->contact ?? $this->contact($earlier->team_id, $caller), $earlier, InboundRoute::RECENT_CALL);
         }
 

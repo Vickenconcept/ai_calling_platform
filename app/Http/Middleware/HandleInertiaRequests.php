@@ -73,7 +73,8 @@ class HandleInertiaRequests extends Middleware
     /** @return array{cents: int, minutes: int, trial_days: int|null, state: string} */
     private function credit(int $teamId): array
     {
-        $cents = app(Credits::class)->balanceCents($teamId);
+        $credits = app(Credits::class);
+        $cents = $credits->balanceCents($teamId);
         $price = max(1, (int) config('calling.billing.price_cents_per_minute'));
         $trial = app(Trial::class)->status($teamId);
         $onTrial = (bool) ($trial['active'] ?? false);
@@ -83,6 +84,7 @@ class HandleInertiaRequests extends Middleware
             'minutes' => max(0, intdiv($cents, $price)),
             'trial_days' => $onTrial ? $trial['days_left'] : null,
             'state' => match (true) {
+                $credits->isPlatformTeam($teamId) => 'platform',
                 $onTrial => 'trial',
                 $cents <= 0 => 'empty',
                 $cents < $price * 20 => 'low',

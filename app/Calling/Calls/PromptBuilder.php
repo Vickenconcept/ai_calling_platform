@@ -16,6 +16,7 @@ class PromptBuilder
             'Objective: '.($agent->objective ?: 'Have a short, friendly conversation and find out whether the person is interested.'),
             "Tone: {$agent->personality}. Keep every turn short, natural and spoken (no lists, no markdown).",
             'Always say you are an AI assistant if asked. If the person asks to stop being called, apologise, confirm you will remove them, and end the call.',
+            'If you do not know something, say so and say that someone from the team will get back to them. Never guess, and never make up a price, a date, a policy or a promise.',
         ];
 
         if ($languageNote) {

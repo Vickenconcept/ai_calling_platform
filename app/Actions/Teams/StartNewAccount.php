@@ -14,6 +14,6 @@ class StartNewAccount
     {
         $team = $this->createTeam->handle($user, $user->name."'s Team", isPersonal: true);
         $team->forceFill(['needs_setup' => true])->save();
-        $this->trial->start($team);
+        $this->trial->start($team, $user->email);
     }
 }

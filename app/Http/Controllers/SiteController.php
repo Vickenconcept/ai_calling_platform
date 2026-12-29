@@ -15,6 +15,7 @@ class SiteController extends Controller
             'trial' => ['days' => (int) config('calling.trial.days'), 'minutes' => (int) config('calling.trial.minutes')],
             'pricePerMinuteCents' => (int) config('calling.billing.price_cents_per_minute'),
             'payWith' => array_column($payments->available(), 'label'),
+            'supportEmail' => config('calling.company.email'),
             'industries' => array_values(array_column(array_diff_key(config('industries'), ['general' => true]), 'label')),
         ]);
     }

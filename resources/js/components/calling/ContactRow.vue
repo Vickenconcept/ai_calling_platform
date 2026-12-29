@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { Ban, ShieldCheck } from '@lucide/vue';
+import { Ban, ShieldCheck, Trash2 } from '@lucide/vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,13 @@ const dnc = (c: Contact) =>
         {},
         { preserveScroll: true },
     );
+const remove = (c: Contact) =>
+    confirm(
+        `Delete ${c.name ?? c.phone_e164}? They leave every list and campaign. Past calls stay.`,
+    ) &&
+    router.delete(teamUrl(`/calling/contacts/${c.id}`), {
+        preserveScroll: true,
+    });
 const consent = (c: Contact) =>
     router.post(
         teamUrl(`/calling/contacts/${c.id}/consent`),
@@ -79,12 +86,11 @@ const consent = (c: Contact) =>
                 contact.do_not_call ? 'do not call' : contact.consent_status
             "
         />
-        <div
-            v-if="!contact.do_not_call"
-            class="flex w-full gap-1 pl-13 sm:w-auto sm:pl-0"
-        >
+        <div class="flex w-full gap-1 pl-13 sm:w-auto sm:pl-0">
             <Button
-                v-if="contact.consent_status !== 'granted'"
+                v-if="
+                    !contact.do_not_call && contact.consent_status !== 'granted'
+                "
                 size="sm"
                 variant="outline"
                 class="rounded-full"
@@ -93,12 +99,21 @@ const consent = (c: Contact) =>
                 ><ShieldCheck />They agreed</Button
             >
             <Button
+                v-if="!contact.do_not_call"
                 size="sm"
                 variant="ghost"
                 class="rounded-full text-muted-foreground"
                 @click="dnc(contact)"
                 ><Ban />Do not call</Button
             >
+            <Button
+                size="icon-sm"
+                variant="ghost"
+                class="rounded-full text-muted-foreground"
+                :aria-label="`Delete ${contact.name ?? contact.phone_e164}`"
+                @click="remove(contact)"
+                ><Trash2
+            /></Button>
         </div>
     </li>
 </template>

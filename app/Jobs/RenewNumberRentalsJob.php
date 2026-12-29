@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Calling\Numbers\AnsweringGuard;
 use App\Calling\Numbers\NumberRentals;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -18,8 +19,9 @@ class RenewNumberRentalsJob implements ShouldBeUnique, ShouldQueue
         $this->onQueue(config('calling.queues.billing'));
     }
 
-    public function handle(NumberRentals $rentals): void
+    public function handle(NumberRentals $rentals, AnsweringGuard $answering): void
     {
         $rentals->renewDue();
+        $answering->sync();
     }
 }

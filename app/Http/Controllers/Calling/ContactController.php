@@ -6,6 +6,7 @@ use App\Calling\Campaigns\ContactImporter;
 use App\Calling\Campaigns\ContactLists;
 use App\Calling\Enums\ConsentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Call;
 use App\Models\Contact;
 use App\Models\ContactList;
 use App\Models\Suppression;
@@ -71,8 +72,23 @@ class ContactController extends Controller
         $list = $lists->choose($request->integer('list_id') ?: null, $request->input('new_list'));
         $result = $importer->import($request->attributes->get('team')->id, (string) file_get_contents($request->file('file')->getRealPath()), 'csv', null, $list?->id);
 
+        if (! $result['created'] && ! $result['updated']) {
+            return back()->with('error', 'Nobody was added. '.($result['errors'][0] ?? 'The file has no rows.'))->with('import_errors', array_slice($result['errors'], 0, 10));
+        }
+
         return back()->with('success', "{$result['created']} added, {$result['updated']} updated, {$result['invalid']} invalid".($list ? ", all valid ones put in \"{$list->name}\"." : '.'))
             ->with('import_errors', array_slice($result['errors'], 0, 10));
+    }
+
+    /** Removes the person and their place in campaigns. Past calls stay, and so does a request never to be called. */
+    public function destroy(Contact $contact)
+    {
+        if (Call::query()->active()->where('contact_id', $contact->id)->exists()) {
+            return back()->with('error', 'They are on a call right now. Try again when it ends.');
+        }
+        $contact->delete();
+
+        return back()->with('success', 'Contact deleted.');
     }
 
     public function doNotCall(Contact $contact)

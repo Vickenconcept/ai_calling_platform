@@ -24,6 +24,8 @@ const props = defineProps<{
     }[];
     limits: { min: number; max: number };
     balanceCents: number;
+    isPlatform: boolean;
+    supportEmail: string | null;
     pricePerMinuteCents: number;
     month: { calls: number; minutes: number; spentCents: number };
     entries: {
@@ -93,8 +95,25 @@ const pay = () =>
                 :hint="`${money(month.spentCents)} spent`"
             />
         </div>
+        <div v-if="isPlatform" class="flex gap-3 surface p-5">
+            <span
+                class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+                ><Wallet class="size-5"
+            /></span>
+            <div>
+                <h2 class="font-semibold">This is your own workspace</h2>
+                <p class="mt-1 max-w-2xl text-sm text-muted-foreground">
+                    It calls without credit, because you pay the services
+                    directly. Customers see a form here to buy credit by card{{
+                        gateways.length
+                            ? '. You can see it by signing in as one of them.'
+                            : ', but not yet: PAYSTACK_SECRET_KEY is missing from the server settings.'
+                    }}
+                </p>
+            </div>
+        </div>
         <form
-            v-if="gateways.length"
+            v-else-if="gateways.length"
             class="grid gap-4 surface p-5"
             @submit.prevent="pay"
         >
@@ -183,16 +202,32 @@ const pay = () =>
                 >
             </div>
         </form>
-        <div v-else-if="balanceCents <= 0" class="flex gap-3 surface p-5">
+        <div v-else class="flex gap-3 surface p-5">
             <span
                 class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"
                 ><Wallet class="size-5"
             /></span>
             <div>
-                <h2 class="font-semibold">Your balance is empty</h2>
+                <h2 class="font-semibold">
+                    {{
+                        balanceCents <= 0
+                            ? 'Your balance is empty'
+                            : 'Need more credit?'
+                    }}
+                </h2>
                 <p class="mt-1 text-sm text-muted-foreground">
-                    Ask us to add credit to your account. It shows here as soon
-                    as it is added.
+                    Paying by card is not switched on yet.
+                    <template v-if="supportEmail">
+                        Write to
+                        <a
+                            :href="`mailto:${supportEmail}?subject=Add credit`"
+                            class="font-medium text-primary underline underline-offset-4"
+                            >{{ supportEmail }}</a
+                        >
+                        and we add it for you.
+                    </template>
+                    <template v-else>Ask us and we add it for you.</template>
+                    It shows here straight away.
                 </p>
             </div>
         </div>

@@ -130,7 +130,11 @@ const remove = () =>
     ) && router.delete(base());
 const amounts = ref<Record<number, string>>({});
 const addCredit = (id: number, name: string) =>
-    confirm(`Add $${amounts.value[id]} to ${name}?`) &&
+    confirm(
+        Number(amounts.value[id]) < 0
+            ? `Take $${Math.abs(Number(amounts.value[id]))} back from ${name}?`
+            : `Add $${amounts.value[id]} to ${name}?`,
+    ) &&
     router.post(
         `/admin/workspaces/${id}/credit`,
         { amount: amounts.value[id] },
@@ -264,13 +268,15 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                             v-model="amounts[w.id]"
                             type="number"
                             step="0.01"
-                            min="0.01"
+                            title="Use a minus to take credit back"
                             placeholder="Amount in $"
                             class="w-36"
                         />
-                        <Button type="submit" :disabled="!amounts[w.id]"
-                            >Add credit</Button
-                        >
+                        <Button type="submit" :disabled="!amounts[w.id]">{{
+                            Number(amounts[w.id]) < 0
+                                ? 'Take back'
+                                : 'Add credit'
+                        }}</Button>
                     </form>
 
                     <div

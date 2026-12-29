@@ -50,6 +50,7 @@ class SharedNumbersTest extends TestCase
     {
         [, $platform] = $this->tenant();
         [, $customer] = $this->tenant();
+        $this->grantCredit($customer);
         $shared = $this->number($platform, ['shared' => true]);
         $agent = $this->agent($customer);
         CallingSetting::forTeam($customer->id)->forceFill(['test_number' => '+2348022222222', 'test_number_confirmed_at' => now()])->save();

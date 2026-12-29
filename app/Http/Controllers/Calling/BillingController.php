@@ -22,6 +22,9 @@ class BillingController extends Controller
         return Inertia::render('calling/Billing', [
             'balanceCents' => $credits->balanceCents($teamId),
             'gateways' => $payments->available(),
+            // The platform's own workspaces pay the services directly, so they never need credit.
+            'isPlatform' => $credits->isPlatformTeam($teamId),
+            'supportEmail' => config('calling.company.email'),
             'limits' => ['min' => PaymentController::MIN, 'max' => PaymentController::MAX],
             'pricePerMinuteCents' => (int) config('calling.billing.price_cents_per_minute'),
             'month' => [

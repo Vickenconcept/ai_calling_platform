@@ -10,6 +10,7 @@ use App\Calling\Payments\Payments;
 use App\Calling\Registry\ProviderRegistry;
 use App\Calling\Support\PlatformSettings;
 use App\Http\Controllers\Controller;
+use App\Jobs\RenewNumberRentalsJob;
 use App\Models\CallingSetting;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
@@ -115,10 +116,17 @@ class AdminController extends Controller
     public function credit(Request $request, Team $team, Credits $credits): RedirectResponse
     {
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:100000'],
+            'amount' => ['required', 'numeric', 'between:-100000,100000', 'not_in:0'],
             'note' => ['nullable', 'string', 'max:120'],
         ]);
-        $credits->grant($team->id, (int) round($data['amount'] * 100), ($data['note'] ?? null) ?: "Added by {$request->user()->email}");
+        $cents = (int) round($data['amount'] * 100);
+        if ($cents < 0) {
+            $credits->remove($team->id, $cents, ($data['note'] ?? null) ?: 'Correction');
+
+            return back()->with('success', "Credit taken back from {$team->name}.");
+        }
+        $credits->grant($team->id, $cents, ($data['note'] ?? null) ?: 'Credit added for you');
+        rescue(fn () => RenewNumberRentalsJob::dispatch());
 
         return back()->with('success', "Credit added to {$team->name}.");
     }

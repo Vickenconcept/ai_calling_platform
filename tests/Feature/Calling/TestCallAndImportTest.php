@@ -28,6 +28,7 @@ class TestCallAndImportTest extends TestCase
         [$user, $team] = $this->tenant();
         $agent = $this->agent($team);
         $this->number($team);
+        $this->grantCredit($team);
         CallingSetting::forTeam($team->id)->update(['country' => 'NG']);
 
         return [$user, $team, $agent];
@@ -172,6 +173,7 @@ class TestCallAndImportTest extends TestCase
         Queue::fake();
         [$user, $team] = $this->tenant();
         $agent = $this->agent($team);
+        $this->grantCredit($team);
         $this->number($team);
         $second = $this->number($team, ['e164' => '+14155550122']);
         $contact = $this->contact($team);

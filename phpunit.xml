@@ -23,7 +23,6 @@
         <env name="ADMIN_EMAIL" value="" force="true"/>
         <env name="CALLING_VOICE_PROVIDER" value="fake" force="true"/>
         <env name="CALLING_TELEPHONY_PROVIDER" value="fake" force="true"/>
-        <env name="CALLING_ALLOW_NEGATIVE_BALANCE" value="false" force="true"/>
         <env name="CALLING_WEBHOOK_BASE_URL" value="" force="true"/>
         <env name="RETELL_API_KEY" value="" force="true"/>
         <env name="ELEVENLABS_API_KEY" value="" force="true"/>

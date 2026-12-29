@@ -1,5 +1,7 @@
 # Architecture
 
+How the app works for the people who use and run it is in `docs/guide`, also shown on the admin's Guide page.
+
 This is a **modular Laravel monolith** with the seams of a set of services. It is **not yet split into
 separate deployables**. That is a deliberate first step, explained below, and the document is honest about
 which protections exist today and which only become real once a module is actually pulled out.

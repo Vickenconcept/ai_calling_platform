@@ -38,7 +38,7 @@ class PageQueryCountTest extends TestCase
         $pages = [
             ...array_map(fn ($p) => [$user, "/{$team->slug}/{$p}", null], $mine),
             ...array_map(fn ($p) => [null, "/api/v1/workspaces/{$team->slug}/{$p}", $token], $api),
-            ...array_map(fn ($p) => [$admin, "/admin{$p}", null], ['', '/analysis', '/calls', '/errors', '/numbers', '/services', '/users']),
+            ...array_map(fn ($p) => [$admin, "/admin{$p}", null], ['', '/guide', '/analysis', '/calls', '/errors', '/numbers', '/services', '/users']),
         ];
 
         $before = array_map($this->questions(...), $pages);

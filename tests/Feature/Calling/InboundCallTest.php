@@ -93,6 +93,7 @@ class InboundCallTest extends TestCase
 
     private function answeredNumber($user, $team): PhoneNumber
     {
+        $this->grantCredit($team);
         $agent = $this->agent($team);
         $agent->forceFill(['voice_provider' => 'fake', 'provider_agent_id' => 'fake-agent'])->save();
         $number = $this->number($team);

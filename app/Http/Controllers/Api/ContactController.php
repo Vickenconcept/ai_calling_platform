@@ -8,6 +8,7 @@ use App\Calling\Enums\ConsentStatus;
 use App\Calling\Support\PhoneRegions;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ContactResource;
+use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Contact;
 use Dedoc\Scramble\Attributes\Group;
@@ -117,6 +118,21 @@ class ContactController extends Controller
         $result = $importer->import($request->attributes->get('team')->id, (string) file_get_contents($request->file('file')->getRealPath()), 'csv', null, $list?->id);
 
         return response()->json(['created' => $result['created'], 'updated' => $result['updated'], 'invalid' => $result['invalid'], 'errors' => array_slice($result['errors'], 0, 10)]);
+    }
+
+    /**
+     * Delete a contact
+     *
+     * Removes the person and their place in campaigns. Past calls stay in the history, and a number on the do-not-call list stays blocked. Answers `422` while they are on a call.
+     */
+    public function destroy(Contact $contact): JsonResponse
+    {
+        if (Call::query()->active()->where('contact_id', $contact->id)->exists()) {
+            throw ValidationException::withMessages(['contact' => 'They are on a call right now. Try again when it ends.']);
+        }
+        $contact->delete();
+
+        return response()->json(status: 204);
     }
 
     /**

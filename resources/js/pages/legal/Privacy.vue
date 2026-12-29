@@ -81,7 +81,7 @@ defineProps<{ company: string; email: string | null }>();
                 service receive only what their part needs:
             </p>
             <ul>
-                <li>Voice AI: Retell AI.</li>
+                <li>Voice AI: Retell AI, ElevenLabs and SignalWire.</li>
                 <li>
                     Phone carriers that connect calls and supply numbers, such
                     as Zernio, SignalWire and Africa's Talking.

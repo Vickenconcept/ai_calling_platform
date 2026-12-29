@@ -67,6 +67,7 @@ export function useCallingNav() {
         },
         { label: 'Calls', href: '/admin/calls', match: '/admin/calls' },
         { label: 'Errors', href: '/admin/errors', match: '/admin/errors' },
+        { label: 'Guide', href: '/admin/guide', match: '/admin/guide' },
     ];
 
     const isActive = (...matches: string[]) =>

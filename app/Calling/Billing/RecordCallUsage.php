@@ -17,9 +17,8 @@ class RecordCallUsage implements OutboxHandler
         }
         // Inside the free trial a call costs nothing; its minutes, test calls included, count against the free ones.
         $free = app(Trial::class)->covers((int) $call->team_id, $call->created_at);
-        if ($call->is_test && ! $free) {
-            return;
-        }
+        // Outside it every call costs us money, so test calls are charged like any other. Our own workspaces pay nothing.
+        $costless = $free || app(Credits::class)->isPlatformTeam((int) $call->team_id);
 
         $minutes = (int) ceil($call->duration_seconds / 60); // billed per started minute
         UsageEntry::withoutGlobalScopes()->firstOrCreate(
@@ -27,9 +26,13 @@ class RecordCallUsage implements OutboxHandler
             [
                 'team_id' => $call->team_id,
                 'quantity' => $minutes,
-                'amount_cents' => $free ? 0 : -$minutes * (int) config('calling.billing.price_cents_per_minute'),
+                'amount_cents' => $costless ? 0 : -$minutes * (int) config('calling.billing.price_cents_per_minute'),
                 'provider_cost_cents' => (int) $call->provider_cost_cents,
-                'description' => ($free ? 'Free trial call to ' : 'Call to ').$call->to_number,
+                'description' => ($free ? 'Free trial call to ' : match (true) {
+                    $call->is_test => 'Test call to ',
+                    $call->direction === 'inbound' => 'Call from ',
+                    default => 'Call to ',
+                }).$call->to_number,
             ],
         );
     }

@@ -20,6 +20,10 @@ const detail = computed(() => {
         return '';
     }
 
+    if (c.state === 'platform') {
+        return 'your platform account';
+    }
+
     if (c.state === 'trial') {
         return `free trial, ${c.trial_days} ${c.trial_days === 1 ? 'day' : 'days'} left`;
     }
@@ -31,6 +35,7 @@ const detail = computed(() => {
 const tone = computed(
     () =>
         ({
+            platform: 'bg-primary/15 text-primary',
             trial: 'bg-sky-500/15 text-sky-600 dark:text-sky-300',
             good: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
             low: 'bg-amber-500/20 text-amber-600 dark:text-amber-300',

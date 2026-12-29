@@ -48,6 +48,7 @@ class InboundRoutingTest extends TestCase
     private function businessThatCalled(string $business, string $remoteAgent, array $callAttrs = []): Call
     {
         [, $team] = $this->tenant();
+        $this->grantCredit($team);
         $agent = $this->agent($team, ['name' => 'Ada', 'business_name' => $business, 'voice_provider' => 'retell', 'provider_agent_id' => $remoteAgent]);
         $contact = $this->contact($team, ['name' => 'Chidi', 'phone_e164' => self::CALLER, 'company' => 'Obi Stores']);
 
@@ -140,6 +141,7 @@ class InboundRoutingTest extends TestCase
     public function test_a_workspace_s_own_number_answers_with_its_own_agent_and_knows_its_contacts(): void
     {
         [, $team] = $this->tenant();
+        $this->grantCredit($team);
         $agent = $this->agent($team, ['business_name' => 'Solo Clinic', 'voice_provider' => 'retell', 'provider_agent_id' => 'agent_solo']);
         $this->number($team, ['e164' => self::LINE, 'voice_provider' => 'retell', 'inbound_agent_id' => $agent->id, 'country' => 'NG']);
         $this->contact($team, ['name' => 'Ngozi', 'phone_e164' => self::CALLER]);
