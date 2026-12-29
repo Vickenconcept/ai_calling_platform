@@ -4,6 +4,7 @@ import {
     ArrowRight,
     AudioLines,
     Check,
+    ChevronDown,
     CircleCheck,
     LoaderCircle,
     Mic,
@@ -13,7 +14,7 @@ import {
     Plus,
     Square,
 } from '@lucide/vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
@@ -107,11 +108,11 @@ const countries = [
     { value: 'australian', label: 'Australia' },
     { value: 'indian', label: 'India' },
 ];
-const country = ref('nigerian');
+// Nothing is chosen at first: the library is only searched when asked.
+const country = ref('');
 const gender = ref('any');
 const found = ref<LibraryVoice[]>([]);
 const searching = ref(false);
-const searched = ref(false);
 const searchNote = ref('');
 const adding = ref('');
 const added = ref<string[]>([]);
@@ -143,13 +144,11 @@ const searchVoices = async () => {
         searchNote.value = 'The search could not be reached. Try again.';
     } finally {
         searching.value = false;
-        searched.value = true;
     }
 };
 // Picking a country or a voice type shows its voices straight away.
-watch([country, gender], () => void searchVoices());
-onMounted(() => {
-    if (props.libraryReady && props.mainVoice === 'retell') {
+watch([country, gender], () => {
+    if (country.value) {
         void searchVoices();
     }
 });
@@ -168,6 +167,13 @@ const play = (voice: LibraryVoice) => {
     sample.onended = () => (playing.value = '');
     playing.value = voice.voice_id;
     void sample.play().catch(() => (playing.value = ''));
+};
+// A sample must not keep playing once the voices are folded away.
+const stopWhenClosed = (event: Event) => {
+    if (!(event.target as HTMLDetailsElement).open) {
+        sample?.pause();
+        playing.value = '';
+    }
 };
 const addVoice = (voice: LibraryVoice) =>
     router.post(
@@ -487,211 +493,236 @@ const saveProvider = () => {
                 {{ voiceError }}
             </p>
 
-            <div v-if="mainVoice === 'retell'" class="grid gap-6 surface p-5">
-                <div class="grid gap-1">
-                    <p class="font-semibold">Voices on Retell</p>
-                    <p class="max-w-2xl text-sm text-muted-foreground">
-                        Retell's own voices are always there. Add more from the
-                        ElevenLabs library and they show up in the voice list
-                        when someone builds an agent.
-                    </p>
-                </div>
+            <details
+                v-if="mainVoice === 'retell'"
+                class="group surface p-5"
+                @toggle="stopWhenClosed"
+            >
+                <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden"
+                >
+                    <span class="grid gap-1">
+                        <span class="font-semibold">Voices on Retell</span>
+                        <span class="max-w-2xl text-sm text-muted-foreground">
+                            Retell's own voices are always there. Add more from
+                            the ElevenLabs library and they show up in the voice
+                            list when someone builds an agent.
+                        </span>
+                    </span>
+                    <ChevronDown
+                        class="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+                    />
+                </summary>
 
-                <div class="grid gap-2">
-                    <p class="text-sm font-medium">Voices you added</p>
-                    <ul
-                        v-if="importedVoices.length"
-                        class="grid gap-2 sm:grid-cols-2"
-                    >
-                        <li
-                            v-for="v in importedVoices"
-                            :key="v.id"
-                            class="flex items-center justify-between gap-3 rounded-xl border bg-background/60 px-4 py-3 text-sm"
-                        >
-                            <span class="grid">
-                                <span class="font-medium">{{ v.name }}</span>
-                                <span class="text-xs text-muted-foreground">{{
-                                    v.note
-                                }}</span>
-                            </span>
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                @click="removeVoice(v.id)"
-                                >Remove</Button
-                            >
-                        </li>
-                    </ul>
-                    <p v-else class="text-sm text-muted-foreground">
-                        None yet.
-                    </p>
-                    <div
-                        v-if="missingStarterVoices.length"
-                        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 text-sm"
-                    >
-                        <span class="text-muted-foreground"
-                            >Nigerian starter voices not added:
-                            <span class="font-medium text-foreground">{{
-                                missingStarterVoices.join(', ')
-                            }}</span></span
-                        >
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            :disabled="importing || !retellReady"
-                            @click="importVoices"
-                        >
-                            {{ importing ? 'Adding…' : 'Add them' }}
-                        </Button>
-                    </div>
-                </div>
-
-                <div class="grid gap-3">
-                    <p class="text-sm font-medium">Find a new voice</p>
-                    <p
-                        v-if="!libraryReady"
-                        class="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground"
-                    >
-                        Searching needs the ElevenLabs keys in the server
-                        settings.
-                    </p>
-                    <template v-else>
-                        <form
-                            class="grid gap-2 sm:grid-cols-[1fr_9rem_auto]"
-                            @submit.prevent="searchVoices"
-                        >
-                            <SelectField
-                                v-model="country"
-                                :options="countries"
-                                placeholder="Choose a country"
-                            />
-                            <SelectField
-                                v-model="gender"
-                                :options="[
-                                    { value: 'any', label: 'Any voice' },
-                                    { value: 'female', label: 'Female' },
-                                    { value: 'male', label: 'Male' },
-                                ]"
-                            />
-                            <Button type="submit" :disabled="searching">
-                                {{ searching ? 'Searching…' : 'Search' }}
-                            </Button>
-                        </form>
-                        <p
-                            v-if="searchNote"
-                            class="text-sm text-muted-foreground"
-                        >
-                            {{ searchNote }}
-                        </p>
+                <div class="mt-6 grid gap-6">
+                    <div class="grid gap-2">
+                        <p class="text-sm font-medium">Voices you added</p>
                         <ul
-                            v-if="searching && !found.length"
-                            class="grid gap-2"
+                            v-if="importedVoices.length"
+                            class="grid gap-2 sm:grid-cols-2"
                         >
                             <li
-                                v-for="n in 4"
-                                :key="n"
-                                class="h-[66px] animate-pulse rounded-xl border bg-muted/60"
-                            />
-                        </ul>
-                        <ul
-                            v-else-if="found.length"
-                            class="grid gap-2 transition-opacity duration-200"
-                            :class="{ 'opacity-60': searching }"
-                        >
-                            <li
-                                v-for="(v, i) in found"
-                                :key="v.voice_id"
-                                class="flex animate-rise items-center gap-3 rounded-xl border bg-background/60 px-3 py-3 text-sm transition-all duration-300 hover:border-primary/40 hover:shadow-sm"
-                                :class="{
-                                    'border-primary/50 bg-primary/5 shadow-sm':
-                                        playing === v.voice_id,
-                                }"
-                                :style="{ '--i': i }"
+                                v-for="v in importedVoices"
+                                :key="v.id"
+                                class="flex items-center justify-between gap-3 rounded-xl border bg-background/60 px-4 py-3 text-sm"
                             >
-                                <button
-                                    type="button"
-                                    class="grid size-10 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
-                                    :class="
-                                        playing === v.voice_id
-                                            ? 'bg-primary text-primary-foreground shadow-xs'
-                                            : 'bg-primary/10 text-primary hover:bg-primary/20'
-                                    "
-                                    :disabled="!v.preview_url"
-                                    :aria-label="
-                                        playing === v.voice_id
-                                            ? `Stop ${v.name}`
-                                            : `Play ${v.name}`
-                                    "
-                                    @click="play(v)"
-                                >
-                                    <Square
-                                        v-if="playing === v.voice_id"
-                                        class="size-3.5 fill-current"
-                                    />
-                                    <Play v-else class="size-4 fill-current" />
-                                </button>
-                                <span class="grid min-w-0 flex-1">
-                                    <span class="truncate font-medium">{{
+                                <span class="grid">
+                                    <span class="font-medium">{{
                                         v.name
                                     }}</span>
-                                    <span class="text-xs text-muted-foreground"
-                                        >{{ v.gender }} · {{ v.accent }}
-                                        <template v-if="v.description"
-                                            >· {{ v.description }}</template
-                                        ></span
+                                    <span
+                                        class="text-xs text-muted-foreground"
+                                        >{{ v.note }}</span
                                     >
-                                </span>
-                                <span
-                                    v-if="playing === v.voice_id"
-                                    class="eq"
-                                    aria-hidden="true"
-                                >
-                                    <i /><i /><i /><i /><i />
                                 </span>
                                 <Button
                                     size="sm"
-                                    :variant="
-                                        added.includes(v.voice_id)
-                                            ? 'secondary'
-                                            : 'outline'
-                                    "
-                                    class="min-w-20 rounded-full transition-all duration-300"
-                                    :disabled="
-                                        !!adding ||
-                                        added.includes(v.voice_id) ||
-                                        !retellReady
-                                    "
-                                    @click="addVoice(v)"
+                                    variant="ghost"
+                                    @click="removeVoice(v.id)"
+                                    >Remove</Button
                                 >
-                                    <LoaderCircle
-                                        v-if="adding === v.voice_id"
-                                        class="animate-spin"
-                                    />
-                                    <Check
-                                        v-else-if="added.includes(v.voice_id)"
-                                        class="animate-rise text-emerald-600"
-                                    />
-                                    <Plus v-else />
-                                    {{
-                                        added.includes(v.voice_id)
-                                            ? 'Added'
-                                            : adding === v.voice_id
-                                              ? 'Adding'
-                                              : 'Add'
-                                    }}
-                                </Button>
                             </li>
                         </ul>
-                    </template>
+                        <p v-else class="text-sm text-muted-foreground">
+                            None yet.
+                        </p>
+                        <div
+                            v-if="missingStarterVoices.length"
+                            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 text-sm"
+                        >
+                            <span class="text-muted-foreground"
+                                >Nigerian starter voices not added:
+                                <span class="font-medium text-foreground">{{
+                                    missingStarterVoices.join(', ')
+                                }}</span></span
+                            >
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                :disabled="importing || !retellReady"
+                                @click="importVoices"
+                            >
+                                {{ importing ? 'Adding…' : 'Add them' }}
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-3">
+                        <p class="text-sm font-medium">Find a new voice</p>
+                        <p
+                            v-if="!libraryReady"
+                            class="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground"
+                        >
+                            Searching needs the ElevenLabs keys in the server
+                            settings.
+                        </p>
+                        <template v-else>
+                            <form
+                                class="grid gap-2 sm:grid-cols-[1fr_9rem_auto]"
+                                @submit.prevent="searchVoices"
+                            >
+                                <SelectField
+                                    v-model="country"
+                                    :options="countries"
+                                    placeholder="Choose a country"
+                                />
+                                <SelectField
+                                    v-model="gender"
+                                    :options="[
+                                        { value: 'any', label: 'Any voice' },
+                                        { value: 'female', label: 'Female' },
+                                        { value: 'male', label: 'Male' },
+                                    ]"
+                                />
+                                <Button
+                                    type="submit"
+                                    :disabled="searching || !country"
+                                >
+                                    {{ searching ? 'Searching…' : 'Search' }}
+                                </Button>
+                            </form>
+                            <p
+                                v-if="searchNote"
+                                class="text-sm text-muted-foreground"
+                            >
+                                {{ searchNote }}
+                            </p>
+                            <ul
+                                v-if="searching && !found.length"
+                                class="grid gap-2"
+                            >
+                                <li
+                                    v-for="n in 4"
+                                    :key="n"
+                                    class="h-[66px] animate-pulse rounded-xl border bg-muted/60"
+                                />
+                            </ul>
+                            <ul
+                                v-else-if="found.length"
+                                class="grid gap-2 transition-opacity duration-200"
+                                :class="{ 'opacity-60': searching }"
+                            >
+                                <li
+                                    v-for="(v, i) in found"
+                                    :key="v.voice_id"
+                                    class="flex animate-rise items-center gap-3 rounded-xl border bg-background/60 px-3 py-3 text-sm transition-all duration-300 hover:border-primary/40 hover:shadow-sm"
+                                    :class="{
+                                        'border-primary/50 bg-primary/5 shadow-sm':
+                                            playing === v.voice_id,
+                                    }"
+                                    :style="{ '--i': i }"
+                                >
+                                    <button
+                                        type="button"
+                                        class="grid size-10 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+                                        :class="
+                                            playing === v.voice_id
+                                                ? 'bg-primary text-primary-foreground shadow-xs'
+                                                : 'bg-primary/10 text-primary hover:bg-primary/20'
+                                        "
+                                        :disabled="!v.preview_url"
+                                        :aria-label="
+                                            playing === v.voice_id
+                                                ? `Stop ${v.name}`
+                                                : `Play ${v.name}`
+                                        "
+                                        @click="play(v)"
+                                    >
+                                        <Square
+                                            v-if="playing === v.voice_id"
+                                            class="size-3.5 fill-current"
+                                        />
+                                        <Play
+                                            v-else
+                                            class="size-4 fill-current"
+                                        />
+                                    </button>
+                                    <span class="grid min-w-0 flex-1">
+                                        <span class="truncate font-medium">{{
+                                            v.name
+                                        }}</span>
+                                        <span
+                                            class="text-xs text-muted-foreground"
+                                            >{{ v.gender }} · {{ v.accent }}
+                                            <template v-if="v.description"
+                                                >· {{ v.description }}</template
+                                            ></span
+                                        >
+                                    </span>
+                                    <span
+                                        v-if="playing === v.voice_id"
+                                        class="eq"
+                                        aria-hidden="true"
+                                    >
+                                        <i /><i /><i /><i /><i />
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        :variant="
+                                            added.includes(v.voice_id)
+                                                ? 'secondary'
+                                                : 'outline'
+                                        "
+                                        class="min-w-20 rounded-full transition-all duration-300"
+                                        :disabled="
+                                            !!adding ||
+                                            added.includes(v.voice_id) ||
+                                            !retellReady
+                                        "
+                                        @click="addVoice(v)"
+                                    >
+                                        <LoaderCircle
+                                            v-if="adding === v.voice_id"
+                                            class="animate-spin"
+                                        />
+                                        <Check
+                                            v-else-if="
+                                                added.includes(v.voice_id)
+                                            "
+                                            class="animate-rise text-emerald-600"
+                                        />
+                                        <Plus v-else />
+                                        {{
+                                            added.includes(v.voice_id)
+                                                ? 'Added'
+                                                : adding === v.voice_id
+                                                  ? 'Adding'
+                                                  : 'Add'
+                                        }}
+                                    </Button>
+                                </li>
+                            </ul>
+                        </template>
+                    </div>
+                    <p
+                        v-if="importError"
+                        role="alert"
+                        class="text-sm text-destructive"
+                    >
+                        {{ importError }}
+                    </p>
                 </div>
-                <p
-                    v-if="importError"
-                    role="alert"
-                    class="text-sm text-destructive"
-                >
-                    {{ importError }}
-                </p>
-            </div>
+            </details>
         </section>
 
         <section class="grid gap-3">

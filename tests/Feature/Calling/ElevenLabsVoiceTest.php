@@ -242,6 +242,31 @@ class ElevenLabsVoiceTest extends TestCase
         $this->assertSame('active', $ng->status);
     }
 
+    public function test_switching_the_voice_adds_a_number_that_was_at_no_voice_service(): void
+    {
+        Bus::fake([ConnectNumberJob::class]);
+        [, $team] = $this->tenant();
+        $us = $this->number($team, ['e164' => '+12012579376', 'country' => 'US', 'voice_provider' => null]);
+
+        (new MoveAgentsToVoiceJob('elevenlabs'))->handle(app(AgentPublisher::class), app(TenantContext::class), app(ProviderRegistry::class), app(NumberProvisioner::class));
+
+        $this->assertSame('connecting', $us->refresh()->status);
+        Bus::assertDispatched(ConnectNumberJob::class);
+    }
+
+    public function test_switching_to_signalwire_ai_takes_back_its_own_numbers_only(): void
+    {
+        Http::fake(['api.retellai.com/*' => Http::response([])]);
+        [, $team] = $this->tenant();
+        $own = $this->number($team, ['e164' => '+12012579376', 'country' => 'US', 'telephony_provider' => 'signalwire', 'voice_provider' => 'retell']);
+        $other = $this->number($team, ['e164' => '+447700900123', 'country' => 'GB', 'telephony_provider' => 'zernio', 'voice_provider' => 'retell']);
+
+        (new MoveAgentsToVoiceJob('signalwire'))->handle(app(AgentPublisher::class), app(TenantContext::class), app(ProviderRegistry::class), app(NumberProvisioner::class));
+
+        $this->assertNull($own->refresh()->voice_provider);
+        $this->assertSame('retell', $other->refresh()->voice_provider);
+    }
+
     public function test_a_male_voice_is_never_spoken_by_the_default_female_voice(): void
     {
         $resolver = app(VoiceProfileResolver::class);

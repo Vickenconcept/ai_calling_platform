@@ -16,6 +16,7 @@ use App\Jobs\MoveAgentsToVoiceJob;
 use App\Models\PhoneNumber;
 use App\Models\ProviderSetting;
 use App\Models\Team;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,8 +148,22 @@ class ServiceController extends Controller
         return PhoneNumber::withoutGlobalScopes()->orderBy('id')->limit(50)->get()->map(fn (PhoneNumber $n) => [
             'id' => $n->id, 'e164' => $n->e164, 'country' => $n->country, 'shared' => (bool) $n->shared, 'status' => $n->status,
             'carrier' => $label(ProviderKind::Telephony, $n->telephony_provider),
-            'voice' => $label(ProviderKind::VoiceAgent, $n->voice_provider ?: (string) config('calling.default_voice_provider')),
+            'voice' => $this->answeredBy($registry, $n, $label),
         ])->all();
+    }
+
+    /** A voice service that takes numbers has to have been given this one, so say when it has not. */
+    private function answeredBy(ProviderRegistry $registry, PhoneNumber $number, Closure $label): string
+    {
+        $main = (string) config('calling.default_voice_provider');
+
+        // One that takes none can only call from numbers of its own company.
+        if (! $number->voice_provider && $registry->has(ProviderKind::VoiceAgent, $main)
+            && ($registry->voiceAgent($main)->capabilities()['sip_import'] || $number->telephony_provider !== $main)) {
+            return 'Not connected';
+        }
+
+        return $label(ProviderKind::VoiceAgent, $number->voice_provider ?: $main);
     }
 
     /**

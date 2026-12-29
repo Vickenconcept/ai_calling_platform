@@ -52,23 +52,49 @@ class MoveAgentsToVoiceJob implements ShouldQueue
 
     /**
      * A number lives at one voice service. When the new one takes numbers over SIP, each number is added
-     * there too; the old copy is dropped. Nigerian numbers stay put, like the agents.
+     * there too; the old copy is dropped. A number that was at no voice service (the last one did not take
+     * numbers) is added as well. Nigerian numbers stay put, like the agents.
      */
     private function moveNumbers(ProviderRegistry $registry, NumberProvisioner $numbers): void
     {
         if (! $registry->voiceAgent($this->voice)->capabilities()['sip_import']) {
+            $this->releaseOwnNumbers($registry);
+
             return;
         }
 
         PhoneNumber::withoutGlobalScopes()
-            ->where('status', 'active')->whereNotNull('voice_provider')->where('voice_provider', '!=', $this->voice)
+            ->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('voice_provider')->orWhere('voice_provider', '!=', $this->voice))
             ->where(fn ($q) => $q->whereNull('country')->orWhere('country', '!=', 'NG'))
             ->lazyById(100)
             ->each(function (PhoneNumber $number) use ($registry, $numbers) {
                 try {
-                    rescue(fn () => $registry->voiceAgent($number->voice_provider)->deleteNumber($number->e164));
+                    if ($number->voice_provider) {
+                        rescue(fn () => $registry->voiceAgent($number->voice_provider)->deleteNumber($number->e164));
+                    }
                     $number->update(['status' => 'connecting', 'voice_provider' => null, 'last_error' => null]);
                     $numbers->queueConnect($number);
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            });
+    }
+
+    /**
+     * A voice service that takes no numbers calls only from those bought from the same company, so those
+     * are let go by their old voice service. Numbers from other companies stay where they can still call.
+     */
+    private function releaseOwnNumbers(ProviderRegistry $registry): void
+    {
+        PhoneNumber::withoutGlobalScopes()
+            ->where('telephony_provider', $this->voice)->whereNotNull('voice_provider')->where('voice_provider', '!=', $this->voice)
+            ->where(fn ($q) => $q->whereNull('country')->orWhere('country', '!=', 'NG'))
+            ->lazyById(100)
+            ->each(function (PhoneNumber $number) use ($registry) {
+                try {
+                    rescue(fn () => $registry->voiceAgent($number->voice_provider)->deleteNumber($number->e164));
+                    $number->update(['voice_provider' => null, 'sip_reference' => null]);
                 } catch (Throwable $e) {
                     report($e);
                 }
