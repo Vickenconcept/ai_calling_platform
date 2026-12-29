@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\ApiToken;
 use App\Models\Campaign;
+use App\Models\Contact;
 use App\Models\ContactList;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,5 +79,15 @@ class ContactListsApiTest extends TestCase
 
         $campaign = Campaign::withoutGlobalScopes()->where('team_id', $team->id)->firstOrFail();
         $this->assertSame([$inList->id], $campaign->campaignContacts()->withoutGlobalScopes()->pluck('contact_id')->all());
+    }
+
+    public function test_a_contact_added_by_the_api_without_a_list_waits_in_unsorted(): void
+    {
+        [$user, $team] = $this->tenant();
+
+        $this->postJson($this->url($user, 'contacts'), ['phone' => '+2348031234567'])->assertCreated();
+
+        $contact = Contact::withoutGlobalScopes()->where('team_id', $team->id)->firstOrFail();
+        $this->assertSame([ContactList::DEFAULT_NAME], $contact->lists()->withoutGlobalScopes()->pluck('name')->all());
     }
 }

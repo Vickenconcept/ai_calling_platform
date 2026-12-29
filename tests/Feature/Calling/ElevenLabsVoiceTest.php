@@ -13,11 +13,14 @@ use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Numbers\NumberProvisioner;
 use App\Calling\Registry\ProviderRegistry;
+use App\Calling\Support\PlatformSettings;
 use App\Calling\Tenancy\TenantContext;
+use App\Calling\Voice\VoiceProfileCatalog;
 use App\Calling\Voice\VoiceProfileResolver;
 use App\Jobs\ConnectNumberJob;
 use App\Jobs\MoveAgentsToVoiceJob;
 use App\Models\Call;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
@@ -152,6 +155,7 @@ class ElevenLabsVoiceTest extends TestCase
 
     public function test_the_languages_on_offer_follow_the_voice_services_that_are_in_use(): void
     {
+        config(['calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => 'test-key']]);
         $registry = app(ProviderRegistry::class);
         $resolver = app(VoiceProfileResolver::class);
 
@@ -236,5 +240,140 @@ class ElevenLabsVoiceTest extends TestCase
         $this->assertSame('connecting', $us->status);
         $this->assertSame('retell', $ng->refresh()->voice_provider);
         $this->assertSame('active', $ng->status);
+    }
+
+    public function test_a_male_voice_is_never_spoken_by_the_default_female_voice(): void
+    {
+        $resolver = app(VoiceProfileResolver::class);
+
+        foreach (collect(config('voice_profiles.profiles'))->where('gender', 'male') as $profile) {
+            foreach (['retell', 'signalwire'] as $service) {
+                $voice = $resolver->resolve($profile['id'], $service);
+
+                if ($voice->support !== 'unsupported') {
+                    $this->assertNotNull($voice->voiceId, "{$profile['label']} on {$service} must name a male voice, not fall back to the default");
+                }
+            }
+        }
+    }
+
+    public function test_a_nigerian_library_voice_brought_into_retell_is_used_there_as_a_real_accent(): void
+    {
+        $resolver = app(VoiceProfileResolver::class);
+        $this->assertSame('approximate', $resolver->resolve('ng-english-male', 'retell')->support);
+
+        PlatformSettings::saveImportedRetellVoices(['ng-english-male' => 'custom_voice_abc']);
+
+        $voice = $resolver->resolve('ng-english-male', 'retell');
+        $this->assertSame(['custom_voice_abc', 'native'], [$voice->voiceId, $voice->support]);
+        $this->assertSame('11labs-Anthony', $resolver->resolve('gb-english-male', 'retell')->voiceId);
+    }
+
+    public function test_importing_a_library_voice_into_retell_reuses_one_already_added(): void
+    {
+        config(['calling.providers.voice_agent.retell.credentials' => ['api_key' => 'test-key']]);
+        Http::fake([
+            '*/list-voices' => Http::sequence()->push([])->push([['voice_id' => 'custom_voice_1', 'voice_name' => 'Calling · Nigerian']]),
+            '*/add-community-voice' => Http::response(['voice_id' => 'custom_voice_1', 'voice_name' => 'Calling · Nigerian', 'provider' => 'elevenlabs', 'gender' => 'male']),
+        ]);
+        $retell = app(ProviderRegistry::class)->voiceAgent('retell');
+
+        $this->assertSame('custom_voice_1', $retell->importCommunityVoice('elevenlabs', 'abc123', 'Calling · Nigerian', 'owner9'));
+        $this->assertSame('custom_voice_1', $retell->importCommunityVoice('elevenlabs', 'abc123', 'Calling · Nigerian', 'owner9'));
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/add-community-voice') && $request['public_user_id'] === 'owner9' && $request['provider_voice_id'] === 'abc123');
+        Http::assertSentCount(3); // list, add, then only a list the second time
+    }
+
+    public function test_the_admin_can_bring_the_local_voices_into_retell_and_a_failed_voice_does_not_stop_the_rest(): void
+    {
+        config([
+            'app.admin_email' => 'boss@example.com',
+            'calling.providers.voice_agent.retell.credentials' => ['api_key' => 'test-key'],
+        ]);
+        Http::fake([
+            '*/list-voices' => Http::response([]),
+            '*/add-community-voice' => Http::sequence()
+                ->push(['message' => 'nope'], 500)
+                ->push(['voice_id' => 'custom_voice_2', 'voice_name' => 'x', 'provider' => 'elevenlabs', 'gender' => 'male']),
+        ]);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        $this->actingAs($admin)->post('/admin/services/voices/import')->assertSessionHasErrors('voices');
+
+        $this->assertSame(['ng-english-male' => 'custom_voice_2'], PlatformSettings::importedRetellVoices());
+        $this->actingAs(User::factory()->create())->post('/admin/services/voices/import')->assertNotFound();
+    }
+
+    public function test_the_admin_can_remove_an_imported_voice_and_profiles_fall_back(): void
+    {
+        config(['app.admin_email' => 'boss@example.com']);
+        PlatformSettings::saveImportedRetellVoices(['ng-english-male' => 'custom_voice_abc', 'ng-english-female' => 'custom_voice_xyz']);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        $this->actingAs($admin)->delete('/admin/services/voices/custom_voice_abc')->assertRedirect();
+
+        $this->assertSame(['ng-english-female' => 'custom_voice_xyz'], PlatformSettings::importedRetellVoices());
+        $this->assertSame('11labs-Anthony', app(VoiceProfileResolver::class)->resolve('ng-english-male', 'retell')->voiceId);
+    }
+
+    public function test_the_admin_can_search_the_voice_library_and_add_a_voice_for_a_kind_of_caller(): void
+    {
+        config([
+            'app.admin_email' => 'boss@example.com',
+            'calling.providers.voice_agent.retell.credentials' => ['api_key' => 'test-key'],
+            'calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => 'el-key'],
+        ]);
+        Http::fake([
+            '*/v1/shared-voices*' => Http::response(['voices' => [
+                ['voice_id' => 'v1', 'public_owner_id' => 'own1', 'name' => 'Obinna', 'gender' => 'male', 'accent' => 'nigerian', 'language' => 'en', 'descriptive' => 'upbeat', 'preview_url' => 'https://example.test/a.mp3'],
+                ['voice_id' => 'broken'],
+            ]]),
+            '*/list-voices' => Http::response([]),
+            '*/add-community-voice' => Http::response(['voice_id' => 'custom_voice_9', 'voice_name' => 'x', 'provider' => 'elevenlabs', 'gender' => 'male']),
+        ]);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        $found = $this->actingAs($admin)->getJson('/admin/services/voices/search?q=nigerian')->assertOk()->json('voices');
+        $this->assertSame(['Obinna'], array_column($found, 'name'));
+
+        $this->actingAs($admin)->post('/admin/services/voices', ['voice_id' => 'v1', 'owner' => 'own1', 'name' => 'Obinna', 'gender' => 'male', 'accent' => 'kenyan en'])->assertSessionHasNoErrors();
+
+        $profile = app(VoiceProfileCatalog::class)->find('custom-custom_voice_9');
+        $this->assertSame(['Obinna', 'KE', 'male'], [$profile->label, $profile->region, $profile->gender]);
+        $this->assertSame('custom_voice_9', app(VoiceProfileResolver::class)->resolve('custom-custom_voice_9', 'retell')->voiceId);
+        $this->assertSame('v1', app(VoiceProfileResolver::class)->resolve('custom-custom_voice_9', 'elevenlabs')->voiceId);
+
+        $this->actingAs($admin)->delete('/admin/services/voices/custom_voice_9')->assertRedirect();
+        $this->assertNull(app(VoiceProfileCatalog::class)->find('custom-custom_voice_9'));
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/add-community-voice') && $r['provider_voice_id'] === 'v1' && $r['public_user_id'] === 'own1');
+    }
+
+    public function test_search_needs_the_keys_and_a_voice_needs_its_owner(): void
+    {
+        config([
+            'app.admin_email' => 'boss@example.com',
+            'calling.providers.voice_agent.retell.credentials' => ['api_key' => 'test-key'],
+            'calling.providers.voice_agent.elevenlabs.credentials' => ['api_key' => ''],
+        ]);
+        Http::fake();
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        $this->actingAs($admin)->post('/admin/services/voices', ['voice_id' => 'v1', 'name' => 'Obinna'])->assertSessionHasErrors('owner');
+        $this->actingAs($admin)->getJson('/admin/services/voices/search')->assertOk()->assertJsonPath('voices', []);
+        $this->actingAs(User::factory()->create())->getJson('/admin/services/voices/search?q=nigerian')->assertNotFound();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_a_removed_starter_voice_is_offered_back_on_the_services_page(): void
+    {
+        config(['app.admin_email' => 'boss@example.com', 'inertia.ssr.enabled' => false]);
+        PlatformSettings::saveImportedRetellVoices(['ng-english-female' => 'custom_voice_xyz', 'ng-pidgin' => 'custom_voice_xyz']);
+        $this->tenant();
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+
+        $this->actingAs($admin)->get('/admin/services')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('missingStarterVoices', ['Nigerian English (male)']));
     }
 }

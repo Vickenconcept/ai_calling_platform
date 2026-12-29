@@ -52,6 +52,7 @@ export type Contact = {
     country: string | null;
     consent_status: string;
     do_not_call: boolean;
+    lists?: { id: number; name: string }[];
 };
 
 export type CallRow = {
@@ -64,6 +65,7 @@ export type CallRow = {
     summary: string | null;
     is_test: boolean;
     direction?: 'inbound' | 'outbound';
+    callback_of_call_id?: number | null;
     created_at: string;
     started_at?: string | null;
     contact?: { name: string | null } | null;

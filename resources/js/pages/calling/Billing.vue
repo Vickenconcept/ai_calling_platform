@@ -130,6 +130,7 @@ const pay = () =>
                 <Input
                     id="amount"
                     v-model="form.amount"
+                    placeholder="e.g. 20"
                     type="number"
                     step="0.01"
                     :min="limits.min"

@@ -19,7 +19,7 @@ Everything outside `app/Calling/Providers` talks only to two contracts:
 | Contract | Responsibility | Adapters today |
 |---|---|---|
 | `VoiceAgentProvider` | agent definitions, the live conversation, transcripts, recordings, events | `retell` (real, ported from Socifusion), `fake` (sandbox) |
-| `TelephonyProvider` | numbers (search, buy, release), SIP trunks, identity checks | `zernio` (rest of world), `pressone` (Nigeria; built from the live API schema, **not yet run with a real account**), `fake` (sandbox) |
+| `TelephonyProvider` | numbers (search, buy, release), SIP trunks, identity checks | `zernio` (rest of world), `africastalking` (Nigeria; numbers added by hand), `fake` (sandbox) |
 
 Vendor payloads never leave an adapter: calls, events and states cross the boundary as neutral DTOs
 (`CallRequest`, `CallState`, `ParsedEvent`, `SipTrunk`, ...). Adding a provider means writing one class and
@@ -32,7 +32,7 @@ can also choose its default voice engine and carrier. This is how both operating
 managed-only first just means the BYO screen is not promoted yet.
 
 Telephony and voice are separate because number coverage varies by country and carrier, but the voice layer does not care. A number from any carrier that offers SIP
-(Zernio, Signals by PressOne, or a tenant's own) is imported into Retell over a SIP trunk
+(Zernio, or a tenant's own) is imported into Retell over a SIP trunk
 (`TelephonyProvider::sipTrunk()` feeds `VoiceAgentProvider::importNumber()`), the same pattern Socifusion
 uses with Zernio.
 
@@ -168,7 +168,7 @@ Countries with several time zones use the main one unless a contact carries its 
 ## Getting numbers
 
 `config/calling.php` (`numbers.routing`) picks the carriers offered for the country of the number wanted:
-Zernio by default, PressOne Signals for Nigeria, and bring-your-own SIP everywhere. A Nigerian contact is only
+Zernio by default, Africa's Talking for Nigeria, and bring-your-own SIP everywhere. A Nigerian contact is only
 dialled from a Nigerian-capable carrier. Retell's own numbers do not cover Nigeria; imported SIP numbers
 depend on the carrier. `NumberProvisioner`
 records a number before paying for it, then `ConnectNumberJob` (queue `calling-telephony`) imports it into

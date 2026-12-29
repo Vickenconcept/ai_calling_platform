@@ -40,7 +40,7 @@ class SignalWireTest extends TestCase
             $this->assertSame(['signalwire'], $routing->carriersFor($country), $country);
         }
         $this->assertSame(['zernio'], $routing->carriersFor('DE'));
-        $this->assertSame(['pressone'], $routing->carriersFor('NG'));
+        $this->assertSame(['africastalking'], $routing->carriersFor('NG'));
     }
 
     public function test_a_carrier_without_keys_cannot_be_chosen(): void

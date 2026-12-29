@@ -83,7 +83,6 @@ const names: Record<string, string> = {
     elevenlabs: 'ElevenLabs',
     signalwire: 'SignalWire',
     africastalking: "Africa's Talking",
-    pressone: 'PressOne',
     fake: 'Practice mode',
     none: 'Not placed',
 };

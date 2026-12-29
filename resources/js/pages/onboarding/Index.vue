@@ -420,6 +420,7 @@ const card = (active: boolean) => [
                         <Input
                             id="agent-name"
                             v-model="form.agent_name"
+                            placeholder="e.g. Ada"
                             maxlength="191"
                         />
                         <InputError :message="form.errors.agent_name" />

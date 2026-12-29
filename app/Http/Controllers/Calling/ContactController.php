@@ -18,17 +18,22 @@ class ContactController extends Controller
 {
     public function index(Request $request): Response
     {
-        $list = $request->integer('list') ?: null;
+        $view = $request->query('view') === 'people' ? 'people' : 'lists';
+        $search = $request->query('q');
+        $like = fn ($q, string $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('phone_e164', 'like', "%{$s}%"));
 
         return Inertia::render('calling/Contacts', [
-            'contacts' => Contact::query()
-                ->when($list, fn ($q) => $q->whereIn('id', fn ($sub) => $sub->select('contact_id')->from('contact_contact_list')->where('contact_list_id', $list)))
-                ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('phone_e164', 'like', "%{$s}%")))
-                ->latest()->paginate(25)->withQueryString(),
-            'lists' => ContactList::query()->withCount('contacts')->orderBy('name')->get(['id', 'name']),
+            'view' => $view,
+            'lists' => $view === 'lists' ? ContactList::query()->withCount('contacts')
+                ->when($search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
+                ->latest('id')->paginate(10)->withQueryString() : null,
+            'contacts' => $view === 'people' ? Contact::query()->with('lists:contact_lists.id,contact_lists.name')
+                ->when($search, $like)->latest()->paginate(25)->withQueryString() : null,
+            'listOptions' => ContactList::query()->orderBy('name')->limit(500)->get(['id', 'name']),
+            'listCount' => ContactList::query()->count(),
             'everyone' => Contact::query()->count(),
             'suppressed' => Suppression::query()->count(),
-            'filters' => ['q' => $request->query('q'), 'list' => $list],
+            'filters' => ['q' => $search],
         ]);
     }
 
@@ -38,9 +43,9 @@ class ContactController extends Controller
             'name' => ['nullable', 'string', 'max:191'],
             'phone' => ['required', 'string', 'max:32'],
             'consent' => ['boolean'],
-            'list_id' => ['nullable', 'integer'],
-            'new_list' => ['nullable', 'string', 'max:120'],
-        ]);
+            'list_id' => ['nullable', 'integer', 'required_without:new_list'],
+            'new_list' => ['nullable', 'string', 'max:120', 'required_without:list_id'],
+        ], ['list_id.required_without' => 'Choose a list for this person, or name a new one.']);
         $teamId = $request->attributes->get('team')->id;
         $list = $lists->choose($data['list_id'] ?? null, $data['new_list'] ?? null);
 
@@ -60,9 +65,9 @@ class ContactController extends Controller
     {
         $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
-            'list_id' => ['nullable', 'integer'],
-            'new_list' => ['nullable', 'string', 'max:120'],
-        ]);
+            'list_id' => ['nullable', 'integer', 'required_without:new_list'],
+            'new_list' => ['nullable', 'string', 'max:120', 'required_without:list_id'],
+        ], ['list_id.required_without' => 'Choose a list for these people, or name a new one.']);
         $list = $lists->choose($request->integer('list_id') ?: null, $request->input('new_list'));
         $result = $importer->import($request->attributes->get('team')->id, (string) file_get_contents($request->file('file')->getRealPath()), 'csv', null, $list?->id);
 

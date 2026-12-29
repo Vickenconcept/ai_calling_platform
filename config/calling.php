@@ -96,15 +96,6 @@ return [
                     'sip_transport' => env('AT_SIP_TRANSPORT', 'UDP'),
                 ],
             ],
-            'pressone' => [
-                'credentials' => ['api_key' => env('PRESSONE_API_KEY')],
-                'options' => [
-                    'base_url' => env('PRESSONE_BASE_URL', 'https://api.signals.pressone.africa'),
-                    'sip_termination_uri' => env('PRESSONE_SIP_URI', 'sip.trunk.pressone.co'),
-                    // Signals prices in naira; workspaces are charged in US cents. Keep this current.
-                    'ngn_per_usd' => (int) env('PRESSONE_NGN_PER_USD', 1400),
-                ],
-            ],
         ],
     ],
 
@@ -133,7 +124,7 @@ return [
         'routing' => [
             'default' => ['zernio'],
             'countries' => [
-                'NG' => ['pressone'],
+                'NG' => ['africastalking'],
             ],
         ],
     ],

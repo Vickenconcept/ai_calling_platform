@@ -3,12 +3,14 @@
 namespace Tests\Feature\Calling;
 
 use App\Calling\Calls\CallFinalizer;
+use App\Calling\Calls\ConversationMemory;
 use App\Calling\Campaigns\CampaignScheduler;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Enums\CallOutcome;
 use App\Jobs\PlaceCallJob;
 use App\Models\Call;
 use App\Models\CallingSetting;
+use App\Models\Campaign;
 use App\Models\CampaignContact;
 use App\Models\Suppression;
 use App\Models\UsageEntry;
@@ -24,6 +26,8 @@ class CampaignSchedulingTest extends TestCase
 
     private $team;
 
+    private $owner;
+
     private $campaign;
 
     protected function setUp(): void
@@ -34,7 +38,7 @@ class CampaignSchedulingTest extends TestCase
         // Wednesday 10:00 in Lagos (UTC+1) = 09:00 UTC.
         Carbon::setTestNow('2026-12-09 09:00:00');
 
-        [, $this->team] = $this->tenant();
+        [$this->owner, $this->team] = $this->tenant();
         $this->grantCredit($this->team);
         $this->campaign = $this->campaign($this->team, $this->agent($this->team), $this->number($this->team));
     }
@@ -260,6 +264,65 @@ class CampaignSchedulingTest extends TestCase
         app(CallFinalizer::class)->finalize($call, CallOutcome::NotInterested);
 
         $this->assertSame('completed', $cc->fresh()->status);
+        $this->assertSame('completed', $this->campaign->fresh()->status, 'the campaign completes as soon as its last call settles');
+    }
+
+    public function test_call_history_can_be_limited_to_one_campaign(): void
+    {
+        $cc = $this->enrolled();
+        $mine = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'h1', 'to_number' => '+2348030000001', 'status' => 'completed']);
+        Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'idempotency_key' => 'h2', 'to_number' => '+2348030000002', 'status' => 'completed']);
+
+        $this->actingAs($this->owner)->get("/{$this->team->slug}/calling/calls?campaign={$this->campaign->id}")->assertInertia(fn ($page) => $page
+            ->where('campaign.id', $this->campaign->id)->where('calls.total', 1)->where('calls.data.0.id', $mine->id));
+    }
+
+    public function test_the_campaign_page_says_who_is_calling_who_will_retry_and_who_is_done(): void
+    {
+        $retry = $this->enrolled();
+        $retry->update(['status' => 'pending', 'attempts' => 1, 'last_outcome' => 'no_answer', 'next_attempt_at' => now()->addMinutes(30)]);
+        $done = $this->enrolled();
+        $done->update(['status' => 'completed', 'attempts' => 1, 'last_outcome' => 'not_interested']);
+        $fresh = $this->enrolled();
+
+        $this->actingAs($this->owner)->get("/{$this->team->slug}/calling/campaigns/{$this->campaign->id}")->assertInertia(fn ($page) => $page
+            ->component('calling/CampaignDetail')->where('summary.total', 3)->where('summary.retrying', 1)->where('summary.done', 1)->where('summary.waiting', 1)
+            ->where('people.total', 3));
+        $this->assertNotNull($fresh);
+    }
+
+    public function test_a_follow_up_campaign_takes_only_the_chosen_people_and_leaves_the_original_alone(): void
+    {
+        $callback = $this->enrolled();
+        $callback->update(['status' => 'pending', 'attempts' => 1, 'last_outcome' => 'callback_requested']);
+        $notInterested = $this->enrolled();
+        $notInterested->update(['status' => 'completed', 'attempts' => 1, 'last_outcome' => 'not_interested']);
+
+        $this->actingAs($this->owner)->get("/{$this->team->slug}/calling/campaigns/{$this->campaign->id}?result=callback_requested")
+            ->assertInertia(fn ($page) => $page->where('people.total', 1)->where('results.callback_requested', 1));
+
+        $this->actingAs($this->owner)->post("/{$this->team->slug}/calling/campaigns/{$this->campaign->id}/follow-up", ['name' => 'Callbacks', 'result' => 'callback_requested'])->assertRedirect();
+
+        $new = Campaign::withoutGlobalScopes()->where('name', 'Callbacks')->firstOrFail();
+        $this->assertSame('draft', $new->status);
+        $this->assertSame($this->campaign->agent_id, $new->agent_id);
+        $this->assertSame([$callback->contact_id], $new->campaignContacts()->withoutGlobalScopes()->pluck('contact_id')->all());
+        $this->assertSame(2, $this->campaign->campaignContacts()->withoutGlobalScopes()->count());
+        $this->actingAs($this->owner)->post("/{$this->team->slug}/calling/campaigns/{$this->campaign->id}/follow-up", ['name' => 'X', 'result' => 'nonsense'])->assertStatus(422);
+    }
+
+    public function test_the_agent_is_reminded_of_earlier_real_conversations_with_the_same_person(): void
+    {
+        $cc = $this->enrolled();
+        Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'm1', 'to_number' => '+2348030000001', 'status' => 'completed', 'outcome' => 'callback_requested', 'summary' => 'Wants a call after the weekend about the course.']);
+        Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 'm2', 'to_number' => '+2348030000001', 'status' => 'completed', 'outcome' => 'interested', 'summary' => 'A test call.', 'is_test' => true]);
+
+        $memory = ConversationMemory::about($this->team->id, $cc->contact_id);
+
+        $this->assertStringContainsString('Wants a call after the weekend', $memory);
+        $this->assertStringContainsString('callback requested', $memory);
+        $this->assertStringNotContainsString('A test call', $memory);
+        $this->assertSame('', ConversationMemory::about($this->team->id, null));
     }
 
     public function test_an_opt_out_during_a_call_adds_the_number_to_the_do_not_call_list(): void

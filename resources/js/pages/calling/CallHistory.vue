@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronRight, PhoneCall } from '@lucide/vue';
+import { computed } from 'vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
@@ -12,7 +13,12 @@ import { useTeamUrl } from '@/composables/useTeamUrl';
 import type { CallRow, Paginated } from '@/types';
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Calls', href: '#' }] } });
-defineProps<{ calls: Paginated<CallRow> }>();
+const props = defineProps<{
+    calls: Paginated<CallRow>;
+    campaign: { id: number; name: string } | null;
+    show: 'callbacks' | 'missed' | 'incoming' | null;
+    counts: { incoming: number; callbacks: number; missed: number };
+}>();
 const { callTabs } = useCallingNav();
 const { teamUrl } = useTeamUrl();
 const duration = (s: number | null) =>
@@ -24,17 +30,79 @@ const when = (iso: string) =>
         hour: 'numeric',
         minute: '2-digit',
     });
-const goTo = (page: number) => router.get(teamUrl('/calling/calls'), { page });
+const query = (extra: Record<string, string | number> = {}) => ({
+    ...(props.campaign ? { campaign: props.campaign.id } : {}),
+    ...(props.show ? { show: props.show } : {}),
+    ...extra,
+});
+const goTo = (page: number) =>
+    router.get(teamUrl('/calling/calls'), query({ page }));
+const filters = computed(
+    () =>
+        [
+            { key: null, label: 'All' },
+            { key: 'incoming', label: `Incoming · ${props.counts.incoming}` },
+            {
+                key: 'callbacks',
+                label: `Callbacks · ${props.counts.callbacks}`,
+            },
+            { key: 'missed', label: `Missed · ${props.counts.missed}` },
+        ] as const,
+);
+const kindOf = (c: CallRow) =>
+    c.direction === 'inbound' && c.outcome === 'no_answer'
+        ? { badge: 'failed', label: 'Missed call' }
+        : c.direction === 'inbound' && c.callback_of_call_id
+          ? { badge: c.outcome ?? c.status, label: 'Called back' }
+          : { badge: c.outcome ?? c.status, label: undefined };
 </script>
 
 <template>
     <Head title="Call history" />
     <div class="flex flex-1 flex-col gap-6 p-6">
         <PageHeader
-            title="Calls"
-            description="Every finished call with its recording, transcript and summary."
-        />
-        <div><SectionTabs :tabs="callTabs" /></div>
+            :title="campaign ? campaign.name : 'Calls'"
+            :description="
+                campaign
+                    ? 'Finished calls from this campaign only.'
+                    : 'Every finished call with its recording, transcript and summary.'
+            "
+        >
+            <Button
+                v-if="campaign"
+                as-child
+                variant="outline"
+                class="rounded-full"
+                ><Link :href="teamUrl('/calling/campaigns')"
+                    >Back to campaigns</Link
+                ></Button
+            >
+        </PageHeader>
+        <div v-if="!campaign" class="flex flex-wrap items-center gap-3">
+            <SectionTabs :tabs="callTabs" />
+            <nav
+                class="inline-flex gap-1 rounded-full border bg-card/70 p-1 shadow-sm"
+            >
+                <Link
+                    v-for="f in filters"
+                    :key="f.label"
+                    :href="
+                        teamUrl(
+                            f.key
+                                ? `/calling/calls?show=${f.key}`
+                                : '/calling/calls',
+                        )
+                    "
+                    class="rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm"
+                    :class="
+                        show === f.key
+                            ? 'bg-primary text-primary-foreground shadow-md shadow-primary/30'
+                            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                    "
+                    >{{ f.label }}</Link
+                >
+            </nav>
+        </div>
         <EmptyState
             v-if="!calls.data.length"
             title="No finished calls yet"
@@ -82,12 +150,14 @@ const goTo = (page: number) => router.get(teamUrl('/calling/calls'), { page });
                             >
                             <StatusBadge
                                 class="mt-1 sm:!hidden"
-                                :status="c.outcome ?? c.status"
+                                :status="kindOf(c).badge"
+                                :label="kindOf(c).label"
                             />
                         </span>
                         <StatusBadge
                             class="!hidden sm:!inline-flex"
-                            :status="c.outcome ?? c.status"
+                            :status="kindOf(c).badge"
+                            :label="kindOf(c).label"
                         />
                         <ChevronRight
                             class="size-4 shrink-0 text-muted-foreground"

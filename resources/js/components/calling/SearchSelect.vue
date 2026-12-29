@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { Check, ChevronsUpDown, Search } from '@lucide/vue';
+import {
+    Check,
+    ChevronsUpDown,
+    LoaderCircle,
+    Play,
+    Search,
+    Square,
+} from '@lucide/vue';
 import {
     ComboboxAnchor,
     ComboboxContent,
@@ -28,8 +35,15 @@ const props = defineProps<{
     groups: SearchGroup[];
     placeholder?: string;
     searchPlaceholder?: string;
+    /** Shows a play button on every option; the parent plays the sound. */
+    previewable?: boolean;
+    previewing?: string | null;
+    previewLoading?: string | null;
 }>();
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+const emit = defineEmits<{
+    'update:modelValue': [value: string];
+    preview: [value: string];
+}>();
 
 const open = ref(false);
 const search = ref('');
@@ -114,6 +128,32 @@ const toggle = (value: boolean) => {
                             :value="o.value"
                             class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
                         >
+                            <button
+                                v-if="previewable"
+                                type="button"
+                                class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+                                :class="{
+                                    'bg-primary text-primary-foreground':
+                                        previewing === o.value,
+                                }"
+                                :aria-label="
+                                    previewing === o.value
+                                        ? `Stop ${o.label}`
+                                        : `Hear ${o.label}`
+                                "
+                                @pointerdown.stop.prevent
+                                @click.stop.prevent="emit('preview', o.value)"
+                            >
+                                <LoaderCircle
+                                    v-if="previewLoading === o.value"
+                                    class="size-3.5 animate-spin"
+                                />
+                                <Square
+                                    v-else-if="previewing === o.value"
+                                    class="size-3 fill-current"
+                                />
+                                <Play v-else class="size-3.5 fill-current" />
+                            </button>
                             <span class="flex-1 truncate">{{ o.label }}</span>
                             <span
                                 v-if="o.hint"

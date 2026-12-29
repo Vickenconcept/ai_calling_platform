@@ -243,16 +243,21 @@ const signInAs = (u: Row) => router.post(`/admin/users/${u.id}/impersonate`);
             <form id="user-form" class="grid gap-4" @submit.prevent="create">
                 <div class="grid gap-2">
                     <Label>Name</Label>
-                    <Input v-model="form.name" />
+                    <Input v-model="form.name" placeholder="Full name" />
                 </div>
                 <div class="grid gap-2">
                     <Label>Email</Label>
-                    <Input v-model="form.email" type="email" />
+                    <Input
+                        v-model="form.email"
+                        placeholder="name@example.com"
+                        type="email"
+                    />
                 </div>
                 <div class="grid gap-2">
                     <Label>Password</Label>
                     <Input
                         v-model="form.password"
+                        placeholder="At least 8 characters"
                         type="password"
                         autocomplete="new-password"
                     />

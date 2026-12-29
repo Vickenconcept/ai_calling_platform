@@ -180,6 +180,28 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, AnswersInboundCalls, Vo
             ->all();
     }
 
+    /**
+     * Brings a public voice from another service's library (such as ElevenLabs) into this Retell account and returns
+     * the id Retell knows it by. A voice already brought in under the same name is reused, so running it twice adds nothing.
+     */
+    public function importCommunityVoice(string $voiceProvider, string $providerVoiceId, string $name, ?string $ownerId = null): string
+    {
+        foreach ($this->listVoices() as $voice) {
+            if ($voice->name === $name) {
+                return $voice->id;
+            }
+        }
+
+        $res = $this->guard(fn () => $this->check($this->http()->post('/add-community-voice', array_filter([
+            'voice_provider' => $voiceProvider,
+            'provider_voice_id' => $providerVoiceId,
+            'voice_name' => $name,
+            'public_user_id' => $ownerId,
+        ])), 'add voice'));
+
+        return (string) ($res['voice_id'] ?? throw new ProviderException('Retell did not return an id for the added voice.'));
+    }
+
     public function importNumber(string $e164, SipTrunk $trunk, ?AgentRef $outboundAgent = null): void
     {
         $body = [

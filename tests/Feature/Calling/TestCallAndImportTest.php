@@ -112,7 +112,7 @@ class TestCallAndImportTest extends TestCase
             ."12345,Bad Row,,,\n"
             ."08031234567,Tunde Again,Acme,,\n";
 
-        $this->actingAs($user)->post("/{$team->slug}/calling/contacts/import", ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv)])->assertSessionHas('success');
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts/import", ['file' => UploadedFile::fake()->createWithContent('c.csv', $csv), 'new_list' => 'Imported'])->assertSessionHas('success');
 
         $tunde = Contact::withoutGlobalScopes()->where('phone_e164', '+2348031234567')->first();
         $ngozi = Contact::withoutGlobalScopes()->where('phone_e164', '+2348059876543')->first();

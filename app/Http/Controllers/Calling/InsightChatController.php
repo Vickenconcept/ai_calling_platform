@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Calling;
 
+use App\Calling\Insights\AskGuard;
 use App\Calling\Insights\InsightChat;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class InsightChatController extends Controller
 {
@@ -22,13 +22,7 @@ class InsightChatController extends Controller
                 : 'The assistant is switched off. Check Settings.']);
         }
 
-        try {
-            $chat->ask($teamId, $request->user()->id, $data['question'], $request->boolean('tests'));
-        } catch (Throwable $e) {
-            report($e);
-
-            throw ValidationException::withMessages(['question' => 'No answer just now. Try again in a minute.']);
-        }
+        AskGuard::run(fn () => $chat->ask($teamId, $request->user()->id, $data['question'], $request->boolean('tests')));
 
         return back();
     }

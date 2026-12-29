@@ -9,7 +9,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 
-const props = defineProps<{ status: string | null }>();
+const props = defineProps<{ status: string | null; label?: string }>();
 
 const tone = computed(() => {
     const s = props.status ?? '';
@@ -95,7 +95,11 @@ const labels: Record<string, string> = {
     granted: 'Agreed',
     revoked: 'Withdrew consent',
 };
-const label = computed(() => {
+const shown = computed(() => {
+    if (props.label) {
+        return props.label;
+    }
+
     const s = props.status ?? '';
     const text = labels[s] ?? s.replaceAll('_', ' ');
 
@@ -116,6 +120,6 @@ const live = computed(() =>
             class="size-1.5 animate-live rounded-full bg-emerald-500"
         />
         <component :is="tone.icon" v-else class="size-3" />
-        {{ label }}
+        {{ shown }}
     </span>
 </template>

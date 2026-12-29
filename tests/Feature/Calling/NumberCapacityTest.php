@@ -52,6 +52,18 @@ class NumberCapacityTest extends TestCase
         $this->assertSame($second->id, $numbers->forCall($customer->id, $first->id, '+2348022222222')->id);
     }
 
+    public function test_with_no_number_chosen_a_call_leaves_from_a_shared_number_that_can_reach_its_country(): void
+    {
+        [, $platform] = $this->tenant();
+        [, $customer] = $this->tenant();
+        $american = $this->number($platform, ['shared' => true, 'e164' => '+12012579376', 'telephony_provider' => 'signalwire']);
+        $nigerian = $this->number($platform, ['shared' => true, 'e164' => '+2347080629725', 'telephony_provider' => 'africastalking']);
+        $numbers = app(CallingNumbers::class);
+
+        $this->assertSame($nigerian->id, $numbers->forCall($customer->id, null, '+2348022222222')->id);
+        $this->assertSame($american->id, $numbers->forCall($customer->id, null, '+14155550100')->id);
+    }
+
     public function test_a_workspaces_own_number_is_never_swapped_and_its_calls_wait_when_it_is_full(): void
     {
         [, $platform] = $this->tenant();
@@ -120,7 +132,7 @@ class NumberCapacityTest extends TestCase
 
         $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '0708 062 9725', 'max_concurrent' => 30])->assertSessionHasNoErrors();
         $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'africastalking', 'e164' => '+2347080629725'])->assertSessionHasErrors('e164');
-        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'pressone', 'e164' => '+2347080629726'])->assertSessionHasErrors('telephony_provider');
+        $this->actingAs($admin)->post('/admin/numbers/register', ['telephony_provider' => 'zernio', 'e164' => '+2347080629726'])->assertSessionHasErrors('telephony_provider');
 
         $number = PhoneNumber::withoutGlobalScopes()->where('e164', '+2347080629725')->firstOrFail();
         $this->assertTrue($number->shared);

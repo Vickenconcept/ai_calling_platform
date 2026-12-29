@@ -321,15 +321,15 @@ const confirmStop = () => {
             </div>
         </section>
 
-        <section class="surface overflow-hidden">
+        <section class="overflow-hidden surface">
             <div
                 class="flex flex-wrap items-center justify-between gap-3 border-b p-5"
             >
                 <div>
                     <h2 class="font-semibold">Your numbers</h2>
                     <p class="text-sm text-muted-foreground">
-                        Every number the platform owns, and how busy it is
-                        right now.
+                        Every number the platform owns, and how busy it is right
+                        now.
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -378,9 +378,7 @@ const confirmStop = () => {
                                         ><Phone class="size-4"
                                     /></span>
                                     <div>
-                                        <p
-                                            class="font-semibold tabular-nums"
-                                        >
+                                        <p class="font-semibold tabular-nums">
                                             {{ n.e164 }}
                                         </p>
                                         <p
@@ -466,11 +464,7 @@ const confirmStop = () => {
                                             :is="n.shared ? Globe : Users"
                                             class="size-4"
                                         />
-                                        {{
-                                            n.shared
-                                                ? 'Everyone'
-                                                : 'Only you'
-                                        }}
+                                        {{ n.shared ? 'Everyone' : 'Only you' }}
                                     </span>
                                 </div>
                             </td>
@@ -529,6 +523,7 @@ const confirmStop = () => {
             >
                 <Input
                     v-model="limit"
+                    placeholder="e.g. 50"
                     type="number"
                     min="1"
                     max="500"

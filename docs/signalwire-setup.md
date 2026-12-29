@@ -1,7 +1,7 @@
 # SignalWire setup
 
 SignalWire can sell numbers in the US, Canada, the UK, Australia, Ireland and New Zealand. Choose it under
-**Platform → Services → Phone numbers**. It replaces Zernio for those countries; Zernio keeps the rest and PressOne keeps Nigeria.
+**Platform → Services → Phone numbers**. It replaces Zernio for those countries; Zernio keeps the rest and Africa's Talking keeps Nigeria.
 
 ## Where things stand
 

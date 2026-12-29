@@ -90,9 +90,11 @@ class ContactImporter
             }
         }
 
-        // Everyone in the file goes into the chosen list, new and existing contacts alike.
-        if ($listId && $inList) {
-            ContactList::withoutGlobalScopes()->where('team_id', $teamId)->find($listId)?->attachContacts($inList);
+        // Everyone in the file goes into the chosen list, new and existing contacts alike. With none chosen they
+        // wait in "Unsorted": a contact never stands alone.
+        if ($inList) {
+            $list = $listId ? ContactList::withoutGlobalScopes()->where('team_id', $teamId)->find($listId) : null;
+            ($list ?? ContactList::unsorted($teamId))->attachContacts($inList);
         }
 
         return $result;

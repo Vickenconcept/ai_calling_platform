@@ -4,16 +4,19 @@ namespace App\Http\Controllers\Calling;
 
 use App\Calling\Campaigns\CampaignAudience;
 use App\Calling\Campaigns\CampaignCreator;
+use App\Calling\Enums\CallOutcome;
 use App\Calling\Numbers\CallingNumbers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Calling\StoreCampaignRequest;
 use App\Models\Agent;
+use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\ContactList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,16 +28,17 @@ class CampaignController extends Controller
             'campaigns' => Campaign::query()->with('agent:id,name')->withCount([
                 'campaignContacts as total',
                 'campaignContacts as pending' => fn ($q) => $q->where('status', 'pending'),
+                'campaignContacts as calling' => fn ($q) => $q->whereIn('status', ['queued', 'calling']),
+                'campaignContacts as retrying' => fn ($q) => $q->where('status', 'pending')->where('attempts', '>', 0),
                 'campaignContacts as completed' => fn ($q) => $q->whereIn('status', ['completed', 'exhausted']),
             ])->latest()->get(),
             'agents' => Agent::query()->where('status', 'published')->get(['id', 'name']),
             'numbers' => app(CallingNumbers::class)->available($request->attributes->get('team')->id)
-                ->map->only(['id', 'e164', 'label'])->values(),
+                ->map->only(['id', 'e164', 'label', 'shared'])->values(),
             'defaults' => config('calling.defaults'),
             'contactCount' => Contact::query()->count(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
-            'lists' => ContactList::query()->withCount('contacts')->orderBy('name')->get(['id', 'name']),
-            'people' => Contact::query()->latest('id')->limit(300)->get(['id', 'name', 'phone_e164']),
+            'listCount' => ContactList::query()->count(),
             'testNumber' => CallingSetting::forTeam($request->attributes->get('team')->id)->test_number,
         ]);
     }
@@ -46,6 +50,135 @@ class CampaignController extends Controller
         return back()->with('success', $made['added']
             ? "Campaign created as a draft with {$made['added']} people".($made['skipped'] ? " ({$made['skipped']} skipped: do not call or opted out)" : '').'. Start it when you are ready.'
             : 'Campaign created as a draft. Add people to it, then start it.');
+    }
+
+    /** One campaign in detail: every person, what happened with them, and what happens next. */
+    public function show(Request $request, Campaign $campaign): Response
+    {
+        $campaign->load('agent:id,name');
+        $result = $this->resultFilter($request->query('result'));
+        $rows = $this->peopleWhere($campaign, $result)->with('contact:id,name,phone_e164')
+            ->orderByRaw("case status when 'calling' then 0 when 'queued' then 1 when 'pending' then 2 else 3 end")->orderBy('id')
+            ->paginate(25)->withQueryString();
+        $calls = Call::query()->whereIn('campaign_contact_id', $rows->pluck('id'))->latest('id')
+            ->get(['id', 'campaign_contact_id', 'status', 'outcome', 'duration_seconds', 'created_at'])->unique('campaign_contact_id')->keyBy('campaign_contact_id');
+        $counts = $campaign->campaignContacts()->selectRaw('status, (attempts > 0) as tried, count(*) as n')->groupBy('status', 'tried')->get();
+        $sum = fn (array $statuses, ?bool $tried = null) => (int) $counts->filter(fn ($r) => in_array($r->status, $statuses, true) && ($tried === null || (bool) $r->tried === $tried))->sum('n');
+
+        return Inertia::render('calling/CampaignDetail', [
+            'campaign' => $campaign->only(['id', 'name', 'status', 'calling_hours_start', 'calling_hours_end', 'timezone', 'max_attempts', 'retry_interval_minutes']) + ['agent' => $campaign->agent?->name],
+            'summary' => [
+                'total' => $sum(['pending', 'queued', 'calling', 'completed', 'exhausted', 'skipped']),
+                'calling' => $sum(['queued', 'calling']),
+                'waiting' => $sum(['pending'], false),
+                'retrying' => $sum(['pending'], true),
+                'done' => $sum(['completed']),
+                'gave_up' => $sum(['exhausted', 'skipped']),
+            ],
+            'result' => $result,
+            'results' => $this->resultCounts($campaign),
+            'people' => $rows->through(fn ($cc) => [
+                'id' => $cc->id,
+                'name' => $cc->contact?->name,
+                'phone' => $cc->contact?->phone_e164,
+                'status' => $cc->status,
+                'attempts' => $cc->attempts,
+                'last_outcome' => $cc->last_outcome,
+                'next_attempt_at' => $cc->next_attempt_at?->toIso8601String(),
+                'call' => ($call = $calls->get($cc->id)) ? $call->only(['id', 'status', 'outcome', 'duration_seconds']) : null,
+            ]),
+        ]);
+    }
+
+    /** A new draft campaign for some of this campaign's people (for example everyone who asked for a callback), keeping this one as the record. */
+    public function followUp(Request $request, Campaign $campaign, CampaignCreator $creator)
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'result' => ['required', 'string']]);
+        $result = $this->resultFilter($data['result']);
+        abort_unless($result, 422);
+
+        $ids = $this->peopleWhere($campaign, $result)->pluck('contact_id')->map(fn ($id) => (int) $id)->all();
+        if (! $ids) {
+            return back()->with('error', 'Nobody matches that, so there is nothing to follow up.');
+        }
+
+        $made = $creator->create($request->attributes->get('team')->id, [
+            'name' => $data['name'],
+            'agent_id' => $campaign->agent_id,
+            'phone_number_id' => $campaign->phone_number_id,
+            'timezone' => $campaign->timezone,
+            'calling_hours_start' => substr((string) $campaign->calling_hours_start, 0, 5),
+            'calling_hours_end' => substr((string) $campaign->calling_hours_end, 0, 5),
+            'calling_days' => $campaign->calling_days,
+            'contact_ids' => $ids,
+        ]);
+
+        return to_route('calling.campaigns.show', $made['campaign'])->with('success', "Draft ready with {$made['added']} people".($made['skipped'] ? " ({$made['skipped']} left out: do not call or opted out)" : '').'. Check it, then press Start.');
+    }
+
+    /** Keeps the chosen people as a contact list, so they can be picked again for any campaign. */
+    public function saveAsList(Request $request, Campaign $campaign)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('contact_lists', 'name')->where('team_id', $request->attributes->get('team')->id)],
+            'result' => ['required', 'string'],
+        ]);
+        abort_unless($this->resultFilter($data['result']), 422);
+
+        $ids = $this->peopleWhere($campaign, $data['result'])->pluck('contact_id')->map(fn ($id) => (int) $id)->all();
+        if (! $ids) {
+            return back()->with('error', 'Nobody matches that, so there is nothing to save.');
+        }
+
+        $list = ContactList::create(['name' => trim($data['name'])]);
+        $list->attachContacts($ids);
+
+        return back()->with('success', 'Saved '.count($ids)." people as the list \"{$list->name}\".");
+    }
+
+    /** @return ?string a known filter key, or null for everyone */
+    private function resultFilter(mixed $value): ?string
+    {
+        return is_string($value) && (in_array($value, ['unfinished', 'gave_up'], true) || CallOutcome::tryFrom($value)) ? $value : null;
+    }
+
+    private function peopleWhere(Campaign $campaign, ?string $result)
+    {
+        return $campaign->campaignContacts()->when($result, fn ($q) => match ($result) {
+            'unfinished' => $q->whereIn('status', ['pending', 'queued', 'calling']),
+            'gave_up' => $q->where('status', 'exhausted'),
+            default => $q->where('last_outcome', $result),
+        });
+    }
+
+    /** @return array<string, int> how many people are behind each filter, only those with anyone */
+    private function resultCounts(Campaign $campaign): array
+    {
+        $counts = $campaign->campaignContacts()->whereNotNull('last_outcome')->selectRaw('last_outcome, count(*) as n')->groupBy('last_outcome')->pluck('n', 'last_outcome')->all();
+        $counts['unfinished'] = $campaign->campaignContacts()->whereIn('status', ['pending', 'queued', 'calling'])->count();
+        $counts['gave_up'] = $campaign->campaignContacts()->where('status', 'exhausted')->count();
+
+        return array_filter($counts);
+    }
+
+    /** One page of lists for the campaign picker, so a long list of lists never loads at once. */
+    public function lists(Request $request): JsonResponse
+    {
+        $page = ContactList::query()->withCount('contacts')
+            ->when($request->query('q'), fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
+            ->orderBy('name')->paginate(8, ['id', 'name']);
+
+        return response()->json(['data' => $page->items(), 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()]);
+    }
+
+    /** A short, searchable set of people for picking one by one. */
+    public function people(Request $request): JsonResponse
+    {
+        $people = Contact::query()
+            ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('phone_e164', 'like', "%{$s}%")))
+            ->latest('id')->limit(20)->get(['id', 'name', 'phone_e164']);
+
+        return response()->json(['data' => $people]);
     }
 
     /** How many people the chosen lists and contacts would call, and how many are left out. */

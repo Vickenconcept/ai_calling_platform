@@ -188,11 +188,15 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                 <h2 class="text-lg font-semibold">Account</h2>
                 <div class="grid gap-2">
                     <Label>Name</Label>
-                    <Input v-model="form.name" />
+                    <Input v-model="form.name" placeholder="Full name" />
                 </div>
                 <div class="grid gap-2">
                     <Label>Email</Label>
-                    <Input v-model="form.email" type="email" />
+                    <Input
+                        v-model="form.email"
+                        placeholder="name@example.com"
+                        type="email"
+                    />
                 </div>
                 <div class="grid gap-2">
                     <Label>New password</Label>

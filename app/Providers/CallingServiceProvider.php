@@ -8,7 +8,6 @@ use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
 use App\Calling\Providers\Retell\RetellVoiceAgentProvider;
 use App\Calling\Providers\SignalWire\SignalWireVoiceAgentProvider;
 use App\Calling\Providers\Telephony\AfricasTalkingTelephonyProvider;
-use App\Calling\Providers\Telephony\PressOneSignalsTelephonyProvider;
 use App\Calling\Providers\Telephony\SignalWireTelephonyProvider;
 use App\Calling\Providers\Telephony\ZernioTelephonyProvider;
 use App\Calling\Registry\ProviderRegistry;
@@ -29,7 +28,6 @@ class CallingServiceProvider extends ServiceProvider
                 ->registerVoiceAgent('fake', fn ($c) => new FakeVoiceAgentProvider)
                 ->registerTelephony('zernio', fn ($c) => new ZernioTelephonyProvider($c))
                 ->registerTelephony('africastalking', fn ($c) => new AfricasTalkingTelephonyProvider($c))
-                ->registerTelephony('pressone', fn ($c) => new PressOneSignalsTelephonyProvider($c))
                 ->registerTelephony('signalwire', fn ($c) => new SignalWireTelephonyProvider($c))
                 ->registerTelephony('fake', fn ($c) => new FakeTelephonyProvider);
         });

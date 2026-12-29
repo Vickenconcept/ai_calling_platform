@@ -7,9 +7,11 @@ use App\Calling\Insights\InsightAssistant;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\InsightMessage;
+use App\Models\SystemFailure;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Tests\Concerns\CreatesTenants;
 use Tests\TestCase;
@@ -85,5 +87,25 @@ class InsightChatTest extends TestCase
         CallingSetting::forTeam($this->team->id)->update(['analysis_enabled' => false]);
         $this->ask()->assertSessionHasErrors('question');
         $this->assertSame(2, InsightMessage::withoutGlobalScopes()->count());
+    }
+
+    public function test_a_passing_hiccup_is_tried_again_and_a_real_failure_is_recorded_for_the_admin(): void
+    {
+        $tries = 0;
+        InsightAssistant::fake(function () use (&$tries) {
+            if (++$tries === 1) {
+                throw RateLimitedException::forProvider('openai');
+            }
+
+            return 'Here you go.';
+        });
+
+        $this->ask()->assertSessionHasNoErrors();
+        $this->assertSame(2, $tries);
+
+        InsightAssistant::fake(fn () => throw new \RuntimeException('tool blew up'));
+
+        $this->ask()->assertSessionHasErrors(['question' => 'No answer just now. Try again in a minute, or ask it a little more simply.']);
+        $this->assertSame(1, SystemFailure::query()->where('part', 'Ask your calls')->count());
     }
 }

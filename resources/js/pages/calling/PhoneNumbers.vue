@@ -138,13 +138,19 @@ const remove = (n: PhoneNumber) =>
                 </div>
                 <div class="grid gap-2">
                     <Label for="ask-business">Business name</Label>
-                    <Input id="ask-business" v-model="ask.business" required />
+                    <Input
+                        id="ask-business"
+                        v-model="ask.business"
+                        placeholder="Your business or church name"
+                        required
+                    />
                 </div>
                 <div class="grid gap-2">
                     <Label for="ask-reason">What will you use it for?</Label>
                     <textarea
                         id="ask-reason"
                         v-model="ask.reason"
+                        placeholder="e.g. Calling church members to check in on them"
                         rows="3"
                         maxlength="500"
                         required

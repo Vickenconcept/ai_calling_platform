@@ -32,7 +32,7 @@ class ProviderRegistryTest extends TestCase
         $r = app(ProviderRegistry::class);
 
         $this->assertEqualsCanonicalizing(['retell', 'elevenlabs', 'signalwire', 'fake'], $r->keys(ProviderKind::VoiceAgent));
-        $this->assertEqualsCanonicalizing(['zernio', 'africastalking', 'pressone', 'signalwire', 'fake'], $r->keys(ProviderKind::Telephony));
+        $this->assertEqualsCanonicalizing(['zernio', 'africastalking', 'signalwire', 'fake'], $r->keys(ProviderKind::Telephony));
     }
 
     public function test_a_new_provider_can_be_added_without_touching_callers(): void

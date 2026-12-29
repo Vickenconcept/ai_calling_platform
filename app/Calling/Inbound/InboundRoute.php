@@ -2,6 +2,7 @@
 
 namespace App\Calling\Inbound;
 
+use App\Calling\Calls\ConversationMemory;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Contact;
@@ -37,6 +38,11 @@ final readonly class InboundRoute
         if ($this->earlierCall) {
             $when = $this->earlierCall->started_at?->diffForHumans() ?? 'recently';
             $facts[] = "{$business} called this person {$when}".($this->earlierCall->summary ? ' and the call was about: '.mb_substr(trim($this->earlierCall->summary), 0, 400) : '').'.';
+        }
+
+        $memory = ConversationMemory::about($this->teamId, $this->contact?->id, $this->earlierCall?->id);
+        if ($memory !== '') {
+            $facts[] = $memory;
         }
 
         return array_filter([

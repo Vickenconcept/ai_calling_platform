@@ -50,44 +50,8 @@ class NumberProvisioningTest extends TestCase
         config(['calling.default_telephony_provider' => 'zernio']);
         $routing = app(NumberRouting::class);
 
-        $this->assertSame(['pressone'], $routing->carriersFor('NG'));
+        $this->assertSame(['africastalking'], $routing->carriersFor('NG'));
         $this->assertSame(['zernio'], $routing->carriersFor('US'));
-    }
-
-    public function test_a_nigerian_number_is_bought_from_signals_and_imported_into_retell(): void
-    {
-        config([
-            'calling.default_voice_provider' => 'retell',
-            'calling.providers.voice_agent.retell.credentials.api_key' => 'r',
-            'calling.providers.telephony.pressone.credentials.api_key' => 'p',
-            'calling.providers.telephony.pressone.options.ngn_per_usd' => 1500,
-        ]);
-        $block = ['id' => 'blk-1', 'start' => '2013301234', 'end' => '2013301234', 'status' => 'active', 'revision' => 3, 'routes' => []];
-        Http::fake([
-            'api.signals.pressone.africa/numbers/blocks/search*' => Http::response(['data' => [['start' => '2013301234', 'end' => '2013301234', 'monthly_minor' => 1500000, 'setup_minor' => 0]]]),
-            'api.signals.pressone.africa/numbers/blocks/holds' => Http::response(['block_id' => 'blk-1', 'quote' => ['id' => 'q-1']], 201),
-            'api.signals.pressone.africa/numbers/quotes/q-1' => Http::response(['quote_hash' => 'hash-1']),
-            'api.signals.pressone.africa/numbers/blocks/blk-1/assign' => Http::response(['state' => 'active'], 202),
-            'api.signals.pressone.africa/numbers/blocks/blk-1/routes' => Http::response(['data' => []]),
-            'api.signals.pressone.africa/numbers/blocks/blk-1' => Http::response($block),
-            'api.signals.pressone.africa/outbound-policies' => Http::response(['data' => [['id' => 'pol-1', 'name' => 'ai-calling', 'status' => 'active']]]),
-            'api.signals.pressone.africa/trunks' => Http::response(['trunk' => ['id' => 'trk-1'], 'digest_password' => null], 201),
-            'api.signals.pressone.africa/trunks/trk-1' => Http::response(['id' => 'trk-1', 'revision' => 1]),
-            'api.signals.pressone.africa/trunks/trk-1/digest-credentials' => Http::response(['username' => 'sig_u', 'password' => 'secret'], 201),
-            'api.retellai.com/import-phone-number' => Http::response([]),
-        ]);
-        [$user, $team] = $this->tenant();
-        $this->grantCredit($team);
-
-        $this->actingAs($user)->post($this->url($team, 'search'), ['country' => 'NG', 'telephony_provider' => 'pressone']);
-        $this->actingAs($user)->post($this->url($team, 'purchase'), ['e164' => '+2342013301234', 'telephony_provider' => 'pressone', 'confirm_purchase' => true]);
-
-        $number = PhoneNumber::withoutGlobalScopes()->sole();
-        $this->assertSame(['active', 'trk-1', 'blk-1', 1000], [$number->status, $number->sip_reference, $number->provider_number_id, $number->monthly_cost_cents]);
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/assign') && $r['quote_hash'] === 'hash-1' && $r->hasHeader('Signals-Version'));
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/routes') && $r['slices'][0]['target']['id'] === 'trk-1' && $r->header('If-Match') === ['"3"']);
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/import-phone-number')
-            && $r['termination_uri'] === 'sip.trunk.pressone.co' && $r['sip_trunk_auth_username'] === 'sig_u' && $r['sip_trunk_auth_password'] === 'secret');
     }
 
     public function test_a_number_that_cannot_reach_nigeria_is_not_used_to_call_it(): void

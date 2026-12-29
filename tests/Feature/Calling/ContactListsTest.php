@@ -3,6 +3,7 @@
 namespace Tests\Feature\Calling;
 
 use App\Calling\Campaigns\CampaignAudience;
+use App\Calling\Campaigns\ContactImporter;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\Contact;
@@ -158,7 +159,7 @@ class ContactListsTest extends TestCase
         $this->assertSame([$person->id], $audience['ids']);
     }
 
-    public function test_people_can_be_added_to_and_removed_from_a_list_and_deleting_it_keeps_them(): void
+    public function test_people_can_be_added_to_a_list_and_deleting_it_keeps_them(): void
     {
         [$user, $team] = $this->workspace();
         $person = $this->contact($team);
@@ -167,10 +168,6 @@ class ContactListsTest extends TestCase
         $this->actingAs($user)->post("/{$team->slug}/calling/lists/{$list->id}/contacts", ['contact_ids' => [$person->id]])->assertSessionHas('success');
         $this->assertSame(1, $list->contacts()->withoutGlobalScopes()->count());
 
-        $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$list->id}/contacts", ['contact_ids' => [$person->id]])->assertSessionHas('success');
-        $this->assertSame(0, $list->contacts()->withoutGlobalScopes()->count());
-
-        $list->attachContacts([$person->id]);
         $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$list->id}")->assertSessionHas('success');
         $this->assertNull(ContactList::withoutGlobalScopes()->find($list->id));
         $this->assertNotNull(Contact::withoutGlobalScopes()->find($person->id));
@@ -186,7 +183,7 @@ class ContactListsTest extends TestCase
         $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$foreign->id}")->assertNotFound();
     }
 
-    public function test_the_contacts_page_shows_lists_with_counts_and_filters_by_list(): void
+    public function test_the_contacts_page_opens_on_the_lists_with_counts_and_the_other_view_shows_everyone(): void
     {
         [$user, $team] = $this->workspace();
         $inList = $this->contact($team);
@@ -194,10 +191,129 @@ class ContactListsTest extends TestCase
         $list = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Leads']);
         $list->attachContacts([$inList->id]);
 
-        $this->actingAs($user)->get("/{$team->slug}/calling/contacts?list={$list->id}")->assertInertia(fn ($page) => $page
-            ->component('calling/Contacts')
-            ->where('contacts.total', 1)
-            ->where('everyone', 2)
-            ->where('lists.0.contacts_count', 1));
+        $this->actingAs($user)->get("/{$team->slug}/calling/contacts")->assertInertia(fn ($page) => $page
+            ->component('calling/Contacts')->where('view', 'lists')->where('everyone', 2)
+            ->where('lists.total', 1)->where('lists.data.0.contacts_count', 1)->where('contacts', null));
+
+        $this->actingAs($user)->get("/{$team->slug}/calling/contacts?view=people")->assertInertia(fn ($page) => $page
+            ->where('view', 'people')->where('contacts.total', 2)->where('lists', null)->has('contacts.data.0.lists'));
+    }
+
+    public function test_a_list_opens_to_show_only_the_people_inside_it(): void
+    {
+        [$user, $team] = $this->workspace();
+        $inside = $this->contact($team, ['name' => 'Ngozi']);
+        $this->contact($team, ['name' => 'Outsider']);
+        $list = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Leads']);
+        $list->attachContacts([$inside->id]);
+
+        $this->actingAs($user)->get("/{$team->slug}/calling/lists/{$list->id}")->assertInertia(fn ($page) => $page
+            ->component('calling/ContactList')->where('list.name', 'Leads')->where('contacts.total', 1)->where('contacts.data.0.name', 'Ngozi'));
+    }
+
+    public function test_the_add_people_search_offers_only_people_not_in_the_list_yet(): void
+    {
+        [$user, $team] = $this->workspace();
+        $inside = $this->contact($team, ['name' => 'Ngozi']);
+        $this->contact($team, ['name' => 'Ngozi Two']);
+        $list = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Leads']);
+        $list->attachContacts([$inside->id]);
+
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/lists/{$list->id}/candidates?q=Ngozi")
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Ngozi Two');
+    }
+
+    public function test_a_person_added_by_hand_or_imported_must_be_given_a_list(): void
+    {
+        [$user, $team] = $this->workspace();
+
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['phone' => '+2348031234567'])->assertSessionHasErrors('list_id');
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts/import", ['file' => UploadedFile::fake()->createWithContent('c.csv', "phone\n+2348031234567")])->assertSessionHasErrors('list_id');
+        $this->assertSame(0, Contact::withoutGlobalScopes()->where('team_id', $team->id)->count());
+
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['phone' => '+2348031234567', 'new_list' => 'Friends'])->assertSessionHasNoErrors();
+        $this->assertSame(1, Contact::withoutGlobalScopes()->where('team_id', $team->id)->firstOrFail()->lists()->count());
+    }
+
+    public function test_people_added_without_a_list_by_other_means_wait_in_unsorted(): void
+    {
+        [, $team] = $this->workspace();
+
+        app(ContactImporter::class)->import($team->id, "phone\n+2348031234567");
+
+        $contact = Contact::withoutGlobalScopes()->where('team_id', $team->id)->firstOrFail();
+        $this->assertSame([ContactList::DEFAULT_NAME], $contact->lists()->withoutGlobalScopes()->pluck('name')->all());
+    }
+
+    public function test_taking_someone_out_of_their_only_list_is_refused_but_other_people_are_taken_out(): void
+    {
+        [$user, $team] = $this->workspace();
+        $onlyHere = $this->contact($team);
+        $alsoElsewhere = $this->contact($team);
+        $leads = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Leads']);
+        $other = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Other']);
+        $leads->attachContacts([$onlyHere->id, $alsoElsewhere->id]);
+        $other->attachContacts([$alsoElsewhere->id]);
+
+        $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$leads->id}/contacts", ['contact_ids' => [$onlyHere->id, $alsoElsewhere->id]])
+            ->assertSessionHas('success');
+
+        $this->assertSame([$onlyHere->id], $leads->contacts()->withoutGlobalScopes()->pluck('contacts.id')->all());
+        $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$leads->id}/contacts", ['contact_ids' => [$onlyHere->id]])->assertSessionHas('error');
+        $this->assertSame(1, $onlyHere->lists()->count());
+    }
+
+    public function test_deleting_a_list_moves_people_who_were_only_in_it_to_unsorted(): void
+    {
+        [$user, $team] = $this->workspace();
+        $onlyHere = $this->contact($team);
+        $alsoElsewhere = $this->contact($team);
+        $leads = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Leads']);
+        $other = ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => 'Other']);
+        $leads->attachContacts([$onlyHere->id, $alsoElsewhere->id]);
+        $other->attachContacts([$alsoElsewhere->id]);
+
+        $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$leads->id}")->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame([ContactList::DEFAULT_NAME], $onlyHere->lists()->withoutGlobalScopes()->pluck('name')->all());
+        $this->assertSame(['Other'], $alsoElsewhere->lists()->withoutGlobalScopes()->pluck('name')->all());
+    }
+
+    public function test_the_unsorted_list_keeps_its_name_and_stays_while_it_holds_people(): void
+    {
+        [$user, $team] = $this->workspace();
+        $person = $this->contact($team);
+        $unsorted = ContactList::unsorted($team->id);
+        $unsorted->attachContacts([$person->id]);
+
+        $this->actingAs($user)->put("/{$team->slug}/calling/lists/{$unsorted->id}", ['name' => 'Mine'])->assertSessionHas('error');
+        $this->actingAs($user)->delete("/{$team->slug}/calling/lists/{$unsorted->id}")->assertSessionHas('error');
+        $this->assertNotNull(ContactList::withoutGlobalScopes()->find($unsorted->id));
+        $this->assertSame(ContactList::DEFAULT_NAME, $unsorted->refresh()->name);
+    }
+
+    public function test_the_campaign_picker_gets_lists_a_page_at_a_time_and_only_for_this_workspace(): void
+    {
+        [$user, $team] = $this->workspace();
+        foreach (range(1, 10) as $i) {
+            ContactList::withoutGlobalScopes()->create(['team_id' => $team->id, 'name' => "Batch {$i}"]);
+        }
+        [, $otherTeam] = $this->workspace();
+        ContactList::withoutGlobalScopes()->create(['team_id' => $otherTeam->id, 'name' => 'Batch secret']);
+
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/campaigns/lists")
+            ->assertOk()->assertJsonCount(8, 'data')->assertJsonPath('last_page', 2);
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/campaigns/lists?q=secret")
+            ->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_the_campaign_picker_searches_people_without_loading_everyone(): void
+    {
+        [$user, $team] = $this->workspace();
+        $this->contact($team, ['name' => 'Ngozi']);
+        $this->contact($team, ['name' => 'Tunde']);
+
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/campaigns/people?q=Ngozi")
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Ngozi');
     }
 }

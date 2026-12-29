@@ -84,6 +84,7 @@ const save = () =>
                         <Label>Per call minute ($)</Label>
                         <Input
                             v-model="form.per_minute"
+                            placeholder="e.g. 0.10"
                             type="number"
                             step="0.01"
                             min="0"
@@ -93,6 +94,7 @@ const save = () =>
                         <Label>Lowest number price per month ($)</Label>
                         <Input
                             v-model="form.number_monthly"
+                            placeholder="e.g. 2"
                             type="number"
                             step="0.01"
                             min="0"
@@ -102,6 +104,7 @@ const save = () =>
                         <Label>Markup on number cost (%)</Label>
                         <Input
                             v-model="form.number_markup_percent"
+                            placeholder="e.g. 20"
                             type="number"
                             min="0"
                         />
@@ -113,7 +116,12 @@ const save = () =>
                 </p>
                 <div class="grid gap-2 sm:max-w-xs">
                     <Label>Naira charged per US dollar</Label>
-                    <Input v-model="form.ngn_per_usd" type="number" min="1" />
+                    <Input
+                        v-model="form.ngn_per_usd"
+                        placeholder="e.g. 1600"
+                        type="number"
+                        min="1"
+                    />
                 </div>
                 <h2 class="mt-2 text-lg font-semibold">Free trial</h2>
                 <div class="grid items-end gap-4 sm:grid-cols-3">
@@ -121,6 +129,7 @@ const save = () =>
                         <Label>Free days for a new account</Label>
                         <Input
                             v-model="form.trial_days"
+                            placeholder="e.g. 7"
                             type="number"
                             min="0"
                         />
@@ -129,6 +138,7 @@ const save = () =>
                         <Label>Free call minutes</Label>
                         <Input
                             v-model="form.trial_minutes"
+                            placeholder="e.g. 10"
                             type="number"
                             min="0"
                         />
@@ -145,6 +155,7 @@ const save = () =>
                         <Label>Calls at once</Label>
                         <Input
                             v-model="form.campaign_max_concurrent"
+                            placeholder="e.g. 3"
                             type="number"
                             min="1"
                             :max="ceilings.max_concurrent"
@@ -154,6 +165,7 @@ const save = () =>
                         <Label>Calls per minute</Label>
                         <Input
                             v-model="form.campaign_calls_per_minute"
+                            placeholder="e.g. 10"
                             type="number"
                             min="1"
                             :max="ceilings.calls_per_minute"
@@ -163,6 +175,7 @@ const save = () =>
                         <Label>Calls per day</Label>
                         <Input
                             v-model="form.campaign_daily_call_limit"
+                            placeholder="e.g. 200"
                             type="number"
                             min="1"
                         />
@@ -171,6 +184,7 @@ const save = () =>
                         <Label>Tries per contact</Label>
                         <Input
                             v-model="form.campaign_max_attempts"
+                            placeholder="e.g. 3"
                             type="number"
                             min="1"
                             max="10"
@@ -180,6 +194,7 @@ const save = () =>
                         <Label>Wait before a retry (minutes)</Label>
                         <Input
                             v-model="form.campaign_retry_interval_minutes"
+                            placeholder="e.g. 30"
                             type="number"
                             min="5"
                         />
@@ -197,6 +212,7 @@ const save = () =>
                     <Label>Calls read per account each month</Label>
                     <Input
                         v-model="form.analysis_monthly_limit"
+                        placeholder="e.g. 500"
                         type="number"
                         min="0"
                     />
@@ -205,6 +221,7 @@ const save = () =>
                     <Label>Chat questions per account each month</Label>
                     <Input
                         v-model="form.chat_monthly_limit"
+                        placeholder="e.g. 300"
                         type="number"
                         min="0"
                     />

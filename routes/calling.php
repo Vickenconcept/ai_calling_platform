@@ -15,11 +15,13 @@ use App\Http\Controllers\Calling\PaymentController;
 use App\Http\Controllers\Calling\PhoneNumberController;
 use App\Http\Controllers\Calling\SettingsController;
 use App\Http\Controllers\Calling\TestCallController;
+use App\Http\Controllers\Calling\VoiceSampleController;
 use Illuminate\Support\Facades\Route;
 
 // Included inside the {current_team} group (auth + membership + tenant context).
 Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('agents', [AgentController::class, 'index'])->name('agents.index');
+    Route::get('voices/{profile}/sample', VoiceSampleController::class)->middleware('throttle:60,1')->name('voices.sample');
     Route::post('agents', [AgentController::class, 'store'])->name('agents.store');
     Route::put('agents/{agent}', [AgentController::class, 'update'])->middleware('throttle:30,1')->name('agents.update');
     Route::post('agents/{agent}/publish', [AgentController::class, 'publish'])->name('agents.publish');
@@ -44,6 +46,8 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 
     Route::post('lists', [ContactListController::class, 'store'])->name('lists.store');
+    Route::get('lists/{list}', [ContactListController::class, 'show'])->name('lists.show');
+    Route::get('lists/{list}/candidates', [ContactListController::class, 'candidates'])->name('lists.candidates');
     Route::put('lists/{list}', [ContactListController::class, 'update'])->name('lists.update');
     Route::delete('lists/{list}', [ContactListController::class, 'destroy'])->name('lists.destroy');
     Route::post('lists/{list}/contacts', [ContactListController::class, 'addContacts'])->name('lists.contacts.add');
@@ -51,7 +55,12 @@ Route::prefix('calling')->name('calling.')->group(function () {
 
     Route::get('campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
     Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
+    Route::get('campaigns/lists', [CampaignController::class, 'lists'])->name('campaigns.lists');
+    Route::get('campaigns/people', [CampaignController::class, 'people'])->name('campaigns.people');
+    Route::get('campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
     Route::post('campaigns/audience', [CampaignController::class, 'audience'])->name('campaigns.audience');
+    Route::post('campaigns/{campaign}/save-list', [CampaignController::class, 'saveAsList'])->name('campaigns.save-list');
+    Route::post('campaigns/{campaign}/follow-up', [CampaignController::class, 'followUp'])->name('campaigns.follow-up');
     Route::post('campaigns/{campaign}/start', [CampaignController::class, 'start'])->name('campaigns.start');
     Route::post('campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
     Route::post('campaigns/{campaign}/contacts', [CampaignController::class, 'addContacts'])->name('campaigns.contacts');

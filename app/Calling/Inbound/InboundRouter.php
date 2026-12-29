@@ -46,10 +46,11 @@ class InboundRouter
     {
         Cache::put(self::key($providerCallId), [
             'team_id' => $route->teamId, 'agent_id' => $route->agent?->id, 'contact_id' => $route->contact?->id, 'matched_by' => $route->matchedBy,
+            'earlier_call_id' => $route->earlierCall?->id,
         ], now()->addMinutes(30));
     }
 
-    /** @return array{team_id: int, agent_id: ?int, contact_id: ?int, matched_by: string}|null */
+    /** @return array{team_id: int, agent_id: ?int, contact_id: ?int, matched_by: string, earlier_call_id?: ?int}|null */
     public function remembered(string $providerCallId): ?array
     {
         return Cache::get(self::key($providerCallId));

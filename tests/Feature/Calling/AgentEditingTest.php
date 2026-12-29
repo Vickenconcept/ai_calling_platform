@@ -55,4 +55,15 @@ class AgentEditingTest extends TestCase
 
         $this->assertNotSame('Hijacked', $agent->refresh()->name);
     }
+
+    public function test_a_voice_can_be_heard_before_it_is_chosen(): void
+    {
+        config(['calling.providers.voice_agent.signalwire.credentials' => ['api_token' => '', 'project_id' => '', 'space' => '']]);
+        [$user, $team] = $this->tenant();
+        $profile = collect(config('voice_profiles.profiles'))->first(fn ($p) => ($p['providers']['fake']['voice_id'] ?? null) === 'fake-voice-1')['id'];
+
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/voices/{$profile}/sample")
+            ->assertOk()->assertJsonPath('url', 'https://samples.example.test/fake-voice-1.mp3');
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/voices/not-a-voice/sample")->assertNotFound();
+    }
 }

@@ -19,9 +19,10 @@ $profile = function (string $id, string $label, string $region, string $language
         'id' => $id, 'label' => $label, 'region' => $region, 'accent' => strtolower($region), 'language' => $language,
         'gender' => $gender, 'languages' => $languages,
         'providers' => [
-            'retell' => ['voice_id' => $voiceId, 'language' => $retell, 'support' => $support],
-            // Same languages; no SignalWire voice has been chosen per profile yet, so its default voice is used.
-            'signalwire' => ['voice_id' => null, 'language' => $retell, 'support' => $retell === null ? 'unsupported' : ($support === 'native' ? 'approximate' : $support)],
+            // A male profile never falls back to the female default voice: Retell has no Nigerian voice, so the closest male one speaks.
+            'retell' => ['voice_id' => $voiceId ?? ($gender === 'male' ? '11labs-Anthony' : null), 'language' => $retell, 'support' => $support],
+            // Same languages. SignalWire speaks its default (female) voice unless a profile is male, which gets a male one.
+            'signalwire' => ['voice_id' => $gender === 'male' ? 'elevenlabs.adam' : null, 'language' => $retell, 'support' => $retell === null ? 'unsupported' : ($support === 'native' ? 'approximate' : $support)],
             // ElevenLabs voices are not chosen per profile yet either; its default voice speaks until one is.
             'elevenlabs' => ['voice_id' => null, 'language' => $retell, 'support' => $retell === null ? 'unsupported' : ($support === 'native' ? 'approximate' : $support)],
             'fake' => ['voice_id' => 'fake-voice-1', 'language' => $language, 'support' => 'native'],

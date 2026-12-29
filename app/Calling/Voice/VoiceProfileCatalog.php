@@ -3,15 +3,18 @@
 namespace App\Calling\Voice;
 
 use App\Calling\Data\VoiceProfile;
+use App\Calling\Support\PlatformSettings;
 
 class VoiceProfileCatalog
 {
     /** @return list<VoiceProfile> */
     public function all(): array
     {
+        $custom = array_map(CustomVoice::profile(...), PlatformSettings::customVoices());
+
         return array_map(fn (array $p) => new VoiceProfile(
             $p['id'], $p['label'], $p['region'], $p['accent'], $p['language'], $p['gender'], $p['languages'], $p['providers'] ?? [],
-        ), (array) config('voice_profiles.profiles', []));
+        ), [...(array) config('voice_profiles.profiles', []), ...$custom]);
     }
 
     public function find(?string $id): ?VoiceProfile

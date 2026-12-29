@@ -1,13 +1,26 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, useHttp } from '@inertiajs/vue3';
-import { Bot, Clock, Pause, Phone, Play, Plus, UserPlus } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import {
+    Bot,
+    Clock,
+    Pause,
+    Phone,
+    PhoneCall,
+    Play,
+    Plus,
+    UserPlus,
+    X,
+} from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
+import SimplePager from '@/components/calling/SimplePager.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import TestCallModal from '@/components/calling/TestCallModal.vue';
+import TimeSelect from '@/components/calling/TimeSelect.vue';
+import TimezoneSelect from '@/components/calling/TimezoneSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +36,8 @@ type Row = {
     agent?: { name: string };
     total: number;
     pending: number;
+    calling: number;
+    retrying: number;
     completed: number;
     calling_hours_start: string;
     calling_hours_end: string;
@@ -33,12 +48,16 @@ type Row = {
 const props = defineProps<{
     campaigns: Row[];
     agents: { id: number; name: string }[];
-    numbers: { id: number; e164: string; label: string | null }[];
+    numbers: {
+        id: number;
+        e164: string;
+        label: string | null;
+        shared: boolean;
+    }[];
     defaults: Record<string, string | number | number[]>;
     contactCount: number;
     contacts: { id: number; name: string | null }[];
-    lists: { id: number; name: string; contacts_count: number }[];
-    people: { id: number; name: string | null; phone_e164: string }[];
+    listCount: number;
     testNumber: string | null;
 }>();
 const { teamUrl } = useTeamUrl();
@@ -60,27 +79,82 @@ const form = useForm({
     contact_ids: [] as number[],
 });
 
-const toggleList = (id: number) =>
-    (form.contact_list_ids = form.contact_list_ids.includes(id)
-        ? form.contact_list_ids.filter((x) => x !== id)
-        : [...form.contact_list_ids, id]);
 const toggleOne = (id: number) =>
     (form.contact_ids = form.contact_ids.includes(id)
         ? form.contact_ids.filter((x) => x !== id)
         : [...form.contact_ids, id]);
+type PickList = { id: number; name: string; contacts_count: number };
+type PickPerson = { id: number; name: string | null; phone_e164: string };
+const lookup = useHttp();
 const finding = ref('');
-const shownPeople = computed(() => {
-    const q = finding.value.trim().toLowerCase();
+const listSearch = ref('');
+const listPage = ref(1);
+const listLastPage = ref(1);
+const shownLists = ref<PickList[]>([]);
+const shownPeople = ref<PickPerson[]>([]);
+/** Names of the lists ticked so far, kept so they stay visible when you page or search. */
+const pickedLists = ref<PickList[]>([]);
 
-    return props.people
-        .filter(
-            (p) =>
-                !q ||
-                (p.name ?? '').toLowerCase().includes(q) ||
-                p.phone_e164.includes(q),
-        )
-        .slice(0, 50);
+async function loadLists() {
+    try {
+        const res = (await lookup.get(
+            teamUrl(
+                `/calling/campaigns/lists?page=${listPage.value}&q=${encodeURIComponent(listSearch.value)}`,
+            ),
+        )) as { data: PickList[]; last_page: number };
+        shownLists.value = res.data;
+        listLastPage.value = res.last_page;
+    } catch {
+        shownLists.value = [];
+    }
+}
+async function loadPeople() {
+    try {
+        const res = (await lookup.get(
+            teamUrl(
+                `/calling/campaigns/people?q=${encodeURIComponent(finding.value)}`,
+            ),
+        )) as { data: PickPerson[] };
+        shownPeople.value = res.data;
+    } catch {
+        shownPeople.value = [];
+    }
+}
+const toggleList = (l: PickList) => {
+    form.contact_list_ids = form.contact_list_ids.includes(l.id)
+        ? form.contact_list_ids.filter((x) => x !== l.id)
+        : [...form.contact_list_ids, l.id];
+    pickedLists.value = pickedLists.value.filter((x) =>
+        form.contact_list_ids.includes(x.id),
+    );
+
+    if (
+        form.contact_list_ids.includes(l.id) &&
+        !pickedLists.value.some((x) => x.id === l.id)
+    ) {
+        pickedLists.value.push(l);
+    }
+};
+let lookupTimer: ReturnType<typeof setTimeout> | undefined;
+watch(listSearch, () => {
+    listPage.value = 1;
+    clearTimeout(lookupTimer);
+    lookupTimer = setTimeout(loadLists, 250);
 });
+watch(finding, () => {
+    clearTimeout(lookupTimer);
+    lookupTimer = setTimeout(loadPeople, 250);
+});
+watch(step, (now) => {
+    if (now === 1 && !shownLists.value.length) {
+        loadLists();
+        loadPeople();
+    }
+});
+const goListPage = (n: number) => {
+    listPage.value = n;
+    loadLists();
+};
 
 /** Who would be called, worked out by the server so it matches what is saved. */
 const audience = ref<{ will_call: number; skipped: number } | null>(null);
@@ -126,6 +200,11 @@ const days = [
 ] as const;
 const agentOptions = computed(() =>
     props.agents.map((a) => ({ value: String(a.id), label: a.name })),
+);
+// A shared number is the platform's, so it is never shown: calls pick the right line for the country.
+// A choice is only offered to a workspace that owns more than one number.
+const canPickLine = computed(
+    () => props.numbers.length > 1 && !props.numbers.some((n) => n.shared),
 );
 const numberOptions = computed(() => [
     { value: 'auto', label: 'Automatic' },
@@ -178,8 +257,24 @@ const act = (c: Row, action: 'start' | 'pause') =>
         {},
         { preserveScroll: true },
     );
+let refresh: ReturnType<typeof setInterval>;
+onMounted(
+    () =>
+        (refresh = setInterval(() => {
+            if (
+                props.campaigns.some((c) => c.status === 'running') &&
+                !open.value
+            ) {
+                router.reload({ only: ['campaigns'] });
+            }
+        }, 5000)),
+);
+onBeforeUnmount(() => clearInterval(refresh));
 const progress = (c: Row) =>
     c.total ? Math.round((c.completed / c.total) * 100) : 0;
+// The width of one part of the progress bar, as a share of everyone in the campaign.
+const share = (c: Row, count: number) =>
+    c.total ? Math.min(100, (count / c.total) * 100) : 0;
 </script>
 
 <template>
@@ -236,39 +331,85 @@ const progress = (c: Row) =>
                 class="surface-hover animate-rise surface p-6"
                 :style="{ '--i': i }"
             >
-                <div class="flex items-start justify-between">
-                    <div class="text-lg font-semibold">{{ c.name }}</div>
+                <div class="flex items-start justify-between gap-3">
+                    <div class="grid min-w-0 gap-1">
+                        <Link
+                            :href="teamUrl(`/calling/campaigns/${c.id}`)"
+                            class="truncate text-lg font-semibold tracking-tight hover:text-primary"
+                            title="See who is being called and what happened"
+                            >{{ c.name }}</Link
+                        >
+                        <p
+                            class="flex items-center gap-1.5 text-xs text-muted-foreground"
+                        >
+                            <span
+                                class="grid size-5 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
+                                >{{ (c.agent?.name ?? '?').charAt(0) }}</span
+                            >
+                            {{ c.agent?.name }}
+                            <Clock class="ml-1 size-3" />
+                            {{ c.calling_hours_start }}–{{
+                                c.calling_hours_end
+                            }}
+                            · {{ c.timezone }}
+                        </p>
+                    </div>
                     <StatusBadge :status="c.status" />
                 </div>
-                <p
-                    class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"
-                >
-                    <Clock class="size-3.5" />{{ c.agent?.name }} ·
-                    {{ c.calling_hours_start }}–{{ c.calling_hours_end }}
-                    {{ c.timezone }}
-                </p>
-                <div class="mt-4 h-2 overflow-hidden rounded-full bg-muted">
+
+                <div class="mt-5 flex items-end justify-between">
+                    <p class="text-4xl font-semibold tracking-tight">
+                        {{ progress(c)
+                        }}<span class="text-lg text-muted-foreground">%</span>
+                    </p>
+                    <p class="pb-1 text-sm text-muted-foreground">
+                        {{ c.completed }} of {{ c.total }} people done
+                    </p>
+                </div>
+                <div class="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
                     <div
-                        class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-700"
-                        :style="{ width: `${progress(c)}%` }"
+                        class="bg-emerald-500 transition-all duration-700"
+                        :style="{ width: `${share(c, c.completed)}%` }"
                     />
+                    <div
+                        class="animate-pulse bg-sky-500 transition-all duration-700"
+                        :style="{ width: `${share(c, c.calling)}%` }"
+                    />
+                    <div
+                        class="bg-amber-400 transition-all duration-700"
+                        :style="{ width: `${share(c, c.retrying)}%` }"
+                    />
+                    <div class="flex-1 bg-muted" />
                 </div>
-                <div
-                    class="mt-2 flex justify-between text-sm text-muted-foreground"
-                >
-                    <span>{{ c.completed }} / {{ c.total }} done</span
-                    ><span>{{ c.pending }} waiting</span>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div class="rounded-xl bg-sky-500/10 px-3 py-2">
+                        <p class="text-base font-semibold">{{ c.calling }}</p>
+                        <p class="text-muted-foreground">Calling now</p>
+                    </div>
+                    <div class="rounded-xl bg-amber-400/15 px-3 py-2">
+                        <p class="text-base font-semibold">{{ c.retrying }}</p>
+                        <p class="text-muted-foreground">To retry</p>
+                    </div>
+                    <div class="rounded-xl bg-muted px-3 py-2">
+                        <p class="text-base font-semibold">
+                            {{ c.pending - c.retrying }}
+                        </p>
+                        <p class="text-muted-foreground">Not called yet</p>
+                    </div>
                 </div>
-                <div class="mt-4 flex gap-2">
+
+                <div class="mt-5 flex items-center gap-2 border-t pt-4">
                     <Button
-                        v-if="c.status !== 'running'"
+                        v-if="
+                            c.status !== 'running' && c.status !== 'completed'
+                        "
                         size="sm"
                         class="rounded-full"
                         @click="act(c, 'start')"
                         ><Play />Start</Button
                     >
                     <Button
-                        v-else
+                        v-else-if="c.status === 'running'"
                         size="sm"
                         variant="outline"
                         class="rounded-full"
@@ -276,12 +417,27 @@ const progress = (c: Row) =>
                         ><Pause />Pause</Button
                     >
                     <Button
+                        as-child
+                        size="sm"
+                        variant="ghost"
+                        class="rounded-full"
+                        ><Link
+                            :href="teamUrl(`/calling/calls?campaign=${c.id}`)"
+                            ><PhoneCall />Calls</Link
+                        ></Button
+                    >
+                    <Button
                         v-if="agents.some((a) => a.id === c.agent_id)"
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         class="rounded-full"
                         @click="test(c)"
                         ><Phone />Test call</Button
+                    >
+                    <Link
+                        :href="teamUrl(`/calling/campaigns/${c.id}`)"
+                        class="ml-auto text-xs font-medium text-primary hover:underline"
+                        >Details →</Link
                     >
                 </div>
             </div>
@@ -335,7 +491,10 @@ const progress = (c: Row) =>
                         placeholder="December follow-ups"
                     />
                 </div>
-                <div class="grid gap-2">
+                <div
+                    class="grid gap-2"
+                    :class="{ 'sm:col-span-2': !canPickLine }"
+                >
                     <Label>Agent (live ones only)</Label
                     ><SelectField
                         v-model="form.agent_id"
@@ -343,15 +502,16 @@ const progress = (c: Row) =>
                         placeholder="Choose an agent"
                     />
                 </div>
-                <div v-if="numbers.length !== 1" class="grid gap-2">
+                <div v-if="canPickLine" class="grid gap-2">
                     <Label>Call from</Label
                     ><SelectField
-                        v-if="numbers.length"
                         v-model="form.phone_number_id"
                         :options="numberOptions"
                         placeholder="Automatic"
                     />
-                    <p v-else class="text-sm text-muted-foreground">
+                </div>
+                <div v-else-if="!numbers.length" class="grid gap-2">
+                    <p class="text-sm text-muted-foreground">
                         Calling is not switched on yet. Please check back soon.
                     </p>
                 </div>
@@ -363,22 +523,66 @@ const progress = (c: Row) =>
                         Choose one or more lists. Nobody is called unless you
                         pick them here or add them later.
                     </p>
-                    <div v-if="lists.length" class="flex flex-wrap gap-2">
-                        <button
-                            v-for="l in lists"
-                            :key="l.id"
-                            type="button"
-                            class="rounded-full border px-3.5 py-1.5 text-sm transition-colors"
-                            :class="
-                                form.contact_list_ids.includes(l.id)
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'bg-card hover:bg-accent'
-                            "
-                            :aria-pressed="form.contact_list_ids.includes(l.id)"
-                            @click="toggleList(l.id)"
+                    <div v-if="listCount" class="grid gap-2">
+                        <div
+                            v-if="pickedLists.length"
+                            class="flex flex-wrap gap-1.5"
                         >
-                            {{ l.name }} · {{ l.contacts_count }}
-                        </button>
+                            <button
+                                v-for="l in pickedLists"
+                                :key="l.id"
+                                type="button"
+                                class="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-sm text-primary-foreground"
+                                :title="`Take ${l.name} out`"
+                                @click="toggleList(l)"
+                            >
+                                {{ l.name }} · {{ l.contacts_count }}
+                                <X class="size-3.5" />
+                            </button>
+                        </div>
+                        <Input
+                            v-model="listSearch"
+                            type="search"
+                            placeholder="Search your lists"
+                        />
+                        <ul class="divide-y rounded-xl border text-sm">
+                            <li
+                                v-if="!shownLists.length"
+                                class="px-3 py-4 text-center text-muted-foreground"
+                            >
+                                No list matches that.
+                            </li>
+                            <li v-for="l in shownLists" :key="l.id">
+                                <label
+                                    class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent/40"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        class="size-4 accent-primary"
+                                        :checked="
+                                            form.contact_list_ids.includes(l.id)
+                                        "
+                                        @change="toggleList(l)"
+                                    />
+                                    <span class="min-w-0 flex-1 truncate">{{
+                                        l.name
+                                    }}</span>
+                                    <span class="text-muted-foreground"
+                                        >{{ l.contacts_count }}
+                                        {{
+                                            l.contacts_count === 1
+                                                ? 'person'
+                                                : 'people'
+                                        }}</span
+                                    >
+                                </label>
+                            </li>
+                        </ul>
+                        <SimplePager
+                            :page="listPage"
+                            :last-page="listLastPage"
+                            @go="goListPage"
+                        />
                     </div>
                     <p v-else class="text-sm">
                         You have no lists yet.
@@ -389,7 +593,7 @@ const progress = (c: Row) =>
                         >, or pick people below.
                     </p>
                 </div>
-                <details v-if="people.length" class="rounded-xl border p-3">
+                <details class="rounded-xl border p-3">
                     <summary class="cursor-pointer text-sm font-medium">
                         Or pick people one by one
                         <span
@@ -446,11 +650,11 @@ const progress = (c: Row) =>
             <div v-else class="grid animate-rise gap-4 sm:grid-cols-2">
                 <div class="grid gap-2">
                     <Label>Calling hours start</Label
-                    ><Input v-model="form.calling_hours_start" type="time" />
+                    ><TimeSelect v-model="form.calling_hours_start" />
                 </div>
                 <div class="grid gap-2">
                     <Label>Calling hours end</Label
-                    ><Input v-model="form.calling_hours_end" type="time" />
+                    ><TimeSelect v-model="form.calling_hours_end" />
                 </div>
                 <div class="grid gap-2 sm:col-span-2">
                     <Label>Calling days</Label>
@@ -473,7 +677,7 @@ const progress = (c: Row) =>
                 </div>
                 <div class="grid gap-2 sm:col-span-2">
                     <Label>Time zone for daily limits</Label
-                    ><Input v-model="form.timezone" />
+                    ><TimezoneSelect v-model="form.timezone" />
                 </div>
                 <p class="text-sm text-muted-foreground sm:col-span-2">
                     How fast it calls, and how many times it tries each person,

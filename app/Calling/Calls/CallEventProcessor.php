@@ -7,15 +7,19 @@ use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Inbound\InboundRouter;
+use App\Calling\Support\FailureLog;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\Contact;
 use App\Models\PhoneNumber;
+use Throwable;
 
 /** Applies a normalised provider event to the matching call. Safe to run twice for the same event. */
 class CallEventProcessor
 {
+    private const MISSED_UNDER_SECONDS = 5;
+
     public function __construct(
         private readonly OutcomeResolver $outcomes,
         private readonly CallFinalizer $finalizer,
@@ -50,10 +54,10 @@ class CallEventProcessor
         }
         $caller = $event->inbound['from'];
         $route = $this->router->remembered($event->callId) ?? $this->decide($number, $caller);
-        if (! $route['agent_id']) {
-            return null;
+        $agent = $route['agent_id'] ? Agent::withoutGlobalScopes()->find($route['agent_id']) : null;
+        if (! $agent) {
+            return $this->missed($event, $number, $route, $caller);
         }
-        $agent = Agent::withoutGlobalScopes()->find($route['agent_id']);
 
         return Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
             'team_id' => $route['team_id'],
@@ -66,17 +70,56 @@ class CallEventProcessor
             'provider_call_id' => $event->callId,
             'from_number' => $number->e164,
             'to_number' => mb_substr($caller ?: 'unknown', 0, 32),
+            'callback_of_call_id' => $route['earlier_call_id'] ?? null,
             'status' => CallStatus::InProgress->value,
             'started_at' => now(),
         ]);
     }
 
-    /** @return array{team_id: int, agent_id: ?int, contact_id: ?int} */
+    /**
+     * Someone rang and no agent was there to answer. It is still written down as a missed call, so nobody is lost;
+     * if even that fails the failure is logged and nothing else is affected.
+     *
+     * @param  array{team_id: int, agent_id: ?int, contact_id: ?int}  $route
+     */
+    private function missed(ParsedEvent $event, PhoneNumber $number, array $route, string $caller): ?Call
+    {
+        // A stranger ringing a shared line belongs to no workspace, so it is not written into anyone's history.
+        $teamId = $route['team_id'] ?: $number->team_id;
+        if (! $teamId || $number->shared) {
+            return null;
+        }
+
+        try {
+            return Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
+                'team_id' => $teamId,
+                'direction' => 'inbound',
+                'contact_id' => $route['contact_id'] ?? Contact::withoutGlobalScopes()->where('team_id', $teamId)->where('phone_e164', $caller)->value('id'),
+                'telephony_provider' => $number->telephony_provider,
+                'voice_provider' => $number->voice_provider,
+                'provider_call_id' => $event->callId,
+                'from_number' => $number->e164,
+                'to_number' => mb_substr($caller ?: 'unknown', 0, 32),
+                'callback_of_call_id' => $route['earlier_call_id'] ?? null,
+                'status' => CallStatus::Completed->value,
+                'outcome' => CallOutcome::NoAnswer->value,
+                'error' => 'no_agent_to_answer',
+                'started_at' => now(),
+                'ended_at' => now(),
+            ]);
+        } catch (Throwable $e) {
+            FailureLog::record($e, 'Recording a missed call');
+
+            return null;
+        }
+    }
+
+    /** @return array{team_id: int, agent_id: ?int, contact_id: ?int, earlier_call_id: ?int} */
     private function decide(PhoneNumber $number, string $caller): array
     {
         $route = $this->router->route($number->e164, $caller);
 
-        return ['team_id' => $route?->teamId ?? $number->team_id, 'agent_id' => $route?->agent?->id, 'contact_id' => $route?->contact?->id];
+        return ['team_id' => $route?->teamId ?? $number->team_id, 'agent_id' => $route?->agent?->id, 'contact_id' => $route?->contact?->id, 'earlier_call_id' => $route?->earlierCall?->id];
     }
 
     private function apply(Call $call, ParsedEvent $event): void
@@ -112,6 +155,13 @@ class CallEventProcessor
 
         if ($event->type === CallEventType::Failed) {
             $this->finalizer->finalize($call, CallOutcome::Failed);
+
+            return;
+        }
+
+        // An incoming call that hung up almost at once never really reached the agent: it is a missed call.
+        if ($call->direction === 'inbound' && ($call->duration_seconds ?? 0) < self::MISSED_UNDER_SECONDS) {
+            $this->finalizer->finalize($call, CallOutcome::NoAnswer);
 
             return;
         }

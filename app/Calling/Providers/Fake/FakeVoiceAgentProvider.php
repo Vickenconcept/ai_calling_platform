@@ -69,7 +69,7 @@ class FakeVoiceAgentProvider implements VoiceAgentProvider
 
     public function listVoices(?string $language = null): array
     {
-        return [new VoiceOption('fake-voice-1', 'Sandbox voice', 'fake', 'female', 'nigerian', 'en-NG')];
+        return [new VoiceOption('fake-voice-1', 'Sandbox voice', 'fake', 'female', 'nigerian', 'en-NG', 'https://samples.example.test/fake-voice-1.mp3')];
     }
 
     public function importNumber(string $e164, SipTrunk $trunk, ?AgentRef $outboundAgent = null): void {}

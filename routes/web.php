@@ -40,6 +40,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePl
     Route::get('/', [AdminController::class, 'index'])->name('index');
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
     Route::put('services/voice', [ServiceController::class, 'voice'])->name('services.voice');
+    Route::get('services/voices/search', [ServiceController::class, 'searchVoices'])->middleware('throttle:30,1')->name('services.voices.search');
+    Route::post('services/voices', [ServiceController::class, 'addVoice'])->name('services.voices.add');
+    Route::post('services/voices/import', [ServiceController::class, 'importVoices'])->name('services.voices.import');
+    Route::delete('services/voices/{voice}', [ServiceController::class, 'removeVoice'])->where('voice', '[A-Za-z0-9_-]+')->name('services.voices.remove');
     Route::put('services/carrier', [ServiceController::class, 'carrier'])->name('services.carrier');
     Route::get('analysis', [AnalysisController::class, 'index'])->name('analysis');
     Route::get('calls', [CallMonitorController::class, 'index'])->name('calls');

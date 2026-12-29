@@ -37,7 +37,10 @@ class AgentController extends Controller
             $provider = (string) config('calling.default_voice_provider');
         }
 
-        $services = $registry->usableVoiceServices();
+        // The voices on offer are what the service the platform uses can speak, so switching it changes the list.
+        $usable = $registry->usableVoiceServices();
+        $main = (string) config('calling.default_voice_provider');
+        $services = in_array($main, $usable, true) ? [$main] : $usable;
         $library = app(AgentLibrary::class);
         $profile = $request->attributes->get('team')->setup_profile ?? [];
 

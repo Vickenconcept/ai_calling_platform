@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Calling\Admin\AdminChat;
 use App\Calling\Admin\CallWatch;
+use App\Calling\Insights\AskGuard;
 use App\Http\Controllers\Controller;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -14,8 +15,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Laravel\Ai\Exceptions\ProviderConnectionException;
-use Throwable;
 
 /** Every call on the platform, with what looks wrong and an assistant to ask. Admin only. */
 class CallMonitorController extends Controller
@@ -77,15 +76,7 @@ class CallMonitorController extends Controller
         $teamId = isset($data['workspace']) ? (int) $data['workspace'] : null;
         $scope = $teamId ? 'only the workspace "'.Team::withTrashed()->whereKey($teamId)->value('name').'"' : 'all workspaces';
 
-        try {
-            $chat->ask($request->user()->id, $teamId, $scope, $data['question']);
-        } catch (Throwable $e) {
-            report($e);
-
-            throw ValidationException::withMessages(['question' => $e instanceof ProviderConnectionException
-                ? 'Could not reach the AI service. Check the internet connection and send it again.'
-                : 'No answer just now. Try again in a minute.']);
-        }
+        AskGuard::run(fn () => $chat->ask($request->user()->id, $teamId, $scope, $data['question']));
 
         return back();
     }

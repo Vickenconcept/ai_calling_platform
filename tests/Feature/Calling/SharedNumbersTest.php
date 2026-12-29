@@ -164,9 +164,9 @@ class SharedNumbersTest extends TestCase
     {
         [$user, $team] = $this->tenant();
 
-        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['name' => 'Ngozi "N" Eze, Lagos', 'phone' => '+2348022222222', 'consent' => true])
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['name' => 'Ngozi "N" Eze, Lagos', 'phone' => '+2348022222222', 'consent' => true, 'new_list' => 'Friends'])
             ->assertSessionHas('success');
-        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['phone' => 'abc'])->assertSessionHasErrors('phone');
+        $this->actingAs($user)->post("/{$team->slug}/calling/contacts", ['phone' => 'abc', 'new_list' => 'Friends'])->assertSessionHasErrors('phone');
 
         $contact = Contact::withoutGlobalScopes()->sole();
         $this->assertSame(['Ngozi "N" Eze, Lagos', '+2348022222222', 'granted'], [$contact->name, $contact->phone_e164, $contact->consent_status]);

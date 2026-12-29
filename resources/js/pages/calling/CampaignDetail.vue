@@ -1,0 +1,436 @@
+<script setup lang="ts">
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import {
+    ArrowLeft,
+    ChevronRight,
+    Clock,
+    FolderPlus,
+    Pause,
+    Phone,
+    PhoneCall,
+    Play,
+    Repeat,
+} from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import AppModal from '@/components/calling/AppModal.vue';
+import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
+import PageHeader from '@/components/calling/PageHeader.vue';
+import SearchSelect from '@/components/calling/SearchSelect.vue';
+import SimplePager from '@/components/calling/SimplePager.vue';
+import StatusBadge from '@/components/calling/StatusBadge.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useTeamUrl } from '@/composables/useTeamUrl';
+import type { Paginated } from '@/types';
+
+defineOptions({
+    layout: { breadcrumbs: [{ title: 'Campaigns', href: '#' }] },
+});
+
+type Person = {
+    id: number;
+    name: string | null;
+    phone: string | null;
+    status: string;
+    attempts: number;
+    last_outcome: string | null;
+    next_attempt_at: string | null;
+    call: {
+        id: number;
+        status: string;
+        outcome: string | null;
+        duration_seconds: number | null;
+    } | null;
+};
+const props = defineProps<{
+    campaign: {
+        id: number;
+        name: string;
+        status: string;
+        agent: string | null;
+        calling_hours_start: string;
+        calling_hours_end: string;
+        timezone: string;
+        max_attempts: number;
+        retry_interval_minutes: number;
+    };
+    summary: {
+        total: number;
+        calling: number;
+        waiting: number;
+        retrying: number;
+        done: number;
+        gave_up: number;
+    };
+    people: Paginated<Person>;
+    result: string | null;
+    results: Record<string, number>;
+}>();
+const { teamUrl } = useTeamUrl();
+
+let timer: ReturnType<typeof setInterval>;
+onMounted(
+    () =>
+        (timer = setInterval(
+            () =>
+                router.reload({
+                    only: ['campaign', 'summary', 'people'],
+                }),
+            4000,
+        )),
+);
+onBeforeUnmount(() => clearInterval(timer));
+
+const act = (action: 'start' | 'pause') =>
+    router.post(
+        teamUrl(`/calling/campaigns/${props.campaign.id}/${action}`),
+        {},
+        { preserveScroll: true },
+    );
+const goTo = (page: number) =>
+    router.get(
+        teamUrl(`/calling/campaigns/${props.campaign.id}`),
+        props.result ? { page, result: props.result } : { page },
+        { preserveScroll: true, preserveState: true },
+    );
+
+const filterNames: Record<string, string> = {
+    unfinished: 'Still to call or retry',
+    gave_up: 'Gave up (no answer every time)',
+    callback_requested: 'Asked for a callback',
+    no_answer: 'Did not pick up',
+    voicemail: 'Went to voicemail',
+    failed: 'Call did not connect',
+    interested: 'Interested',
+    appointment_booked: 'Booked an appointment',
+    not_interested: 'Not interested',
+    wrong_number: 'Wrong number',
+    opted_out: 'Asked not to be called',
+};
+const filterGroups = computed(() => [
+    {
+        options: [
+            { value: 'all', label: `Everyone · ${props.summary.total}` },
+            ...Object.entries(filterNames)
+                .filter(([key]) => props.results[key])
+                .map(([key, label]) => ({
+                    value: key,
+                    label: `${label} · ${props.results[key]}`,
+                })),
+        ],
+    },
+]);
+const filterBy = (value: string) =>
+    router.get(
+        teamUrl(`/calling/campaigns/${props.campaign.id}`),
+        value === 'all' ? {} : { result: value },
+        { preserveScroll: true, preserveState: true },
+    );
+
+const saving = ref(false);
+const saveForm = useForm({ name: '', result: '' });
+const startSave = () => {
+    saveForm.name = `${filterNames[props.result ?? ''] ?? 'People'} from ${props.campaign.name}`;
+    saveForm.result = props.result ?? '';
+    saving.value = true;
+};
+const makeList = () =>
+    saveForm.post(
+        teamUrl(`/calling/campaigns/${props.campaign.id}/save-list`),
+        { preserveScroll: true, onSuccess: () => (saving.value = false) },
+    );
+
+const following = ref(false);
+const followForm = useForm({ name: '', result: '' });
+const startFollowUp = () => {
+    followForm.name = `${props.campaign.name} · ${filterNames[props.result ?? ''] ?? 'follow-up'}`;
+    followForm.result = props.result ?? '';
+    following.value = true;
+};
+const makeFollowUp = () =>
+    followForm.post(
+        teamUrl(`/calling/campaigns/${props.campaign.id}/follow-up`),
+        { onSuccess: () => (following.value = false) },
+    );
+
+const outcomeText: Record<string, string> = {
+    no_answer: 'did not pick up',
+    voicemail: 'went to voicemail',
+    failed: 'the call did not connect',
+    callback_requested: 'asked to be called back',
+    interested: 'was interested',
+    not_interested: 'was not interested',
+    appointment_booked: 'booked an appointment',
+    opted_out: 'asked not to be called again',
+    wrong_number: 'wrong number',
+};
+const at = (iso: string) =>
+    new Date(iso).toLocaleTimeString('en', {
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+
+/** What is happening with one person, in plain words. */
+const story = (p: Person) => {
+    const last = p.last_outcome ? (outcomeText[p.last_outcome] ?? '') : '';
+    const of = `try ${p.attempts} of ${props.campaign.max_attempts}`;
+
+    if (p.status === 'calling' || p.status === 'queued') {
+        return p.call?.status === 'in_progress'
+            ? { badge: 'in_progress', label: 'On the call now', note: '' }
+            : { badge: 'dialing', label: 'Ringing', note: 'Calling them now.' };
+    }
+
+    if (p.status === 'completed') {
+        return {
+            badge: p.last_outcome ?? 'completed',
+            label: 'Done',
+            note: last ? `They ${last}.` : '',
+        };
+    }
+
+    if (p.status === 'exhausted') {
+        return {
+            badge: 'exhausted',
+            label: 'Gave up',
+            note: `${last ? `Last time: ${last}. ` : ''}Tried ${p.attempts} times, the most allowed.`,
+        };
+    }
+
+    if (p.status === 'skipped') {
+        return {
+            badge: 'skipped',
+            label: 'Skipped',
+            note: 'Marked do not call, or they opted out.',
+        };
+    }
+
+    if (p.attempts === 0) {
+        return {
+            badge: 'queued',
+            label: 'Waiting their turn',
+            note: 'Not called yet. Calls go out a few at a time.',
+        };
+    }
+
+    return {
+        badge: 'callback_requested',
+        label: 'Will try again',
+        note: `${last ? `${last.charAt(0).toUpperCase()}${last.slice(1)}. ` : ''}Next ${p.next_attempt_at ? `at ${at(p.next_attempt_at)}` : 'soon'} (${of}).`,
+    };
+};
+const duration = (s: number | null) =>
+    s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+const tiles = [
+    ['calling', 'On a call now'],
+    ['waiting', 'Not called yet'],
+    ['retrying', 'Will try again'],
+    ['done', 'Done'],
+    ['gave_up', 'Gave up'],
+] as const;
+</script>
+
+<template>
+    <Head :title="campaign.name" />
+    <div class="flex flex-1 flex-col gap-6 p-6">
+        <Link
+            :href="teamUrl('/calling/campaigns')"
+            class="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            ><ArrowLeft class="size-4" />All campaigns</Link
+        >
+        <PageHeader
+            :title="campaign.name"
+            :description="`${campaign.agent ?? 'Your agent'} · ${campaign.calling_hours_start}–${campaign.calling_hours_end} ${campaign.timezone}`"
+        >
+            <StatusBadge :status="campaign.status" />
+            <Button
+                v-if="campaign.status === 'running'"
+                variant="outline"
+                class="rounded-full"
+                @click="act('pause')"
+                ><Pause />Pause</Button
+            >
+            <Button
+                v-else-if="campaign.status !== 'completed'"
+                class="rounded-full"
+                @click="act('start')"
+                ><Play />Start</Button
+            >
+            <Button as-child variant="outline" class="rounded-full"
+                ><Link :href="teamUrl(`/calling/calls?campaign=${campaign.id}`)"
+                    ><PhoneCall />Call history</Link
+                ></Button
+            >
+        </PageHeader>
+
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div
+                v-for="[key, label] in tiles"
+                :key="key"
+                class="surface p-4"
+                :class="
+                    key === 'calling' && summary.calling
+                        ? 'ring-2 ring-sky-400/50'
+                        : ''
+                "
+            >
+                <p class="text-sm text-muted-foreground">{{ label }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums">
+                    {{ summary[key] }}
+                    <span class="text-sm font-normal text-muted-foreground"
+                        >/ {{ summary.total }}</span
+                    >
+                </p>
+            </div>
+        </div>
+        <p
+            class="-mt-3 flex items-center gap-1.5 text-sm text-muted-foreground"
+        >
+            <Clock class="size-3.5" />Someone who does not pick up is tried
+            again every {{ campaign.retry_interval_minutes }} minutes, up to
+            {{ campaign.max_attempts }} times. This page updates by itself.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="w-72 max-w-full">
+                <SearchSelect
+                    :model-value="result ?? 'all'"
+                    :groups="filterGroups"
+                    placeholder="Show everyone"
+                    search-placeholder="Filter by what happened"
+                    @update:model-value="filterBy"
+                />
+            </div>
+            <Button
+                v-if="result && people.total"
+                variant="outline"
+                class="rounded-full"
+                @click="startSave"
+                ><FolderPlus />Save as a list</Button
+            >
+            <Button
+                v-if="result && people.total"
+                class="rounded-full"
+                @click="startFollowUp"
+                ><Repeat />Call these {{ people.total }} again in a new
+                campaign</Button
+            >
+        </div>
+
+        <div class="animate-rise surface">
+            <p
+                v-if="!people.data.length"
+                class="p-8 text-center text-sm text-muted-foreground"
+            >
+                Nobody here.
+            </p>
+            <ul class="divide-y">
+                <li v-for="p in people.data" :key="p.id">
+                    <component
+                        :is="p.call ? Link : 'div'"
+                        :href="
+                            p.call
+                                ? teamUrl(`/calling/calls/${p.call.id}`)
+                                : undefined
+                        "
+                        class="flex items-center gap-3 px-4 py-3 sm:px-5"
+                        :class="
+                            p.call ? 'transition-colors hover:bg-accent/40' : ''
+                        "
+                    >
+                        <InitialsAvatar :name="p.name ?? p.phone ?? '?'" />
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate font-medium">{{
+                                p.name ?? p.phone
+                            }}</span>
+                            <span
+                                class="block truncate text-sm text-muted-foreground"
+                                >{{ story(p).note
+                                }}<template v-if="p.call?.duration_seconds">
+                                    · last call
+                                    {{
+                                        duration(p.call.duration_seconds)
+                                    }}</template
+                                ></span
+                            >
+                        </span>
+                        <StatusBadge
+                            :status="story(p).badge"
+                            :label="story(p).label"
+                        />
+                        <ChevronRight
+                            v-if="p.call"
+                            class="size-4 shrink-0 text-muted-foreground"
+                        />
+                        <Phone v-else class="size-4 shrink-0 opacity-0" />
+                    </component>
+                </li>
+            </ul>
+            <SimplePager
+                :page="people.current_page"
+                :last-page="people.last_page"
+                @go="goTo"
+            />
+        </div>
+
+        <AppModal
+            v-model:open="saving"
+            title="Save these people as a list"
+            description="Keep them together so you can pick the list for any campaign later. They are not removed from their other lists."
+        >
+            <form id="save-form" class="grid gap-3" @submit.prevent="makeList">
+                <Label for="save-name">List name</Label>
+                <Input id="save-name" v-model="saveForm.name"
+ placeholder="e.g. Callbacks from May" required />
+                <p v-if="saveForm.errors.name" class="text-sm text-destructive">
+                    {{ saveForm.errors.name }}
+                </p>
+            </form>
+            <template #footer>
+                <Button variant="ghost" @click="saving = false">Cancel</Button>
+                <Button
+                    type="submit"
+                    form="save-form"
+                    class="rounded-full"
+                    :disabled="!saveForm.name || saveForm.processing"
+                    >Save list</Button
+                >
+            </template>
+        </AppModal>
+
+        <AppModal
+            v-model:open="following"
+            title="Call these people again"
+            description="This makes a new draft campaign with the same agent, hours and days. This campaign stays as it is, as your record. Your agent remembers the earlier conversation on each call."
+        >
+            <form
+                id="follow-form"
+                class="grid gap-3"
+                @submit.prevent="makeFollowUp"
+            >
+                <Label for="follow-name">Name of the new campaign</Label>
+                <Input id="follow-name" v-model="followForm.name"
+ placeholder="e.g. May callbacks" required />
+                <p class="text-sm text-muted-foreground">
+                    {{ people.total }}
+                    {{ people.total === 1 ? 'person' : 'people' }} ·
+                    {{ filterNames[result ?? ''] }}. Anyone marked do not call
+                    is left out. Nothing is called until you press Start.
+                </p>
+            </form>
+            <template #footer>
+                <Button variant="ghost" @click="following = false"
+                    >Cancel</Button
+                >
+                <Button
+                    type="submit"
+                    form="follow-form"
+                    class="rounded-full"
+                    :disabled="!followForm.name || followForm.processing"
+                    >Make the campaign</Button
+                >
+            </template>
+        </AppModal>
+    </div>
+</template>

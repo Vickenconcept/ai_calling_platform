@@ -60,6 +60,68 @@ class PlatformSettings
         }
     }
 
+    private const IMPORTED_VOICES = 'retell_imported_voices';
+
+    /** The Retell voice a profile speaks with once its ElevenLabs voice has been brought into Retell, or null. */
+    public static function importedRetellVoice(string $profileId): ?string
+    {
+        return self::importedRetellVoices()[$profileId] ?? null;
+    }
+
+    /** @return array<string, string> profile id => Retell voice id */
+    public static function importedRetellVoices(): array
+    {
+        $saved = rescue(fn () => Cache::rememberForever(self::CACHE.':imported', fn () => (string) DB::table('platform_settings')->where('key', self::IMPORTED_VOICES)->value('value')), '', false);
+
+        return (array) (json_decode((string) $saved, true) ?: []);
+    }
+
+    private const CUSTOM_VOICES = 'retell_custom_voices';
+
+    /**
+     * Voices picked from the ElevenLabs library, each added to Retell, for agents to choose from.
+     *
+     * @return list<array{id: string, name: string, gender: string, region: string, language: string, eleven_id: string, owner: string}>
+     */
+    public static function customVoices(): array
+    {
+        $saved = rescue(fn () => Cache::rememberForever(self::CACHE.':custom', fn () => (string) DB::table('platform_settings')->where('key', self::CUSTOM_VOICES)->value('value')), '', false);
+
+        return array_values((array) (json_decode((string) $saved, true) ?: []));
+    }
+
+    /** @param  array{id: string, name: string, gender: string, region: string, language: string, eleven_id: string, owner: string}  $voice */
+    public static function addCustomVoice(array $voice): void
+    {
+        $others = array_filter(self::customVoices(), fn (array $v) => $v['id'] !== $voice['id']);
+        self::saveCustomVoices([...$others, $voice]);
+    }
+
+    public static function forgetCustomVoice(string $retellVoiceId): void
+    {
+        self::saveCustomVoices(array_filter(self::customVoices(), fn (array $v) => $v['id'] !== $retellVoiceId));
+    }
+
+    /** @param  array<int, array<string, string>>  $voices */
+    private static function saveCustomVoices(array $voices): void
+    {
+        DB::table('platform_settings')->updateOrInsert(['key' => self::CUSTOM_VOICES], ['value' => json_encode(array_values($voices))]);
+        Cache::forget(self::CACHE.':custom');
+    }
+
+    /** Forgets one imported voice, so the profiles that used it go back to Retell's stand-in voice. */
+    public static function forgetImportedRetellVoice(string $retellVoiceId): void
+    {
+        self::saveImportedRetellVoices(array_filter(self::importedRetellVoices(), fn (string $id) => $id !== $retellVoiceId));
+    }
+
+    /** @param  array<string, string>  $voices  profile id => Retell voice id */
+    public static function saveImportedRetellVoices(array $voices): void
+    {
+        DB::table('platform_settings')->updateOrInsert(['key' => self::IMPORTED_VOICES], ['value' => json_encode($voices)]);
+        Cache::forget(self::CACHE.':imported');
+    }
+
     /** @param  array<string, int|bool|string>  $values */
     public static function save(array $values): void
     {

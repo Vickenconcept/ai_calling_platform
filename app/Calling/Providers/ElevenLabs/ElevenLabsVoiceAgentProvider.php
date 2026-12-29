@@ -18,6 +18,7 @@ use App\Calling\Exceptions\ProviderException;
 use App\Calling\Providers\Retell\RetellVoiceAgentProvider;
 use App\Calling\Resilience\CircuitBreaker;
 use App\Calling\Resilience\GuardsProviderCalls;
+use App\Calling\Support\PlatformSettings;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -147,7 +148,7 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
     /** A voice from ElevenLabs's public library has to be in our account before an agent can use it. */
     private function ensureVoice(string $voiceId): void
     {
-        $owner = config('voice_profiles.elevenlabs_library')[$voiceId] ?? null;
+        $owner = config('voice_profiles.elevenlabs_library')[$voiceId] ?? collect(PlatformSettings::customVoices())->firstWhere('eleven_id', $voiceId)['owner'] ?? null;
         if (! $owner) {
             return;
         }
@@ -205,6 +206,33 @@ class ElevenLabsVoiceAgentProvider implements VoiceAgentProvider
                 language: $v['labels']['language'] ?? null,
                 previewUrl: $v['preview_url'] ?? null,
             ))
+            ->values()->all();
+    }
+
+    /**
+     * Voices anyone can use from ElevenLabs's public library, for the admin to pick from.
+     *
+     * @return list<array{voice_id: string, owner: string, name: string, gender: string, accent: string, description: string, preview_url: ?string}>
+     */
+    public function searchLibraryVoices(string $query, ?string $gender = null): array
+    {
+        $res = $this->guard(fn () => $this->check($this->http()->get('/v1/shared-voices', array_filter([
+            'search' => $query,
+            'gender' => $gender,
+            'page_size' => 12,
+        ], fn ($v) => filled($v))), 'search voices'));
+
+        return collect($res['voices'] ?? [])
+            ->filter(fn ($v) => is_array($v) && isset($v['voice_id'], $v['public_owner_id']))
+            ->map(fn ($v) => [
+                'voice_id' => (string) $v['voice_id'],
+                'owner' => (string) $v['public_owner_id'],
+                'name' => (string) ($v['name'] ?? $v['voice_id']),
+                'gender' => (string) ($v['gender'] ?? ''),
+                'accent' => trim(($v['accent'] ?? '').' '.($v['language'] ?? '')),
+                'description' => (string) ($v['descriptive'] ?? $v['description'] ?? ''),
+                'preview_url' => $v['preview_url'] ?? null,
+            ])
             ->values()->all();
     }
 

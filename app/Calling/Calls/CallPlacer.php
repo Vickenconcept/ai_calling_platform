@@ -63,6 +63,7 @@ class CallPlacer
                     'contact_name' => $about?->name,
                     'company' => $about?->company,
                     'language' => $about?->preferred_language,
+                    'caller_context' => $call->is_test ? '' : ConversationMemory::about($call->team_id, $call->contact_id, $call->id),
                 ]),
                 metadata: ['call_id' => $call->id, 'team_id' => $call->team_id, 'test' => $call->is_test],
                 maxCallSeconds: $call->campaign?->max_call_seconds ?? 180,

@@ -4,9 +4,12 @@ import {
     BookOpen,
     Check,
     ChevronDown,
+    LoaderCircle,
     MessageSquareText,
+    Play,
     Plus,
     SlidersHorizontal,
+    Square,
     X,
 } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
@@ -18,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useVoiceGroups } from '@/composables/useVoiceGroups';
+import { useVoiceSample } from '@/composables/useVoiceSample';
 import { persona } from '@/lib/agentPersonas';
 import type { AgentFields, AgentTemplate, VoiceProfile } from '@/types';
 
@@ -30,6 +34,7 @@ const props = defineProps<{
 const form = defineModel<InertiaForm<AgentFields>>('form', { required: true });
 const country = defineModel<string>('country', { required: true });
 
+const sample = useVoiceSample();
 const { groups, suggested } = useVoiceGroups(
     () => props.voiceProfiles,
     () => props.countryLanguages,
@@ -230,11 +235,60 @@ const textarea =
                     </div>
                     <div class="grid gap-2 sm:col-span-3">
                         <Label>Voice</Label>
-                        <SearchSelect
-                            v-model="form.voice_profile_id"
-                            :groups="groups"
-                            search-placeholder="Search voices, languages or countries"
-                        />
+                        <div class="flex items-center gap-2">
+                            <div class="min-w-0 flex-1">
+                                <SearchSelect
+                                    v-model="form.voice_profile_id"
+                                    :groups="groups"
+                                    search-placeholder="Search voices, languages or countries"
+                                    previewable
+                                    :previewing="sample.playing.value"
+                                    :preview-loading="sample.loading.value"
+                                    @preview="sample.toggle"
+                                />
+                            </div>
+                            <Button
+                                v-if="form.voice_profile_id"
+                                type="button"
+                                variant="outline"
+                                class="shrink-0 rounded-full"
+                                :aria-label="
+                                    sample.playing.value ===
+                                    form.voice_profile_id
+                                        ? 'Stop the sample'
+                                        : 'Hear this voice'
+                                "
+                                @click="sample.toggle(form.voice_profile_id)"
+                            >
+                                <LoaderCircle
+                                    v-if="
+                                        sample.loading.value ===
+                                        form.voice_profile_id
+                                    "
+                                    class="animate-spin"
+                                />
+                                <Square
+                                    v-else-if="
+                                        sample.playing.value ===
+                                        form.voice_profile_id
+                                    "
+                                    class="fill-current"
+                                />
+                                <Play v-else class="fill-current" />
+                                {{
+                                    sample.playing.value ===
+                                    form.voice_profile_id
+                                        ? 'Stop'
+                                        : 'Hear it'
+                                }}
+                            </Button>
+                        </div>
+                        <p
+                            v-if="sample.message.value"
+                            class="text-sm text-muted-foreground"
+                        >
+                            {{ sample.message.value }}
+                        </p>
                     </div>
                 </div>
                 <div>
@@ -320,6 +374,7 @@ const textarea =
                         Opening line
                         <textarea
                             v-model="form.opening_line"
+                            placeholder="e.g. Hello, this is Ada from Bright Clinic. Is this a good time to talk?"
                             rows="2"
                             :class="textarea"
                         />
@@ -328,6 +383,7 @@ const textarea =
                         Goal of the call
                         <textarea
                             v-model="form.objective"
+                            placeholder="e.g. Remind patients about their visit and book a new time if they cannot make it."
                             rows="2"
                             :class="textarea"
                         />
@@ -341,6 +397,7 @@ const textarea =
                         >
                             <Input
                                 v-model="form.questions[i]"
+                                placeholder="e.g. How have you been?"
                                 :aria-label="`Question ${i + 1}`"
                             />
                             <Button

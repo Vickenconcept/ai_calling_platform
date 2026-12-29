@@ -39,6 +39,7 @@ const inputEmail = ref(props.email);
                 <Label for="email">Email</Label>
                 <Input
                     id="email"
+                    placeholder="name@example.com"
                     type="email"
                     name="email"
                     autocomplete="email"

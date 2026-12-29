@@ -84,7 +84,7 @@ defineProps<{ company: string; email: string | null }>();
                 <li>Voice AI: Retell AI.</li>
                 <li>
                     Phone carriers that connect calls and supply numbers, such
-                    as Zernio, SignalWire and PressOne.
+                    as Zernio, SignalWire and Africa's Talking.
                 </li>
                 <li>AI reading and chat: OpenAI.</li>
                 <li>Payments: Paystack.</li>

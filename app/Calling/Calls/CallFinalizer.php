@@ -2,11 +2,14 @@
 
 namespace App\Calling\Calls;
 
+use App\Calling\Campaigns\CampaignScheduler;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Enums\ConsentStatus;
 use App\Calling\Outbox\Outbox;
+use App\Calling\Support\FailureLog;
 use App\Models\Call;
+use App\Models\Campaign;
 use App\Models\CampaignContact;
 use App\Models\ConsentEvent;
 use App\Models\Contact;
@@ -40,12 +43,37 @@ class CallFinalizer
 
             if ($first && ! $call->is_test && $call->campaign_contact_id) {
                 $this->updateCampaignContact($call, $outcome, $consumesAttempt);
+
+                $campaign = Campaign::withoutGlobalScopes()->find($call->campaign_id);
+
+                if ($campaign) {
+                    app(CampaignScheduler::class)->completeIfDone($campaign);
+                }
+            }
+
+            if ($first && $call->direction === 'inbound' && $call->callback_of_call_id && $outcome->isTerminalForContact()) {
+                $this->closeFollowUpsAfterCallback($call, $outcome);
             }
 
             if ($first) {
                 Outbox::publish('call.completed', ['call_id' => $call->id, 'outcome' => $outcome->value], $call->team_id);
             }
         });
+    }
+
+    /**
+     * Someone we were waiting to hear from rang back and had their conversation, so the retries still queued for
+     * them are not needed. A failure here only means the retries stay, so it never breaks recording the call.
+     */
+    private function closeFollowUpsAfterCallback(Call $call, CallOutcome $outcome): void
+    {
+        try {
+            CampaignContact::withoutGlobalScopes()
+                ->where('team_id', $call->team_id)->where('contact_id', $call->contact_id)->where('status', 'pending')
+                ->update(['status' => 'completed', 'last_outcome' => $outcome->value, 'next_attempt_at' => null, 'updated_at' => now()]);
+        } catch (\Throwable $e) {
+            FailureLog::record($e, 'Closing retries after a callback');
+        }
     }
 
     private function updateCampaignContact(Call $call, CallOutcome $outcome, bool $consumesAttempt): void

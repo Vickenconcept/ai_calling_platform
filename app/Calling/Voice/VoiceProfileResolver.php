@@ -3,6 +3,7 @@
 namespace App\Calling\Voice;
 
 use App\Calling\Data\ResolvedVoice;
+use App\Calling\Support\PlatformSettings;
 
 /**
  * Maps a neutral profile onto what a given voice provider can really do, and
@@ -25,6 +26,12 @@ class VoiceProfileResolver
             return new ResolvedVoice($profile->id, null, $fallbackLanguage, 'unsupported', [
                 "There is no voice for {$profile->label} yet. The agent will speak {$fallbackLanguage} instead.",
             ]);
+        }
+
+        // A voice brought into Retell from the ElevenLabs library is the real accent, not a stand-in.
+        $imported = $providerKey === 'retell' ? PlatformSettings::importedRetellVoice($profile->id) : null;
+        if ($imported) {
+            return new ResolvedVoice($profile->id, $imported, $entry['language'] ?? $fallbackLanguage, $profile->id === 'ng-pidgin' ? $entry['support'] : 'native');
         }
 
         $warnings = match ($entry['support']) {

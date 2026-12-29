@@ -119,6 +119,7 @@ const confirmCancelInvitation = (invitation: TeamInvitation) => {
                         id="name"
                         name="name"
                         data-test="team-name-input"
+                        placeholder="e.g. Deeper Life Church"
                         :default-value="team.name"
                         required
                     />
