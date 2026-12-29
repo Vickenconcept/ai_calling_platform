@@ -6,7 +6,6 @@ import {
     Lightbulb,
     MessageSquareWarning,
     PhoneCall,
-    Sparkle,
     Trash2,
     TrendingUp,
 } from '@lucide/vue';
@@ -243,7 +242,7 @@ const parts = (content: string) =>
                         :disabled="!!pending"
                         @click="ask(idea.text)"
                     >
-                        <Sparkle class="size-3 text-primary" />{{ idea.text }}
+                        <PhoneCall class="size-3 text-primary" />{{ idea.text }}
                     </button>
                 </div>
                 <div

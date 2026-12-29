@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Calling\Payments\Payments;
+use App\Calling\Support\PageMeta;
+use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,6 +20,22 @@ class SiteController extends Controller
             'supportEmail' => config('calling.company.email'),
             'industries' => array_values(array_column(array_diff_key(config('industries'), ['general' => true]), 'label')),
         ]);
+    }
+
+    public function sitemap(): HttpResponse
+    {
+        $urls = collect(array_keys(PageMeta::PUBLIC_PAGES))
+            ->map(fn (string $route): string => '  <url><loc>'.e(route($route)).'</loc></url>')
+            ->implode("\n");
+
+        return response('<?xml version="1.0" encoding="UTF-8"?>'."\n".'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n".$urls."\n".'</urlset>'."\n")
+            ->header('Content-Type', 'application/xml');
+    }
+
+    public function robots(): HttpResponse
+    {
+        return response("User-agent: *\nDisallow: /admin\nDisallow: /webhooks\n\nSitemap: ".url('/sitemap.xml')."\n")
+            ->header('Content-Type', 'text/plain');
     }
 
     public function privacy(): Response

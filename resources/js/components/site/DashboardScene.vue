@@ -8,8 +8,8 @@ import {
     LayoutGrid,
     Megaphone,
     PhoneCall,
-    Sparkles,
     Users,
+    Headset,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useScene } from '@/composables/useScene';
@@ -60,7 +60,7 @@ const thinking = computed(() => t.value > 7.4 && t.value < 8.6);
 const answered = computed(() => t.value >= 8.6);
 const menu = [
     [LayoutGrid, 'Dashboard'],
-    [Sparkles, 'Command Center'],
+    [Headset, 'Command Center'],
     [CalendarDays, 'Appointments'],
     [Megaphone, 'Campaigns'],
     [Users, 'Contacts'],
@@ -203,7 +203,7 @@ const recent = [
             </div>
 
             <div class="panel ask" :class="{ awake: t > 5 }">
-                <span class="spark"><Sparkles class="size-[1.2em]" /></span>
+                <span class="spark"><PhoneCall class="size-[1.2em]" /></span>
                 <div>
                     <p class="q">
                         {{ typed || 'Ask your calls anything'

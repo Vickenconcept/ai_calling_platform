@@ -33,13 +33,16 @@
         <link rel="icon" href="/favicon.ico" sizes="any">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <meta name="theme-color" content="#0b1535">
+        <meta name="application-name" content="{{ config('app.name') }}">
+        <meta name="apple-mobile-web-app-title" content="{{ config('app.name') }}">
 
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
-        <x-inertia::head>
-            <title>{{ config('app.name', 'Laravel') }}</title>
-        </x-inertia::head>
+        {{-- Outside x-inertia::head, which server rendering replaces: these must always be there. --}}
+        {!! seo(\App\Calling\Support\PageMeta::for(request())) !!}
+        <x-inertia::head />
     </head>
     <body class="font-sans antialiased">
         <x-inertia::app />

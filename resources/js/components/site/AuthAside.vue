@@ -5,7 +5,6 @@ import {
     Mic,
     PhoneCall,
     PhoneOff,
-    Sparkles,
     UserRoundCheck,
     Volume2,
 } from '@lucide/vue';
@@ -64,7 +63,7 @@ const feed = computed(() => results.filter((r) => t.value >= r.at));
     <div ref="root" class="aside">
         <div class="words">
             <p class="tag">
-                <Sparkles class="size-4" />AI phone calls for your business
+                <PhoneCall class="size-4" />AI phone calls for your business
             </p>
             <h2 v-if="joining">
                 Hear your first call <em>in a few minutes.</em>
@@ -113,8 +112,7 @@ const feed = computed(() => results.filter((r) => t.value >= r.at));
                             ><component :is="r.icon" class="size-4"
                         /></span>
                         <p>
-                            <b>{{ r.title }}</b
-                            >{{ r.text }}
+                            <b>{{ r.title }}</b>{{ r.text }}
                         </p>
                         <img :src="r.face" alt="" />
                     </li>

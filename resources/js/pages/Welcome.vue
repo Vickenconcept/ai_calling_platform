@@ -158,12 +158,7 @@ const cost = computed(
 </script>
 
 <template>
-    <Head title="AI agents that make your calls">
-        <meta
-            name="description"
-            content="An AI agent phones your customers, speaks like someone on your team, and writes down what they said."
-        />
-    </Head>
+    <Head title="AI agents that make your calls" />
     <div ref="site" class="site">
         <header class="top" :class="{ solid: scrolled }">
             <Link :href="home()" class="logo">

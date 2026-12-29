@@ -26,7 +26,7 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Register" />
+    <Head title="Create your account" />
 
     <TeamInvitationAlert
         v-if="teamInvitation"

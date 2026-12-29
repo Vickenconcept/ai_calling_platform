@@ -4,9 +4,9 @@ import {
     ArrowUp,
     Mail,
     ShieldCheck,
-    Sparkles,
     Wallet,
     Globe,
+    PhoneCall,
 } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { home, login, privacy, register, terms } from '@/routes';
@@ -65,7 +65,7 @@ const top = () => window.scrollTo({ top: 0, behavior: 'smooth' });
         </div>
 
         <p class="giant" aria-hidden="true">
-            <Sparkles class="spark" />{{ page.props.name }}
+            <PhoneCall class="spark" />{{ page.props.name }}
         </p>
 
         <div class="base">

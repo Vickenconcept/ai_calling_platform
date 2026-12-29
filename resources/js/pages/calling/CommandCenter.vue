@@ -9,7 +9,6 @@ import {
     PhoneCall,
     PhoneIncoming,
     Siren,
-    Sparkles,
     ThumbsUp,
     TrendingDown,
     TrendingUp,
@@ -594,8 +593,8 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                         <p
                             class="flex items-center gap-1.5 text-sm font-semibold"
                         >
-                            <Sparkles class="size-4 text-primary" />What you can
-                            do
+                            <PhoneCall class="size-4 text-primary" />What you
+                            can do
                         </p>
                         <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
                             <li v-for="a in selected.advice" :key="a">
@@ -678,7 +677,7 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                                 v-if="asking === openKey"
                                 class="size-4 animate-spin"
                             />
-                            <Sparkles v-else class="size-4" />
+                            <PhoneCall v-else class="size-4" />
                             {{
                                 selected.advice
                                     ? 'Suggest again'

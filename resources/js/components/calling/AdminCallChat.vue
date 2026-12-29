@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { RotateCcw, Send, Sparkles, Trash2 } from '@lucide/vue';
+import { RotateCcw, Send, Trash2, PhoneCall } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -201,7 +201,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                     <span
                         class="relative flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-xs"
                     >
-                        <Sparkles class="size-5" />
+                        <PhoneCall class="size-5" />
                         <span
                             class="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-background bg-emerald-500"
                         />
@@ -233,7 +233,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                         :disabled="!available"
                         @click="ask(idea)"
                     >
-                        <Sparkles
+                        <PhoneCall
                             class="size-4 shrink-0 text-primary opacity-60 transition group-hover:opacity-100"
                         />
                         {{ idea }}
@@ -268,7 +268,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                         <span
                             class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
                         >
-                            <Sparkles class="size-4" />
+                            <PhoneCall class="size-4" />
                         </span>
                         <div class="min-w-0 flex-1">
                             <div
@@ -337,7 +337,7 @@ const callUrl = (id: string | number) => `/admin/calls?call=${id}&days=30`;
                             <span
                                 class="absolute inset-0 animate-ping rounded-xl bg-primary/40"
                             />
-                            <Sparkles class="relative size-4 animate-pulse" />
+                            <PhoneCall class="relative size-4 animate-pulse" />
                         </span>
                         <div
                             class="rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm shadow-sm"

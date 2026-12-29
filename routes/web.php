@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [SiteController::class, 'home'])->name('home');
 Route::get('privacy', [SiteController::class, 'privacy'])->name('privacy');
 Route::get('terms', [SiteController::class, 'terms'])->name('terms');
+Route::get('sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
+Route::get('robots.txt', [SiteController::class, 'robots'])->name('robots');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class, SetTenantContext::class, RequireSetup::class])

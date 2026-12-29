@@ -8,9 +8,9 @@ import {
     PhoneCall,
     Settings2,
     ShieldCheck,
-    Sparkles,
     UserCog,
     Users,
+    Headset,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -49,7 +49,7 @@ const homeItems = computed<NavItem[]>(() => [
     {
         title: 'Command Center',
         href: `${c.value}/insights`,
-        icon: Sparkles,
+        icon: Headset,
         isActive: isActive('/calling/insights'),
     },
     {

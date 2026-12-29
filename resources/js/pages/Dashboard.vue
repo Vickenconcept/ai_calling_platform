@@ -12,13 +12,13 @@ import {
     PhoneCall,
     PhoneIncoming,
     PhoneMissed,
-    Sparkles,
     Star,
     UserPlus,
     UserX,
     Voicemail,
     Wallet,
     BarChart3,
+    Headset,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AccountNotices from '@/components/calling/AccountNotices.vue';
@@ -174,7 +174,7 @@ const shortcuts = [
     {
         title: 'Ask your calls',
         text: 'Command Center',
-        icon: Sparkles,
+        icon: Headset,
         tone: 'bg-violet-600',
         people: [],
         href: '/calling/insights',
