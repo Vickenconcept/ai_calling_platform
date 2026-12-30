@@ -29,6 +29,12 @@ class Appointment extends Model
         return $this->belongsTo(Call::class);
     }
 
+    /** Who on the team booked it by hand; nobody when it came from a call. */
+    public function booker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'booked_by');
+    }
+
     /** When it is over. One with no time said lasts its whole day. */
     public function endsAt(): CarbonImmutable
     {

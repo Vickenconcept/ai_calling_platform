@@ -24,38 +24,58 @@ class AppointmentController extends Controller
     {
         $teamId = $request->attributes->get('team')->id;
         $zone = $book->timezone($teamId);
-        $today = now()->setTimezone($zone)->startOfDay();
-        $row = fn (Appointment $a) => [
-            ...$a->only(['id', 'call_id', 'name', 'phone', 'purpose', 'status', 'is_test']),
-            'date' => $a->starts_at->copy()->setTimezone($zone)->toDateString(),
-            'asked' => $a->status === 'booked' && $a->requested_starts_at ? $a->requested_starts_at->copy()->setTimezone($zone)->format('Y-m-d H:i') : null,
-            'time' => $a->has_time ? $a->starts_at->copy()->setTimezone($zone)->format('H:i') : null,
-            'length' => $a->has_time ? $a->length_minutes : null,
-            'started' => $a->starts_at->isPast(),
+        $today = CarbonImmutable::now($zone)->startOfDay();
+        $tabs = [
+            'upcoming' => fn () => Appointment::query()->where('status', 'booked')->where('starts_at', '>=', $today->utc()),
+            // Someone must say how it went, or answer a request to move.
+            'update' => fn () => Appointment::query()->where('status', 'booked')->where(fn ($q) => $q->where('starts_at', '<', $today->utc())->orWhereNotNull('requested_starts_at')),
+            'past' => fn () => Appointment::query()->whereIn('status', ['done', 'missed']),
+            'cancelled' => fn () => Appointment::query()->where('status', 'cancelled'),
         ];
+        $tab = is_string($request->query('tab')) && isset($tabs[$request->query('tab')]) ? $request->query('tab') : 'upcoming';
+        $order = in_array($tab, ['upcoming', 'update'], true) ? 'asc' : 'desc';
+        $real = fn () => Appointment::query()->where('is_test', false);
 
         return Inertia::render('calling/Appointments', [
-            'upcoming' => Appointment::query()->where('status', 'booked')->where('starts_at', '>=', $today->copy()->utc())
-                ->orderBy('starts_at')->limit(200)->get()->map($row),
-            // Done, cancelled, or a day that has gone by.
-            'earlier' => Appointment::query()->where(fn ($q) => $q->where('status', '!=', 'booked')->orWhere('starts_at', '<', $today->copy()->utc()))
-                ->orderByDesc('starts_at')->limit(50)->get()->map($row),
+            'tab' => $tab,
+            'counts' => array_map(fn ($rows) => $rows()->count(), $tabs),
+            'figures' => [
+                'today' => $real()->where('status', 'booked')->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDay()->utc())->count(),
+                'week' => $real()->where('status', 'booked')->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDays(7)->utc())->count(),
+                'calls' => $real()->whereNotNull('call_id')->where('created_at', '>=', now()->subDays(30))->count(),
+            ],
+            'appointments' => $tabs[$tab]()->with('booker:id,name')->orderBy('starts_at', $order)->orderBy('id', $order)->paginate(20)->withQueryString()
+                ->through(fn (Appointment $a) => [
+                    ...$a->only(['id', 'call_id', 'name', 'phone', 'purpose', 'status', 'is_test']),
+                    'date' => $a->starts_at->copy()->setTimezone($zone)->toDateString(),
+                    'asked' => $a->status === 'booked' && $a->requested_starts_at ? $a->requested_starts_at->copy()->setTimezone($zone)->format('Y-m-d H:i') : null,
+                    'time' => $a->has_time ? $a->starts_at->copy()->setTimezone($zone)->format('H:i') : null,
+                    'length' => $a->has_time ? $a->length_minutes : null,
+                    'started' => $a->starts_at->isPast(),
+                    'booked_by' => $a->booker?->name,
+                ]),
             'today' => $today->toDateString(),
             'booking' => $calendar->settings($teamId),
             'reading' => $analysis->switchedOn($teamId),
+            'reminders' => (bool) CallingSetting::forTeam($teamId)->appointment_reminders_enabled,
         ]);
     }
 
-    /** The times still open on one day, or on the next day that has any when none is named. */
+    /** A week of days with the times still open on each, from the day asked for or the next one with room. */
     public function free(Request $request, BookingCalendar $calendar): JsonResponse
     {
-        $data = $request->validate(['date' => ['nullable', 'date_format:Y-m-d'], 'length' => ['required', 'integer', 'between:5,480']]);
-
+        $data = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'length' => ['required', 'integer', 'between:5,480']]);
         $teamId = $request->attributes->get('team')->id;
-        $today = CarbonImmutable::now($calendar->timezone($teamId));
-        $days = $calendar->free($teamId, $data['date'] ?? $today->toDateString(), $data['date'] ?? $today->addDays(30)->toDateString(), (int) $data['length']);
+        $free = fn (CarbonImmutable $from, int $days): array => $calendar->free($teamId, $from->toDateString(), $from->addDays($days - 1)->toDateString(), (int) $data['length']);
+        $from = CarbonImmutable::now($calendar->timezone($teamId));
 
-        return response()->json(collect($days)->first(fn (array $day) => $day['starts'] !== [], $days[0]));
+        if (isset($data['from'])) {
+            $from = CarbonImmutable::parse($data['from']);
+        } elseif ($next = collect($free($from, 31))->first(fn (array $day) => $day['starts'] !== [])) {
+            $from = CarbonImmutable::parse($next['date']);
+        }
+
+        return response()->json(['days' => $free($from, 7)]);
     }
 
     /** Booked by hand: for a contact, or for the person of an earlier appointment, which stays as it was. */
@@ -130,6 +150,9 @@ class AppointmentController extends Controller
             'time' => ['nullable', 'date_format:H:i'],
         ]);
 
+        if (in_array($data['status'] ?? null, ['done', 'missed'], true) && $appointment->starts_at->isFuture()) {
+            return back()->with('error', 'This appointment has not happened yet.');
+        }
         if (isset($data['date'])) {
             $time = $data['time'] ?? null;
             $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $data['date'].' '.($time ?? '00:00'), $book->timezone($appointment->team_id));

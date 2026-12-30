@@ -62,7 +62,7 @@ class AppointmentTest extends TestCase
         $appointment = Appointment::withoutGlobalScopes()->sole();
         $this->assertSame(['Bola', '+2348022222222', 'check-up', '2026-12-18 09:00'], [$appointment->name, $appointment->phone, $appointment->purpose, $appointment->starts_at->format('Y-m-d H:i')]);
         $this->actingAs($this->user)->get("/{$this->team->slug}/calling/appointments")
-            ->assertInertia(fn ($page) => $page->where('upcoming.0.time', '10:00')->where('upcoming.0.date', '2026-12-18'));
+            ->assertInertia(fn ($page) => $page->where('appointments.data.0.time', '10:00')->where('appointments.data.0.date', '2026-12-18')->where('counts.upcoming', 1)->where('figures.calls', 1));
     }
 
     public function test_a_move_or_cancellation_replaces_the_earlier_day_and_misread_dates_are_dropped(): void
@@ -93,6 +93,34 @@ class AppointmentTest extends TestCase
 
         Notification::assertSentToTimes($this->user, TomorrowsAppointments::class, 1);
         Notification::assertSentTo($this->user, TomorrowsAppointments::class, fn ($n) => str_contains($n->lines[0], '10:00 AM: Bola'));
+    }
+
+    public function test_each_tab_shows_its_own_appointments(): void
+    {
+        $make = fn (string $status, string $when, array $more = []) => Appointment::factory()->create($more + ['team_id' => $this->team->id, 'status' => $status, 'starts_at' => $when])->id;
+        $soon = $make('booked', '2026-12-18 09:00');
+        $moving = $make('booked', '2026-12-19 09:00', ['requested_starts_at' => '2026-12-21 09:00']);
+        $gone = $make('booked', '2026-12-15 09:00');
+        $missed = $make('missed', '2026-12-14 09:00');
+        $cancelled = $make('cancelled', '2026-12-20 09:00');
+
+        foreach (['upcoming' => [$soon, $moving], 'update' => [$gone, $moving], 'past' => [$missed], 'cancelled' => [$cancelled], 'nonsense' => [$soon, $moving]] as $tab => $ids) {
+            $this->actingAs($this->user)->get("/{$this->team->slug}/calling/appointments?tab={$tab}")
+                ->assertInertia(fn ($page) => $page->where('appointments.data', fn ($rows) => collect($rows)->pluck('id')->all() === $ids));
+        }
+    }
+
+    public function test_how_it_went_cannot_be_said_before_it_happens(): void
+    {
+        $appointment = Appointment::factory()->create(['team_id' => $this->team->id, 'status' => 'booked', 'starts_at' => now()->addDay()]);
+        $url = "/{$this->team->slug}/calling/appointments/{$appointment->id}";
+
+        $this->actingAs($this->user)->put($url, ['status' => 'done'])->assertSessionHas('error');
+        $this->assertSame('booked', $appointment->fresh()->status);
+
+        $this->travel(2)->days();
+        $this->put($url, ['status' => 'done']);
+        $this->assertSame('done', $appointment->fresh()->status);
     }
 
     public function test_only_its_own_workspace_can_change_an_appointment(): void

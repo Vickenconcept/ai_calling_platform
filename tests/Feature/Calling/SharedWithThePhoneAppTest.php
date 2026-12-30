@@ -97,14 +97,14 @@ class SharedWithThePhoneAppTest extends TestCase
         $contact = $this->contact($this->team, ['name' => 'Bola']);
         $booking = ['contact_id' => $contact->id, 'service' => 'Consultation', 'date' => '2026-12-18', 'start' => 600, 'length' => 45];
 
-        $this->getJson($this->url('appointments/free?date=2026-12-18&length=45'))->assertJsonPath('open', true)->assertJsonPath('starts.0', 540);
+        $this->getJson($this->url('appointments/free?from=2026-12-18&length=45'))->assertJsonCount(7, 'days')->assertJsonPath('days.0.starts.0', 540)->assertJsonPath('days.1.open', false);
         $this->post($this->url('appointments'), $booking)->assertSessionHasNoErrors();
 
         $made = Appointment::withoutGlobalScopes()->sole();
         $this->assertSame(['Bola', $contact->phone_e164, '2026-12-18 09:00', 45, $this->user->id], [$made->name, $made->phone, $made->starts_at->format('Y-m-d H:i'), $made->length_minutes, $made->booked_by]);
 
         $this->travelTo('2026-12-18 18:00:00'); // Friday evening: the next day with room is Monday
-        $this->getJson($this->url('appointments/free?length=30'))->assertJsonPath('date', '2026-12-21');
+        $this->getJson($this->url('appointments/free?length=30'))->assertJsonPath('days.0.date', '2026-12-21');
         $this->travelTo('2026-12-17 09:00:00');
 
         $this->post($this->url('appointments'), ['start' => 630] + $booking)->assertSessionHasErrors('start'); // runs into the first

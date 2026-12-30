@@ -122,7 +122,10 @@ const kinds = {
 
 <template>
     <Head title="Call" />
-    <div class="flex flex-1 flex-col gap-6 p-6">
+    <!-- On a wide screen the page fills the window and each side scrolls by itself. -->
+    <div
+        class="flex flex-1 flex-col gap-6 p-6 lg:min-h-[34rem] lg:contain-size"
+    >
         <PageHeader
             :title="`Call ${call.direction === 'inbound' ? 'from' : 'to'} ${call.contact?.name ?? call.to_number}`"
             :description="`${call.agent?.name ?? 'Agent'} · ${new Date(call.created_at).toLocaleString()}`"
@@ -168,8 +171,12 @@ const kinds = {
                 >{{ waiting ? 'Mark handled' : 'Reopen' }}</Button
             >
         </div>
-        <div class="grid items-start gap-6 lg:grid-cols-3">
-            <div class="space-y-6">
+        <div
+            class="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-3 lg:grid-rows-1 lg:items-stretch"
+        >
+            <div
+                class="space-y-6 lg:-m-2 lg:[scrollbar-width:thin] lg:[scrollbar-color:var(--border)_transparent] lg:overflow-y-auto lg:overscroll-contain lg:p-2"
+            >
                 <div class="animate-rise surface p-5" style="--i: 1">
                     <h2 class="font-semibold">Summary</h2>
                     <p class="mt-2 text-sm">
@@ -297,9 +304,9 @@ const kinds = {
                     </ul>
                 </div>
             </div>
-            <div class="lg:col-span-2">
+            <div class="lg:col-span-2 lg:min-h-0">
                 <div
-                    class="flex max-h-[75dvh] animate-rise flex-col surface p-4 lg:max-h-[calc(100dvh-14rem)]"
+                    class="flex max-h-[75dvh] animate-rise flex-col surface p-4 lg:max-h-full"
                     style="--i: 4"
                 >
                     <div class="flex shrink-0 items-center gap-3 border-b pb-3">
@@ -322,7 +329,7 @@ const kinds = {
                     </div>
                     <TranscriptChat
                         v-if="call.transcript"
-                        class="mt-3 min-h-0 flex-1"
+                        class="mt-3 min-h-0 flex-1 lg:overscroll-contain"
                         :transcript="call.transcript"
                         :agent-name="call.agent?.name ?? 'Agent'"
                         :template="call.agent?.use_case"
