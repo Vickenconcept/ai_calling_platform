@@ -10,6 +10,8 @@ use App\Jobs\SyncNumberOrdersJob;
 use App\Models\TeamInvitation;
 use Illuminate\Support\Facades\Schedule;
 
+// Horizon's graphs. Only there when the queue is on Redis, which Horizon needs.
+Schedule::command('horizon:snapshot')->everyFiveMinutes()->when(fn (): bool => config('queue.default') === 'redis');
 Schedule::job(new DispatchDueCampaignsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new DispatchOutboxJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new RenewNumberRentalsJob)->hourly()->withoutOverlapping();

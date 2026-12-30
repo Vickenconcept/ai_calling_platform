@@ -16,7 +16,7 @@ php artisan migrate --force
 php artisan optimize
 ```
 
-4. Start the scheduler and the worker (see *Background work*).
+4. Start the scheduler and Horizon (see *Background work*).
 5. Set the addresses the services report to:
 
 | Service | Address |
@@ -38,7 +38,7 @@ npm ci
 npm run build
 php artisan migrate --force
 php artisan optimize
-php artisan queue:restart
+php artisan horizon:terminate
 php artisan up
 ```
 

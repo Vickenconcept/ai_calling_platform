@@ -8,11 +8,17 @@ Much of the app runs behind the scenes. Two things must always be running on the
 * * * * * cd /path/to/app && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-2. **The queue worker**, kept alive by Supervisor or your host:
+2. **Horizon**, which runs the queue workers and is kept alive by Supervisor or your host:
 
 ```
-php artisan queue:work --tries=3 --timeout=240 --queue=calling-voice,calling-webhooks,calling-campaigns,calling-telephony,calling-billing,calling-notifications,calling-analysis,default
+php artisan horizon
 ```
+
+Horizon needs Redis, so set `QUEUE_CONNECTION=redis` on the server. In Laravel Forge, install Redis and switch on Horizon for the site; it then stays running by itself. After each deploy, run `php artisan horizon:terminate` so it restarts with the new code.
+
+Open `/horizon` on your site, signed in as an admin, to see waiting, finished and failed jobs.
+
+Horizon does not run on Windows. On your own computer keep `QUEUE_CONNECTION=database`; `composer run dev` starts a worker.
 
 If either stops, pages still open, but campaigns do not call, calls are not billed and emails are not sent. The Errors page warns you within 5 minutes.
 
@@ -27,4 +33,4 @@ If either stops, pages still open, but campaigns do not call, calls are not bill
 
 ## Growing
 
-Start with one worker. When calls start late, run more copies of the same command: they never do the same work twice. With a lot of traffic, give `calling-voice` and `calling-webhooks` their own workers.
+Horizon adds workers by itself when jobs pile up, up to the limits in `config/horizon.php`. Calls have their own workers, so reports and analysis never delay them. On a bigger server, raise `HORIZON_CALL_PROCESSES` and `HORIZON_BACKGROUND_PROCESSES`.
