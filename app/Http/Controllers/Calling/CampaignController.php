@@ -26,7 +26,7 @@ class CampaignController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('calling/Campaigns', [
-            'campaigns' => Campaign::query()->with('agent:id,name')->withCount([
+            'campaigns' => Campaign::query()->with('agent:id,name,use_case')->withCount([
                 'campaignContacts as total',
                 'campaignContacts as pending' => fn ($q) => $q->where('status', 'pending'),
                 'campaignContacts as calling' => fn ($q) => $q->whereIn('status', ['queued', 'calling']),

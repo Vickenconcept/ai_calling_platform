@@ -72,7 +72,7 @@ const kinds = {
         >
             <StatusBadge :status="call.outcome ?? call.status" />
         </PageHeader>
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid items-start gap-6 lg:grid-cols-3">
             <div class="space-y-6">
                 <div class="animate-rise surface p-5" style="--i: 1">
                     <h2 class="font-semibold">Summary</h2>
@@ -109,8 +109,6 @@ const kinds = {
                         Integrations.
                     </p>
                 </div>
-            </div>
-            <div class="space-y-6 lg:col-span-2">
                 <div
                     v-if="call.analysed_at"
                     class="animate-rise surface p-5"
@@ -153,11 +151,16 @@ const kinds = {
                         </li>
                     </ul>
                 </div>
-                <div class="animate-rise surface p-5" style="--i: 4">
-                    <div class="flex items-center gap-3 border-b pb-4">
+            </div>
+            <div class="lg:col-span-2">
+                <div
+                    class="flex max-h-[75dvh] animate-rise flex-col surface p-4 lg:max-h-[calc(100dvh-14rem)]"
+                    style="--i: 4"
+                >
+                    <div class="flex shrink-0 items-center gap-3 border-b pb-3">
                         <AgentAvatar
                             :template="call.agent?.use_case"
-                            class="size-11"
+                            class="size-10"
                         />
                         <div class="mr-auto min-w-0">
                             <h2 class="font-semibold">Conversation</h2>
@@ -174,7 +177,7 @@ const kinds = {
                     </div>
                     <TranscriptChat
                         v-if="call.transcript"
-                        class="mt-4 max-h-[34rem]"
+                        class="mt-3 min-h-0 flex-1"
                         :transcript="call.transcript"
                         :agent-name="call.agent?.name ?? 'Agent'"
                         :template="call.agent?.use_case"

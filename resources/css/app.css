@@ -173,6 +173,34 @@
     }
 }
 
+@keyframes equalize {
+    0%,
+    100% {
+        transform: scaleY(0.35);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+@keyframes sweep {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(350%);
+    }
+}
+
+@utility animate-equalize {
+    animation: equalize 0.9s ease-in-out infinite;
+    transform-origin: bottom;
+}
+
+@utility animate-sweep {
+    animation: sweep 2.2s linear infinite;
+}
+
 @utility animate-rise {
     animation: rise-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     animation-delay: calc(var(--i, 0) * 60ms);
@@ -198,7 +226,9 @@
 @media (prefers-reduced-motion: reduce) {
     .animate-rise,
     .animate-orb,
-    .animate-live {
+    .animate-live,
+    .animate-equalize,
+    .animate-sweep {
         animation: none;
     }
 }

@@ -2,7 +2,6 @@
 import { Head, Link, router, useForm, useHttp } from '@inertiajs/vue3';
 import {
     Bot,
-    Clock,
     Pause,
     Phone,
     PhoneCall,
@@ -12,6 +11,7 @@ import {
     X,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
@@ -33,7 +33,7 @@ type Row = {
     id: number;
     name: string;
     status: string;
-    agent?: { name: string };
+    agent?: { name: string; use_case?: string | null };
     total: number;
     pending: number;
     calling: number;
@@ -324,81 +324,115 @@ const share = (c: Row, count: number) =>
                 ><Plus />New campaign</Button
             >
         </EmptyState>
-        <div v-else class="grid gap-4 md:grid-cols-2">
+        <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <div
                 v-for="(c, i) in campaigns"
                 :key="c.id"
-                class="animate-rise surface surface-hover p-6"
+                class="flex animate-rise flex-col gap-3 surface surface-hover p-4"
+                :class="c.status === 'running' && 'border-emerald-500/40'"
                 :style="{ '--i': i }"
             >
-                <div class="flex items-start justify-between gap-3">
-                    <div class="grid min-w-0 gap-1">
+                <div class="flex items-center gap-3">
+                    <span class="relative shrink-0">
+                        <AgentAvatar
+                            :template="c.agent?.use_case"
+                            class="size-10 !ring-0"
+                        />
+                        <span
+                            v-if="c.status === 'running'"
+                            class="absolute -right-0.5 -bottom-0.5 size-3 animate-live rounded-full border-2 border-card bg-emerald-500"
+                        />
+                    </span>
+                    <div class="min-w-0 flex-1">
                         <Link
                             :href="teamUrl(`/calling/campaigns/${c.id}`)"
-                            class="truncate text-lg font-semibold tracking-tight hover:text-primary"
+                            class="block truncate font-semibold tracking-tight hover:text-primary"
                             title="See who is being called and what happened"
                             >{{ c.name }}</Link
                         >
                         <p
-                            class="flex items-center gap-1.5 text-xs text-muted-foreground"
+                            class="truncate text-xs text-muted-foreground"
+                            :title="c.timezone"
                         >
-                            <span
-                                class="grid size-5 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
-                                >{{ (c.agent?.name ?? '?').charAt(0) }}</span
-                            >
-                            {{ c.agent?.name }}
-                            <Clock class="ml-1 size-3" />
-                            {{ c.calling_hours_start }}–{{
+                            {{ c.agent?.name }} · {{ c.calling_hours_start }}–{{
                                 c.calling_hours_end
                             }}
-                            · {{ c.timezone }}
                         </p>
                     </div>
-                    <StatusBadge :status="c.status" />
+                    <span
+                        v-if="c.status === 'running'"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                    >
+                        <span
+                            class="flex h-3 items-end gap-0.5"
+                            aria-hidden="true"
+                        >
+                            <span
+                                v-for="n in 4"
+                                :key="n"
+                                class="h-full w-0.5 animate-equalize rounded-full bg-current"
+                                :style="{ animationDelay: `${n * -0.23}s` }"
+                            />
+                        </span>
+                        Running
+                    </span>
+                    <StatusBadge v-else :status="c.status" />
                 </div>
 
-                <div class="mt-5 flex items-end justify-between">
-                    <p class="text-4xl font-semibold tracking-tight">
-                        {{ progress(c)
-                        }}<span class="text-lg text-muted-foreground">%</span>
-                    </p>
-                    <p class="pb-1 text-sm text-muted-foreground">
-                        {{ c.completed }} of {{ c.total }} people done
-                    </p>
-                </div>
-                <div class="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
-                    <div
-                        class="bg-emerald-500 transition-all duration-700"
-                        :style="{ width: `${share(c, c.completed)}%` }"
-                    />
-                    <div
-                        class="animate-pulse bg-sky-500 transition-all duration-700"
-                        :style="{ width: `${share(c, c.calling)}%` }"
-                    />
-                    <div
-                        class="bg-amber-400 transition-all duration-700"
-                        :style="{ width: `${share(c, c.retrying)}%` }"
-                    />
-                    <div class="flex-1 bg-muted" />
-                </div>
-                <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
-                    <div class="rounded-xl bg-sky-500/10 px-3 py-2">
-                        <p class="text-base font-semibold">{{ c.calling }}</p>
-                        <p class="text-muted-foreground">Calling now</p>
+                <div>
+                    <div class="flex items-baseline justify-between text-xs">
+                        <span class="text-muted-foreground"
+                            >{{ c.completed }} of {{ c.total }} done</span
+                        >
+                        <span class="font-semibold tabular-nums"
+                            >{{ progress(c) }}%</span
+                        >
                     </div>
-                    <div class="rounded-xl bg-amber-400/15 px-3 py-2">
-                        <p class="text-base font-semibold">{{ c.retrying }}</p>
-                        <p class="text-muted-foreground">To retry</p>
+                    <div
+                        class="relative mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-muted"
+                    >
+                        <div
+                            class="bg-emerald-500 transition-all duration-700"
+                            :style="{ width: `${share(c, c.completed)}%` }"
+                        />
+                        <div
+                            class="animate-pulse bg-sky-500 transition-all duration-700"
+                            :style="{ width: `${share(c, c.calling)}%` }"
+                        />
+                        <div
+                            class="bg-amber-400 transition-all duration-700"
+                            :style="{ width: `${share(c, c.retrying)}%` }"
+                        />
+                        <span
+                            v-if="c.status === 'running'"
+                            class="absolute inset-y-0 left-0 w-1/3 animate-sweep rounded-full bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent motion-reduce:hidden"
+                        />
                     </div>
-                    <div class="rounded-xl bg-muted px-3 py-2">
-                        <p class="text-base font-semibold">
+                </div>
+
+                <dl class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <span class="size-2 rounded-full bg-sky-500" />
+                        <dd class="font-semibold">{{ c.calling }}</dd>
+                        <dt class="text-muted-foreground">calling now</dt>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="size-2 rounded-full bg-amber-400" />
+                        <dd class="font-semibold">{{ c.retrying }}</dd>
+                        <dt class="text-muted-foreground">to retry</dt>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span
+                            class="size-2 rounded-full bg-muted-foreground/40"
+                        />
+                        <dd class="font-semibold">
                             {{ c.pending - c.retrying }}
-                        </p>
-                        <p class="text-muted-foreground">Not called yet</p>
+                        </dd>
+                        <dt class="text-muted-foreground">not called yet</dt>
                     </div>
-                </div>
+                </dl>
 
-                <div class="mt-5 flex items-center gap-2 border-t pt-4">
+                <div class="flex items-center gap-1 border-t pt-3">
                     <Button
                         v-if="
                             c.status !== 'running' && c.status !== 'completed'
@@ -432,11 +466,11 @@ const share = (c: Row, count: number) =>
                         variant="ghost"
                         class="rounded-full"
                         @click="test(c)"
-                        ><Phone />Test call</Button
+                        ><Phone />Test</Button
                     >
                     <Link
                         :href="teamUrl(`/calling/campaigns/${c.id}`)"
-                        class="ml-auto text-xs font-medium text-primary hover:underline"
+                        class="ml-auto text-xs font-medium whitespace-nowrap text-primary hover:underline"
                         >Details →</Link
                     >
                 </div>
