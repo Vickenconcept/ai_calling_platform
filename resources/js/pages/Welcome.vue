@@ -40,6 +40,7 @@ import ClosingScene from '@/components/site/ClosingScene.vue';
 import ControlScene from '@/components/site/ControlScene.vue';
 import DashboardScene from '@/components/site/DashboardScene.vue';
 import DayScenes from '@/components/site/DayScenes.vue';
+import HeroBackdrop from '@/components/site/HeroBackdrop.vue';
 import HeroFlow from '@/components/site/HeroFlow.vue';
 import PremiumFooter from '@/components/site/PremiumFooter.vue';
 import SectionHead from '@/components/site/SectionHead.vue';
@@ -114,7 +115,7 @@ const startLabel = computed(() =>
 );
 const offer = computed(() =>
     props.trial.days
-        ? `${props.trial.days} days free${props.trial.minutes ? ` with ${props.trial.minutes} call minutes` : ''}. No card needed.`
+        ? `${props.trial.days} ${props.trial.days === 1 ? 'day' : 'days'} free${props.trial.minutes ? ` with ${props.trial.minutes} call minutes` : ''}. No card needed.`
         : 'No monthly plan. No card needed to look around.',
 );
 
@@ -180,6 +181,7 @@ const cost = computed(
 
         <main>
             <section ref="hero" class="hero" aria-labelledby="title">
+                <HeroBackdrop />
                 <HeroFlow class="wrap">
                     <p class="tag">
                         <span><PhoneCall class="size-3.5" /></span>AI phone
@@ -266,7 +268,7 @@ const cost = computed(
                         eyebrow="You stay in charge"
                         title="It speaks for you."
                         accent="You hold the switch."
-                        text="Hours, limits, refusals, roles and money. A machine that rings your customers has to behave, so the rules are built in."
+                        text="A machine that rings your customers has to behave, so the rules are built in."
                     />
                     <div data-reveal><ControlScene /></div>
                 </div>
@@ -501,7 +503,11 @@ input:focus-visible {
     background: #1b38b8;
 }
 
+.hero > .wrap {
+    position: relative;
+}
 .hero {
+    position: relative;
     display: grid;
     min-height: min(100svh, 900px);
     margin-top: -72px;
