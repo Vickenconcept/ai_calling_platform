@@ -2,7 +2,6 @@
 
 namespace App\Calling\Admin;
 
-use App\Calling\Calls\TestCallService;
 use App\Calling\Campaigns\CampaignLimits;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -55,7 +54,7 @@ class Guide
             'ngn' => number_format((float) config('calling.payments.per_usd.NGN')),
             'trial_days' => config('calling.trial.days'),
             'trial_minutes' => config('calling.trial.minutes') ?: 'unlimited',
-            'test_calls' => TestCallService::MAX_PER_HOUR,
+            'test_calls' => config('calling.test_calls_per_hour'),
             'csv_rows' => number_format((int) config('calling.limits.csv_max_rows')),
             'max_concurrent' => config('calling.defaults.max_concurrent'),
             'calls_per_minute' => config('calling.defaults.calls_per_minute'),

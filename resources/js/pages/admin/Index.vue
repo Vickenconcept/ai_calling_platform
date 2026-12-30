@@ -23,6 +23,7 @@ const props = defineProps<{
         calls_paused: boolean;
         trial_days: number;
         trial_minutes: number;
+        test_calls_per_hour: number;
         analysis_monthly_limit: number;
         chat_monthly_limit: number;
         ngn_per_usd: number;
@@ -44,6 +45,7 @@ const form = useForm({
     calls_paused: props.settings.calls_paused,
     trial_days: props.settings.trial_days,
     trial_minutes: props.settings.trial_minutes,
+    test_calls_per_hour: props.settings.test_calls_per_hour,
     analysis_monthly_limit: props.settings.analysis_monthly_limit,
     chat_monthly_limit: props.settings.chat_monthly_limit,
     ngn_per_usd: props.settings.ngn_per_usd,
@@ -148,6 +150,21 @@ const save = () =>
                     Changing the days also shortens or lengthens trials still
                     running. 0 days gives no trial. 0 minutes means no limit
                     inside the days, and you pay the carrier for every call.
+                </p>
+                <h2 class="mt-2 text-lg font-semibold">Test calls</h2>
+                <div class="grid gap-2 sm:max-w-xs">
+                    <Label>Test calls per account each hour</Label>
+                    <Input
+                        v-model="form.test_calls_per_hour"
+                        placeholder="e.g. 5"
+                        type="number"
+                        min="1"
+                        max="100"
+                    />
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    A test call rings the account's own phone. It uses free
+                    minutes or credit like any other call.
                 </p>
                 <h2 class="mt-2 text-lg font-semibold">Campaign limits</h2>
                 <div class="grid gap-4 sm:grid-cols-3">

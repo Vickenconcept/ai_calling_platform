@@ -19,6 +19,7 @@ class PlatformSettings
         'own_numbers_for_all' => 'calling.numbers.own_for_all',
         'trial_days' => 'calling.trial.days',
         'trial_minutes' => 'calling.trial.minutes',
+        'test_calls_per_hour' => 'calling.test_calls_per_hour',
         'analysis_monthly_limit' => 'calling.analysis.monthly_limit',
         'chat_monthly_limit' => 'calling.analysis.chat_monthly_limit',
         'ngn_per_usd' => 'calling.payments.per_usd.NGN',

@@ -57,6 +57,7 @@ class AdminController extends Controller
             'ngn_per_usd' => ['sometimes', 'required', 'integer', 'min:1', 'max:100000'],
             'trial_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:365'],
             'trial_minutes' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            'test_calls_per_hour' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
             'analysis_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             'chat_monthly_limit' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
             ...$this->limitRules(),

@@ -4,6 +4,7 @@ namespace Tests\Feature\Calling;
 
 use App\Calling\Campaigns\ContactImporter;
 use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
+use App\Calling\Support\PlatformSettings;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Contact;
@@ -121,6 +122,20 @@ class TestCallAndImportTest extends TestCase
         $this->actingAs($user)->getJson($url)->assertExactJson(['limit' => 5, 'left' => 0, 'retry_after' => 3300]);
         $this->travel(3300)->seconds();
         $this->actingAs($user)->getJson($url)->assertJson(['left' => 1, 'retry_after' => 0]);
+    }
+
+    public function test_the_admin_can_change_how_many_test_calls_an_hour_are_allowed(): void
+    {
+        [$user, $team, $agent] = $this->ready();
+        $this->actingAs($user)->put("/{$team->slug}/calling/settings", ['test_number' => '08031234567', 'confirm_test_number' => true]);
+        PlatformSettings::save(['test_calls_per_hour' => 2]);
+
+        foreach (range(1, 4) as $i) {
+            $this->actingAs($user)->post("/{$team->slug}/calling/agents/{$agent->id}/test-call");
+        }
+
+        $this->assertSame(2, Call::withoutGlobalScopes()->count());
+        $this->actingAs($user)->getJson("/{$team->slug}/calling/test-allowance")->assertJson(['limit' => 2, 'left' => 0]);
     }
 
     public function test_csv_import_normalises_numbers_records_consent_and_flags_bad_rows(): void

@@ -25,8 +25,6 @@ use Illuminate\Support\Str;
  */
 class TestCallService
 {
-    public const MAX_PER_HOUR = 5;
-
     public function __construct(
         private readonly NumberRouting $routing,
         private readonly ProviderRegistry $registry,
@@ -41,12 +39,13 @@ class TestCallService
      */
     public function allowance(int $teamId): array
     {
+        $limit = (int) config('calling.test_calls_per_hour');
         $placed = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)
-            ->where('created_at', '>', now()->subHour())->latest()->limit(self::MAX_PER_HOUR)->pluck('created_at');
-        $left = self::MAX_PER_HOUR - $placed->count();
+            ->where('created_at', '>', now()->subHour())->latest()->limit($limit)->pluck('created_at');
+        $left = max(0, $limit - $placed->count());
 
         return [
-            'limit' => self::MAX_PER_HOUR,
+            'limit' => $limit,
             'left' => $left,
             'retry_after' => $left > 0 ? 0 : max(1, (int) ceil(now()->diffInSeconds($placed->last()->addHour()))),
         ];

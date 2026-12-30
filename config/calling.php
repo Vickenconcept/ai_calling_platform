@@ -192,6 +192,9 @@ return [
         'days' => (int) env('CALLING_TRIAL_DAYS', 7),
         'minutes' => (int) env('CALLING_TRIAL_MINUTES', 60),
     ],
+    // Test calls each workspace may place in any 60 minutes. The admin can change it on Platform → Prices.
+    'test_calls_per_hour' => (int) env('CALLING_TEST_CALLS_PER_HOUR', 5),
+
     'billing' => [
         // Price charged per started minute, in cents. Placeholder until real provider costs are known.
         'price_cents_per_minute' => (int) env('CALLING_PRICE_CENTS_PER_MINUTE', 15),
