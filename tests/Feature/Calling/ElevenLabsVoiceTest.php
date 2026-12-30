@@ -26,6 +26,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesTenants;
 use Tests\TestCase;
 
@@ -436,5 +437,16 @@ class ElevenLabsVoiceTest extends TestCase
         Http::assertSent(fn (Request $r) => ($r['platform_settings']['overrides']['enable_conversation_initiation_client_data_from_webhook'] ?? false) === true
             && $r['platform_settings']['workspace_overrides']['conversation_initiation_client_data_webhook']['url'] === 'https://calls.example.test/webhooks/voice/elevenlabs/inbound'
             && $r['platform_settings']['workspace_overrides']['conversation_initiation_client_data_webhook']['request_headers']['X-Inbound-Secret'] === 's3cret');
+    }
+
+    public function test_a_long_list_of_added_voices_fits_in_the_database(): void
+    {
+        foreach (range(1, 10) as $i) {
+            PlatformSettings::addCustomVoice(['id' => "custom_voice_{$i}", 'name' => 'A library voice with a long name', 'gender' => 'female', 'region' => 'Nigeria', 'language' => 'English', 'eleven_id' => str_repeat('e', 20), 'owner' => str_repeat('o', 64)]);
+        }
+
+        $this->assertCount(10, PlatformSettings::customVoices());
+        // SQLite ignores lengths, so the column itself is checked: MySQL refuses the list in a 255 one.
+        $this->assertSame('text', Schema::getColumnType('platform_settings', 'value'));
     }
 }
