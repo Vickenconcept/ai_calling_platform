@@ -4,9 +4,11 @@ namespace Tests\Feature\Calling;
 
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Exceptions\ProviderException;
+use App\Calling\Numbers\NumberProvisioner;
 use App\Calling\Numbers\NumberRouting;
 use App\Calling\Providers\Fake\FakeTelephonyProvider;
 use App\Calling\Providers\Fake\FakeVoiceAgentProvider;
+use App\Calling\Tenancy\TenantContext;
 use App\Enums\TeamRole;
 use App\Models\PhoneNumber;
 use App\Models\Team;
@@ -189,6 +191,30 @@ class NumberProvisioningTest extends TestCase
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/import-phone-number')
             && $r['termination_uri'] === 'sip.carrier.test' && $r['sip_trunk_auth_password'] === 'p');
         $this->assertSame([], FakeVoiceAgentProvider::$calls);
+    }
+
+    public function test_a_number_the_voice_service_already_holds_is_taken_over(): void
+    {
+        config([
+            'calling.providers.voice_agent.retell.credentials.api_key' => 'r',
+            'calling.providers.telephony.zernio.credentials.api_key' => 'z',
+        ]);
+        Http::fake([
+            'zernio.com/api/v1/phone-numbers/num-1/voice' => Http::response([]),
+            'zernio.com/api/v1/phone-numbers/sip-trunks' => Http::response(['id' => 'trunk-1', 'termination' => ['uri' => 'sip.carrier.test', 'username' => 'u'], 'digestPassword' => 'p']),
+            'zernio.com/api/v1/phone-numbers/num-1/sip-trunk' => Http::response([]),
+            'api.retellai.com/import-phone-number' => Http::sequence()
+                ->push(['message' => 'Phone number already exists'], 422)
+                ->push([]),
+            'api.retellai.com/delete-phone-number/*' => Http::response([], 204),
+        ]);
+        [, $team] = $this->tenant();
+        $number = $this->number($team, ['e164' => '+14155550100', 'telephony_provider' => 'zernio', 'provider_number_id' => 'num-1', 'status' => 'connecting', 'voice_provider' => null]);
+
+        app(TenantContext::class)->run($team->id, fn () => app(NumberProvisioner::class)->connect($number, 'retell'));
+
+        $this->assertSame(['active', 'retell'], [$number->refresh()->status, $number->voice_provider]);
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/delete-phone-number/+14155550100'));
     }
 
     private function search(User $user, Team $team): string

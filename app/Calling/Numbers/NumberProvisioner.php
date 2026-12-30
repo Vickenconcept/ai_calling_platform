@@ -8,9 +8,11 @@ use App\Calling\Contracts\AcceptsDialIn;
 use App\Calling\Contracts\AnswersInboundCalls;
 use App\Calling\Contracts\DialsIntoVoiceAgent;
 use App\Calling\Contracts\TelephonyProvider;
+use App\Calling\Contracts\VoiceAgentProvider;
 use App\Calling\Data\AgentRef;
 use App\Calling\Data\AvailableNumber;
 use App\Calling\Data\NumberSearchCriteria;
+use App\Calling\Data\SipTrunk;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Exceptions\NumberSetupException;
@@ -189,7 +191,7 @@ class NumberProvisioner
         }
 
         try {
-            $voice->importNumber($number->e164, $trunk);
+            $this->importOrTakeOver($voice, $number->e164, $trunk);
             $answering = $number->inbound_agent_id ? Agent::withoutGlobalScopes()->find($number->inbound_agent_id) : null;
             if ($answering && ($answeringId = $this->agents->agentIdOn($answering, $voice->key()))) {
                 $voice->setInboundAgent($number->e164, new AgentRef($answeringId));
@@ -204,6 +206,23 @@ class NumberProvisioner
         $this->syncInboundWebhook($number);
         if ($isNew) {
             $this->answerByDefault($number);
+        }
+    }
+
+    /**
+     * A voice service holds a number only once. If it already has this one, from an earlier install of the
+     * app or added by hand, that copy is replaced so that this server's details are the ones in use.
+     */
+    private function importOrTakeOver(VoiceAgentProvider $voice, string $e164, SipTrunk $trunk): void
+    {
+        try {
+            $voice->importNumber($e164, $trunk);
+        } catch (ProviderException $e) {
+            if (! preg_match('/already|exists|duplicate|in use/i', $e->getMessage())) {
+                throw $e;
+            }
+            $voice->deleteNumber($e164);
+            $voice->importNumber($e164, $trunk);
         }
     }
 
