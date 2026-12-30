@@ -17,10 +17,22 @@ use Illuminate\Validation\ValidationException;
 /** Follows one test call while the owner watches, so it works even where webhooks cannot reach us. */
 class TestCallController extends Controller
 {
-    /** How many test calls the workspace has left, for the window that places them. */
+    private const SHOWN = ['id', 'status', 'outcome', 'to_number', 'duration_seconds', 'summary', 'transcript', 'error'];
+
+    /** What the window that places test calls opens with: how many are left, and the one still going. */
     public function allowance(Request $request, TestCallService $tests): JsonResponse
     {
-        return response()->json($tests->allowance($request->attributes->get('team')->id));
+        $teamId = $request->attributes->get('team')->id;
+        $call = $tests->running($teamId);
+
+        return response()->json([
+            ...$tests->allowance($teamId),
+            'running' => $call ? [
+                ...$call->only(self::SHOWN),
+                'agent_id' => $call->agent_id,
+                'seconds' => (int) $call->created_at->diffInSeconds(now()),
+            ] : null,
+        ]);
     }
 
     /**
@@ -38,7 +50,7 @@ class TestCallController extends Controller
         abort_unless($call->is_test, 404);
         $follower->follow($call);
 
-        return response()->json($call->only(['id', 'status', 'outcome', 'to_number', 'duration_seconds', 'summary', 'transcript', 'error']));
+        return response()->json($call->only(self::SHOWN));
     }
 
     /**

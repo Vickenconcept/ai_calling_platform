@@ -111,7 +111,7 @@ class TestCallAndImportTest extends TestCase
         $this->actingAs($user)->put("/{$team->slug}/calling/settings", ['test_number' => '08031234567', 'confirm_test_number' => true]);
         $url = "/{$team->slug}/calling/test-allowance";
 
-        $this->actingAs($user)->getJson($url)->assertExactJson(['limit' => 5, 'left' => 5, 'retry_after' => 0]);
+        $this->actingAs($user)->getJson($url)->assertExactJson(['limit' => 5, 'left' => 5, 'retry_after' => 0, 'running' => null]);
 
         foreach (range(1, 5) as $i) {
             $this->actingAs($user)->post("/{$team->slug}/calling/agents/{$agent->id}/test-call");
@@ -119,9 +119,27 @@ class TestCallAndImportTest extends TestCase
         }
 
         // The first was placed five minutes ago, so it frees up in fifty-five.
-        $this->actingAs($user)->getJson($url)->assertExactJson(['limit' => 5, 'left' => 0, 'retry_after' => 3300]);
+        $this->actingAs($user)->getJson($url)->assertJson(['limit' => 5, 'left' => 0, 'retry_after' => 3300]);
         $this->travel(3300)->seconds();
         $this->actingAs($user)->getJson($url)->assertJson(['left' => 1, 'retry_after' => 0]);
+    }
+
+    public function test_a_call_still_going_is_handed_back_to_a_reopened_window(): void
+    {
+        Queue::fake(); // the call stays waiting to be placed
+        $this->freezeTime();
+        [$user, $team, $agent] = $this->ready();
+        $id = $this->actingAs($user)->postJson("/{$team->slug}/calling/agents/{$agent->id}/test-call", ['test_number' => '08031234567', 'confirm_test_number' => true])->json('id');
+        $url = "/{$team->slug}/calling/test-allowance";
+        $this->travel(20)->seconds();
+
+        $this->getJson($url)->assertJson(['running' => ['id' => $id, 'agent_id' => $agent->id, 'status' => 'queued', 'seconds' => 20]]);
+
+        [$outsider, $otherTeam] = $this->tenant();
+        $this->actingAs($outsider)->getJson("/{$otherTeam->slug}/calling/test-allowance")->assertJson(['running' => null]);
+
+        Call::withoutGlobalScopes()->whereKey($id)->update(['status' => 'completed']);
+        $this->actingAs($user)->getJson($url)->assertJson(['running' => null]);
     }
 
     public function test_the_admin_can_change_how_many_test_calls_an_hour_are_allowed(): void

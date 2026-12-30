@@ -31,6 +31,7 @@ type TestCall = {
     transcript: string | null;
     error?: string | null;
 };
+type Running = TestCall & { agent_id: number; seconds: number };
 
 const props = defineProps<{
     /** The window is open while this is set. */
@@ -159,6 +160,7 @@ async function loadAllowance() {
             limit: number;
             left: number;
             retry_after: number;
+            running: Running | null;
         };
         allowance.value = next;
         tick.value = Date.now();
@@ -173,9 +175,35 @@ async function loadAllowance() {
                 }
             }, 1000);
         }
+
+        return next.running;
     } catch {
         // The count is a help only; placing the call still checks the limit.
     }
+}
+
+/** Starts the clock and keeps asking how the call is going. */
+function follow(id: number, seconds = 0) {
+    callId.value = id;
+    placedAt.value = Date.now() - seconds * 1000;
+    now.value = Date.now();
+    clock = setInterval(() => (now.value = Date.now()), 1000);
+    poll(id);
+}
+
+/** The window was closed during a call: show that call again, not an empty form. */
+async function open() {
+    const running = await loadAllowance();
+
+    // Not if it was closed meanwhile, or another call was just asked for.
+    if (!running || !props.agent || callId.value || form.processing) {
+        return;
+    }
+
+    agentId.value = String(running.agent_id);
+    sounds.unlock();
+    call.value = running;
+    follow(running.id, running.seconds);
 }
 
 function stop() {
@@ -232,11 +260,7 @@ async function place() {
         const { id } = (await form.post(
             teamUrl(`/calling/agents/${agentId.value}/test-call`),
         )) as { id: number };
-        callId.value = id;
-        placedAt.value = Date.now();
-        now.value = placedAt.value;
-        clock = setInterval(() => (now.value = Date.now()), 1000);
-        poll(id);
+        follow(id);
     } catch {
         // The reason is shown from form.errors.
         sounds.stop();
@@ -288,7 +312,7 @@ watch(
         contactId.value = 'none';
 
         if (props.agent) {
-            loadAllowance();
+            open();
         } else {
             clearInterval(waitClock);
         }

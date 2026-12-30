@@ -52,6 +52,15 @@ class TestCallService
         ];
     }
 
+    /** The test call still ringing or talking, so a window closed during it can pick it up again. */
+    public function running(int $teamId): ?Call
+    {
+        // One untouched for half an hour is stuck, not ringing: the scheduler closes those.
+        return Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)
+            ->whereIn('status', CallStatus::active())->whereNull('outcome')
+            ->where('updated_at', '>', now()->subMinutes(30))->latest('id')->first();
+    }
+
     public function start(int $teamId, Agent $agent, ?int $numberId = null, ?int $contactId = null): Call
     {
         $settings = CallingSetting::forTeam($teamId);
