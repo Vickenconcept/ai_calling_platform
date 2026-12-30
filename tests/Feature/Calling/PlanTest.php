@@ -330,6 +330,7 @@ class PlanTest extends TestCase
         $data = ['name' => 'Pro', 'price_cents' => 9000, 'credit_cents' => 8000, 'rollover' => false, 'own_number' => true, 'highlighted' => true, 'is_active' => true, 'features' => ['Help on WhatsApp']];
 
         $this->actingAs($this->user)->post('/admin/plans', $data)->assertNotFound();
+        $this->actingAs($admin)->post('/admin/plans', ['max_concurrent' => 99] + $data)->assertSessionHasErrors(['max_concurrent' => 'The calls at once field must not be greater than 5.']);
         $this->actingAs($admin)->post('/admin/plans', $data)->assertSessionHasNoErrors();
         $pro = Plan::query()->firstWhere('name', 'Pro');
         $this->actingAs($admin)->post("/admin/workspaces/{$this->team->id}/plan", ['plan_id' => $pro->id])->assertSessionHas('success');

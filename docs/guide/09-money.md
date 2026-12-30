@@ -4,6 +4,8 @@
 
 Make monthly plans on **Platform → Plans**. Each one has a price, the call credit it gives every month, and what it allows: agents, calls at once, calls a day and a number of their own.
 
+You only need a name and a price. Left alone, the credit equals the price, and the minute price and call limits follow **Platform → Prices**. Open **Change what is included** to set your own.
+
 ```flow
 Customer picks a plan -> Pays the first month -> Credit is added -> Renews every month
 ```

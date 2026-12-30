@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
@@ -83,7 +83,7 @@ const save = () =>
                 <h2 class="text-lg font-semibold">Prices</h2>
                 <div class="grid items-end gap-4 sm:grid-cols-3">
                     <div class="grid gap-2">
-                        <Label>Per call minute ($)</Label>
+                        <Label>Standard price per minute ($)</Label>
                         <Input
                             v-model="form.per_minute"
                             placeholder="e.g. 0.10"
@@ -112,6 +112,16 @@ const save = () =>
                         />
                     </div>
                 </div>
+                <p class="text-sm text-muted-foreground">
+                    Every customer pays the standard price, unless their
+                    <Link
+                        href="/admin/plans"
+                        class="font-medium text-primary underline underline-offset-4"
+                        >plan</Link
+                    >
+                    has its own. A change here applies to everyone else at once,
+                    including customers already on a plan.
+                </p>
                 <p class="text-sm text-muted-foreground">
                     A number sells for the supplier's cost plus the markup, and
                     never below the lowest price.
@@ -219,8 +229,10 @@ const save = () =>
                 </div>
                 <p class="text-sm text-muted-foreground">
                     Customers do not choose these. They apply to every account
-                    and to campaigns already made. You can give one account its
-                    own numbers on its user page. The system will not go above
+                    and to campaigns already made, unless a plan sets its own
+                    calls at once or calls per day. You can also give one
+                    account its own numbers on its user page. The system will
+                    not go above
                     {{ ceilings.max_concurrent }} calls at once or
                     {{ ceilings.calls_per_minute }} per minute.
                 </p>

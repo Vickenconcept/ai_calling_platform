@@ -12,6 +12,7 @@ use App\Models\Subscription;
 use App\Models\Team;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,6 +30,7 @@ class PlanController extends Controller
             'totals' => ['customers' => Subscription::withoutGlobalScopes()->current()->count(), 'monthly_cents' => (int) $paying->sum('price_cents')],
             'pricePerMinuteCents' => (int) config('calling.billing.price_cents_per_minute'),
             'ceiling' => $limits->hardCeiling('max_concurrent'),
+            'standard' => Arr::only(config('calling.defaults'), ['max_concurrent', 'daily_call_limit']),
         ]);
     }
 
@@ -95,7 +97,7 @@ class PlanController extends Controller
             'features.*' => ['string', 'max:120'],
             'highlighted' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
-        ], attributes: ['price_cents' => 'price', 'credit_cents' => 'credit', 'price_cents_per_minute' => 'price per minute']);
+        ], attributes: ['price_cents' => 'price', 'credit_cents' => 'credit', 'price_cents_per_minute' => 'price per minute', 'max_agents' => 'AI agents', 'max_concurrent' => 'calls at once', 'daily_call_limit' => 'calls a day']);
 
         return $data;
     }
