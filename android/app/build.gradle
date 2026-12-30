@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// The app's name is set once, as APP_NAME in the Laravel .env file.
+def envFile = rootProject.file('../.env')
+def appNameLine = envFile.exists() ? envFile.readLines().find { it.startsWith('APP_NAME=') } : null
+def appName = appNameLine ? appNameLine.substring(9).trim().replaceAll(/^["']|["']$/, '') : 'AI Calling'
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -21,6 +26,11 @@ android {
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+        resValue 'string', 'app_name', appName
+        resValue 'string', 'title_activity_main', appName
+    }
+    buildFeatures {
+        resValues = true
     }
     buildTypes {
         release {

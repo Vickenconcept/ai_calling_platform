@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import {
     BellRing,
     CalendarCheck,
@@ -19,6 +20,8 @@ import { computed, ref } from 'vue';
 import { useScene } from '@/composables/useScene';
 import { smooth } from '@/lib/curve';
 import { faces } from '@/lib/faces';
+
+const page = usePage();
 
 /** Four moments of a working day, each a small moving picture. */
 const root = ref<HTMLElement | null>(null);
@@ -237,7 +240,7 @@ const rise = computed(() => Math.min(1, Math.max(0, (t.value - 1) / 2)));
                     <p class="from">
                         <span><Mail class="size-5" /></span>
                         <span
-                            ><b>Your week in calls</b>AI Calling Platform, to
+                            ><b>Your week in calls</b>{{ page.props.name }}, to
                             you</span
                         >
                         <time>Mon 08:00</time>
