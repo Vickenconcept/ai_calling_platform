@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
+import TranscriptChat from '@/components/calling/TranscriptChat.vue';
 import type { CallRow } from '@/types';
 
 defineOptions({
@@ -12,8 +15,9 @@ defineOptions({
         ],
     },
 });
-defineProps<{
+const props = defineProps<{
     call: CallRow & {
+        agent?: { id: number; name: string; use_case?: string | null } | null;
         transcript: string | null;
         recording_url: string | null;
         interest_score: number | null;
@@ -31,6 +35,13 @@ defineProps<{
         }[];
     };
 }>();
+
+const person = computed(() => props.call.contact?.name ?? 'Caller');
+const length = computed(() => {
+    const seconds = props.call.duration_seconds ?? 0;
+
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+});
 
 const kinds = {
     complaint: {
@@ -143,12 +154,33 @@ const kinds = {
                     </ul>
                 </div>
                 <div class="animate-rise surface p-5" style="--i: 4">
-                    <h2 class="font-semibold">Transcript</h2>
-                    <pre
+                    <div class="flex items-center gap-3 border-b pb-4">
+                        <AgentAvatar
+                            :template="call.agent?.use_case"
+                            class="size-11"
+                        />
+                        <div class="mr-auto min-w-0">
+                            <h2 class="font-semibold">Conversation</h2>
+                            <p class="truncate text-sm text-muted-foreground">
+                                {{ call.agent?.name ?? 'Agent' }} and
+                                {{ person }}
+                            </p>
+                        </div>
+                        <span
+                            v-if="call.duration_seconds"
+                            class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums"
+                            >{{ length }}</span
+                        >
+                    </div>
+                    <TranscriptChat
                         v-if="call.transcript"
-                        class="mt-3 font-sans text-sm leading-relaxed whitespace-pre-wrap"
-                        >{{ call.transcript }}</pre>
-                    <p v-else class="mt-2 text-sm text-muted-foreground">
+                        class="mt-4 max-h-[34rem]"
+                        :transcript="call.transcript"
+                        :agent-name="call.agent?.name ?? 'Agent'"
+                        :template="call.agent?.use_case"
+                        :person-name="person"
+                    />
+                    <p v-else class="mt-4 text-sm text-muted-foreground">
                         No transcript yet.
                     </p>
                 </div>

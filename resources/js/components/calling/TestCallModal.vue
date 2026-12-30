@@ -10,9 +10,11 @@ import {
     VolumeX,
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import AppModal from '@/components/calling/AppModal.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import Toggle from '@/components/calling/Toggle.vue';
+import TranscriptChat from '@/components/calling/TranscriptChat.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,7 +34,7 @@ type TestCall = {
 
 const props = defineProps<{
     /** The window is open while this is set. */
-    agent: { id: number; name: string } | null;
+    agent: { id: number; name: string; use_case?: string | null } | null;
     savedNumber: string | null;
     numbers: {
         id: number;
@@ -43,7 +45,7 @@ const props = defineProps<{
     }[];
     contacts: { id: number; name: string | null }[];
     /** Given where the agent is not already obvious. */
-    agents?: { id: number; name: string }[];
+    agents?: { id: number; name: string; use_case?: string | null }[];
     numberId?: number | null;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -63,6 +65,12 @@ const canPickLine = computed(
         (!!page.props.auth.isAdmin || !props.numbers.some((n) => n.shared)),
 );
 const contactId = ref('none');
+/** The one being heard, which may differ from the one the window was opened for. */
+const speaker = computed(
+    () =>
+        props.agents?.find((a) => String(a.id) === agentId.value) ??
+        props.agent,
+);
 const form = useHttp({
     test_number: '',
     confirm_test_number: false,
@@ -339,8 +347,13 @@ const errors = computed(() => ({
                             :class="answered ? 'bg-emerald-500' : 'bg-primary'"
                         />
                     </template>
+                    <AgentAvatar
+                        :template="speaker?.use_case"
+                        class="relative size-16"
+                        :class="failed && 'opacity-60 grayscale'"
+                    />
                     <span
-                        class="relative flex size-16 items-center justify-center rounded-full text-white"
+                        class="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full text-white ring-4 ring-card"
                         :class="
                             failed
                                 ? 'bg-destructive'
@@ -351,15 +364,8 @@ const errors = computed(() => ({
                                     : 'bg-primary'
                         "
                     >
-                        <PhoneOff v-if="failed" class="size-7" />
-                        <PhoneCall
-                            v-else
-                            class="size-7"
-                            :class="{
-                                'animate-pulse motion-reduce:animate-none':
-                                    live,
-                            }"
-                        />
+                        <PhoneOff v-if="failed" class="size-3.5" />
+                        <PhoneCall v-else class="size-3.5" />
                     </span>
                 </span>
                 <p class="text-base font-semibold">{{ progress }}</p>
@@ -380,21 +386,22 @@ const errors = computed(() => ({
                 </p>
             </div>
 
-            <p v-if="call?.summary" class="rounded-xl bg-muted/60 p-3 text-sm">
-                {{ call.summary }}
-            </p>
-            <details v-if="call?.transcript" class="rounded-xl border">
-                <summary
-                    class="cursor-pointer p-3 text-sm font-medium text-primary"
-                >
-                    What was said
-                </summary>
-                <p
-                    class="max-h-48 overflow-y-auto px-3 pb-3 text-sm whitespace-pre-wrap"
-                >
-                    {{ call.transcript }}
-                </p>
-            </details>
+            <div
+                v-if="call?.summary"
+                class="rounded-2xl border border-primary/15 bg-primary/5 p-4"
+            >
+                <p class="text-xs font-semibold text-primary">Summary</p>
+                <p class="mt-1 text-sm leading-relaxed">{{ call.summary }}</p>
+            </div>
+            <TranscriptChat
+                v-if="call?.transcript"
+                class="max-h-72"
+                :transcript="call.transcript"
+                :agent-name="speaker?.name ?? 'Agent'"
+                :template="speaker?.use_case"
+                person-name="You"
+                :live="live"
+            />
             <p v-if="errors.call" role="alert" class="text-sm text-destructive">
                 {{ errors.call }}
             </p>

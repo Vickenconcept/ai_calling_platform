@@ -33,7 +33,7 @@ class CampaignController extends Controller
                 'campaignContacts as retrying' => fn ($q) => $q->where('status', 'pending')->where('attempts', '>', 0),
                 'campaignContacts as completed' => fn ($q) => $q->whereIn('status', ['completed', 'exhausted']),
             ])->latest()->get(),
-            'agents' => Agent::query()->where('status', 'published')->get(['id', 'name']),
+            'agents' => Agent::query()->where('status', 'published')->get(['id', 'name', 'use_case']),
             'numbers' => app(CallingNumbers::class)->choices($request->attributes->get('team')->id, $request->user()->isPlatformAdmin()),
             'defaults' => config('calling.defaults'),
             'contactCount' => Contact::query()->count(),

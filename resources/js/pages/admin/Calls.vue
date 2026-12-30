@@ -15,6 +15,7 @@ import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
+import TranscriptChat from '@/components/calling/TranscriptChat.vue';
 import { Button } from '@/components/ui/button';
 import { useCallingNav } from '@/composables/useCallingNav';
 import type { Paginated } from '@/types';
@@ -268,7 +269,11 @@ const tone: Record<string, string> = {
         </div>
 
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div v-for="[label, value] in tiles" :key="label" class="surface p-4">
+            <div
+                v-for="[label, value] in tiles"
+                :key="label"
+                class="surface p-4"
+            >
                 <p class="text-2xl font-bold">{{ value }}</p>
                 <p class="text-sm text-muted-foreground">{{ label }}</p>
             </div>
@@ -299,13 +304,21 @@ const tone: Record<string, string> = {
                     variant="outline"
                     @click="
                         go(
-                            { workspace: null, days: 7, outcome: null, q: null },
+                            {
+                                workspace: null,
+                                days: 7,
+                                outcome: null,
+                                q: null,
+                            },
                             f.filter,
                         )
                     "
                     >See the calls</Button
                 >
-                <Button size="sm" variant="outline" @click="pause(f.team_id, true)"
+                <Button
+                    size="sm"
+                    variant="outline"
+                    @click="pause(f.team_id, true)"
                     ><PauseCircle /> Pause workspace</Button
                 >
             </article>
@@ -313,7 +326,7 @@ const tone: Record<string, string> = {
 
         <section v-if="busiest.length" class="grid gap-3">
             <h2 class="font-semibold">Busiest workspaces</h2>
-            <div class="surface divide-y">
+            <div class="divide-y surface">
                 <button
                     v-for="w in busiest"
                     :key="w.id"
@@ -340,7 +353,7 @@ const tone: Record<string, string> = {
             title="No calls match"
             description="Try a longer period or clear a filter."
         />
-        <div v-else class="surface overflow-hidden">
+        <div v-else class="overflow-hidden surface">
             <ul class="divide-y">
                 <li v-for="c in calls.data" :key="c.id">
                     <button
@@ -445,12 +458,13 @@ const tone: Record<string, string> = {
                 </div>
                 <div>
                     <p class="mb-1 font-semibold">What was said</p>
-                    <p
+                    <TranscriptChat
                         v-if="selected.transcript"
-                        class="max-h-80 overflow-y-auto rounded-xl bg-muted p-3 whitespace-pre-wrap"
-                    >
-                        {{ selected.transcript }}
-                    </p>
+                        class="max-h-80"
+                        :transcript="selected.transcript"
+                        agent-name="Agent"
+                        person-name="Customer"
+                    />
                     <p v-else class="text-muted-foreground">
                         Nothing was said, or it has not arrived yet.
                     </p>
