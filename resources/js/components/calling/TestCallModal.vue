@@ -80,6 +80,12 @@ const form = useHttp({
 const sounds = useCallSounds();
 const status = useHttp();
 const hangUp = useHttp();
+const quota = useHttp();
+/** Test calls left this hour, and when the next one frees up once they are used. */
+const allowance = ref<{ limit: number; left: number } | null>(null);
+const freesAt = ref(0);
+const tick = ref(Date.now());
+let waitClock: ReturnType<typeof setInterval> | undefined;
 const call = ref<TestCall | null>(null);
 const callId = ref<number | null>(null);
 const placedAt = ref(0);
@@ -135,6 +141,42 @@ const outcomeNote = computed(
             failed: 'It did not connect.',
         })[call.value?.outcome ?? ''] ?? null,
 );
+
+const freeIn = computed(() =>
+    Math.max(0, Math.ceil((freesAt.value - tick.value) / 1000)),
+);
+const usedUp = computed(() => allowance.value?.left === 0);
+const freeInText = computed(
+    () =>
+        `${Math.floor(freeIn.value / 60)}:${String(freeIn.value % 60).padStart(2, '0')}`,
+);
+
+async function loadAllowance() {
+    clearInterval(waitClock);
+
+    try {
+        const next = (await quota.get(teamUrl('/calling/test-allowance'))) as {
+            limit: number;
+            left: number;
+            retry_after: number;
+        };
+        allowance.value = next;
+        tick.value = Date.now();
+        freesAt.value = tick.value + next.retry_after * 1000;
+
+        if (next.retry_after > 0) {
+            waitClock = setInterval(() => {
+                tick.value = Date.now();
+
+                if (tick.value >= freesAt.value) {
+                    loadAllowance();
+                }
+            }, 1000);
+        }
+    } catch {
+        // The count is a help only; placing the call still checks the limit.
+    }
+}
 
 function stop() {
     sounds.stop();
@@ -199,6 +241,8 @@ async function place() {
         // The reason is shown from form.errors.
         sounds.stop();
     }
+
+    loadAllowance();
 }
 
 const end = () =>
@@ -242,9 +286,19 @@ watch(
         agentId.value = String(props.agent?.id ?? '');
         lineId.value = 'auto';
         contactId.value = 'none';
+
+        if (props.agent) {
+            loadAllowance();
+        } else {
+            clearInterval(waitClock);
+        }
     },
+    { immediate: true },
 );
-onBeforeUnmount(stop);
+onBeforeUnmount(() => {
+    stop();
+    clearInterval(waitClock);
+});
 
 const errors = computed(() => ({
     ...(form.errors as Record<string, string>),
@@ -325,7 +379,7 @@ const errors = computed(() => ({
                 </p>
             </template>
             <p
-                v-for="(message, key) in errors"
+                v-for="(message, key) in usedUp ? {} : errors"
                 :key="key"
                 role="alert"
                 class="text-sm text-destructive"
@@ -447,6 +501,36 @@ const errors = computed(() => ({
             </div>
         </div>
 
+        <div
+            v-if="allowance && (!callId || !live)"
+            class="mt-4 rounded-2xl p-3"
+            :class="usedUp ? 'bg-amber-500/10' : 'bg-muted/60'"
+        >
+            <div class="flex items-center justify-between gap-3 text-sm">
+                <span class="font-medium">{{
+                    usedUp
+                        ? 'All test calls used'
+                        : `${allowance.left} of ${allowance.limit} test calls left this hour`
+                }}</span>
+                <span
+                    v-if="usedUp"
+                    class="font-semibold text-amber-700 tabular-nums dark:text-amber-300"
+                    >{{ freeInText }}</span
+                >
+            </div>
+            <div class="mt-2 flex gap-1" aria-hidden="true">
+                <span
+                    v-for="n in allowance.limit"
+                    :key="n"
+                    class="h-1.5 flex-1 rounded-full"
+                    :class="n <= allowance.left ? 'bg-primary' : 'bg-border'"
+                />
+            </div>
+            <p v-if="usedUp" class="mt-2 text-xs text-muted-foreground">
+                You can place the next one when the countdown ends.
+            </p>
+        </div>
+
         <template #footer>
             <Button variant="ghost" @click="emit('close')">Close</Button>
             <template v-if="callId && !live">
@@ -455,7 +539,7 @@ const errors = computed(() => ({
                         ><History />Call history</Link
                     >
                 </Button>
-                <Button class="rounded-full" @click="again"
+                <Button class="rounded-full" :disabled="usedUp" @click="again"
                     ><RotateCcw />Call again</Button
                 >
             </template>
@@ -467,7 +551,8 @@ const errors = computed(() => ({
                 :disabled="
                     form.processing ||
                     !form.test_number ||
-                    !form.confirm_test_number
+                    !form.confirm_test_number ||
+                    usedUp
                 "
                 ><Phone />Call me now</Button
             >

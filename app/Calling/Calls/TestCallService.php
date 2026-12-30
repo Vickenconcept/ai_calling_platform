@@ -33,6 +33,25 @@ class TestCallService
         private readonly CallingNumbers $numbers,
     ) {}
 
+    /**
+     * How many test calls are left in the past hour's allowance, and the seconds until one frees up when
+     * none are. The hour rolls: each call stops counting sixty minutes after it was placed.
+     *
+     * @return array{limit: int, left: int, retry_after: int}
+     */
+    public function allowance(int $teamId): array
+    {
+        $placed = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)
+            ->where('created_at', '>', now()->subHour())->latest()->limit(self::MAX_PER_HOUR)->pluck('created_at');
+        $left = self::MAX_PER_HOUR - $placed->count();
+
+        return [
+            'limit' => self::MAX_PER_HOUR,
+            'left' => $left,
+            'retry_after' => $left > 0 ? 0 : max(1, (int) ceil(now()->diffInSeconds($placed->last()->addHour()))),
+        ];
+    }
+
     public function start(int $teamId, Agent $agent, ?int $numberId = null, ?int $contactId = null): Call
     {
         $settings = CallingSetting::forTeam($teamId);
@@ -68,8 +87,7 @@ class TestCallService
         if (! $from) {
             throw new TestCallRefused('None of your numbers can call that country. Ask us to set one up for it.');
         }
-        $recent = Call::withoutGlobalScopes()->where('team_id', $teamId)->where('is_test', true)->where('created_at', '>', now()->subHour())->count();
-        if ($recent >= self::MAX_PER_HOUR) {
+        if ($this->allowance($teamId)['left'] === 0) {
             throw new TestCallRefused('Test call limit reached; try again later.');
         }
 

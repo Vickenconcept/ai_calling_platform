@@ -26,6 +26,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::put('agents/{agent}', [AgentController::class, 'update'])->middleware('throttle:30,1')->name('agents.update');
     Route::post('agents/{agent}/publish', [AgentController::class, 'publish'])->name('agents.publish');
     Route::post('agents/{agent}/test-call', [AgentController::class, 'testCall'])->middleware('throttle:10,1')->name('agents.test-call');
+    Route::get('test-allowance', [TestCallController::class, 'allowance'])->name('test-calls.allowance');
     Route::get('test-calls/{call}', [TestCallController::class, 'show'])->name('test-calls.show');
     Route::post('test-calls/{call}/end', [TestCallController::class, 'end'])->name('test-calls.end');
     Route::delete('agents/{agent}', [AgentController::class, 'destroy'])->name('agents.destroy');
