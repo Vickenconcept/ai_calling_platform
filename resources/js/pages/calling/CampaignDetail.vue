@@ -19,6 +19,7 @@ import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SearchSelect from '@/components/calling/SearchSelect.vue';
 import SimplePager from '@/components/calling/SimplePager.vue';
+import StartCampaignModal from '@/components/calling/StartCampaignModal.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,6 +59,7 @@ const props = defineProps<{
         timezone: string;
         max_attempts: number;
         retry_interval_minutes: number;
+        brief: string | null;
     };
     hold: { text: string; link: string | null; action: string | null } | null;
     stalled: { stopped: string | null; command: string | null } | null;
@@ -95,6 +97,10 @@ const act = (action: 'start' | 'pause') =>
         {},
         { preserveScroll: true },
     );
+const starting = ref(false);
+// A draft is checked first; one that was only paused carries on.
+const start = () =>
+    props.campaign.status === 'draft' ? (starting.value = true) : act('start');
 const searching = ref(props.search ?? '');
 /** The filters in use, so paging and the export follow what is on the page. */
 const picked = () => ({
@@ -178,11 +184,19 @@ const makeList = () =>
 
 const following = ref(false);
 const followForm = useForm({ name: '', result: '' });
+const runAgain = () => {
+    followForm.name = `${props.campaign.name} again`;
+    followForm.result = '';
+    following.value = true;
+};
 const startFollowUp = () => {
     followForm.name = `${props.campaign.name} · ${filterNames[props.result ?? ''] ?? 'follow-up'}`;
     followForm.result = props.result ?? '';
     following.value = true;
 };
+const followCount = computed(() =>
+    followForm.result ? props.people.total : props.summary.total,
+);
 const makeFollowUp = () =>
     followForm.post(
         teamUrl(`/calling/campaigns/${props.campaign.id}/follow-up`),
@@ -335,8 +349,11 @@ const tiles = [
             <Button
                 v-else-if="campaign.status !== 'completed'"
                 class="rounded-full"
-                @click="act('start')"
+                @click="start"
                 ><Play />Start</Button
+            >
+            <Button v-else class="rounded-full" @click="runAgain"
+                ><Repeat />Run again</Button
             >
             <Button as-child variant="outline" class="rounded-full"
                 ><Link :href="teamUrl(`/calling/calls?campaign=${campaign.id}`)"
@@ -344,6 +361,15 @@ const tiles = [
                 ></Button
             >
         </PageHeader>
+        <StartCampaignModal
+            v-if="starting"
+            v-model:open="starting"
+            :campaign="campaign"
+        />
+        <p v-if="campaign.brief" class="surface p-4 text-sm">
+            <span class="font-semibold">What these calls are for:</span>
+            {{ campaign.brief }}
+        </p>
 
         <BackgroundStopped
             v-if="stalled && campaign.status === 'running'"
@@ -554,10 +580,11 @@ const tiles = [
                     required
                 />
                 <p class="text-sm text-muted-foreground">
-                    {{ people.total }}
-                    {{ people.total === 1 ? 'person' : 'people' }} ·
-                    {{ filterNames[result ?? ''] }}. Anyone marked do not call
-                    is left out. Nothing is called until you press Start.
+                    {{ followCount }}
+                    {{ followCount === 1 ? 'person' : 'people' }} ·
+                    {{ filterNames[followForm.result] ?? 'Everyone' }}. Anyone
+                    marked do not call is left out. Nothing is called until you
+                    press Start.
                 </p>
             </form>
             <template #footer>

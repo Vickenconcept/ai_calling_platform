@@ -7,6 +7,8 @@ use App\Calling\Campaigns\CampaignCreator;
 use App\Calling\Campaigns\CampaignHold;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Enums\CallOutcome;
+use App\Calling\Mobile\CampaignForms;
+use App\Calling\Mobile\Spending;
 use App\Calling\Numbers\CallingNumbers;
 use App\Calling\Support\BackgroundWork;
 use App\Calling\Support\CsvExport;
@@ -42,6 +44,7 @@ class CampaignController extends Controller
             'agents' => Agent::query()->where('status', 'published')->get(['id', 'name', 'use_case']),
             'numbers' => app(CallingNumbers::class)->choices($request->attributes->get('team')->id, $request->user()->isPlatformAdmin()),
             'defaults' => config('calling.defaults'),
+            'goals' => CampaignForms::goals(),
             'contactCount' => Contact::query()->count(),
             'contacts' => Contact::query()->latest('id')->limit(100)->get(['id', 'name']),
             'listCount' => ContactList::query()->count(),
@@ -60,8 +63,35 @@ class CampaignController extends Controller
         $left = $left ? ' ('.implode('; ', $left).')' : '';
 
         return back()->with('success', $made['added']
-            ? "Campaign created as a draft with {$made['added']} people{$left}. Start it when you are ready."
+            ? "Campaign created as a draft with {$made['added']} ".($made['added'] === 1 ? 'person' : 'people')."{$left}. Start it when you are ready."
             : "Campaign created as a draft with nobody in it{$left}. Add people to it, then start it.");
+    }
+
+    /** Finishes or corrects a draft. Once it has started, what people were called about stays as it was. */
+    public function update(StoreCampaignRequest $request, Campaign $campaign, CampaignCreator $creator)
+    {
+        if ($campaign->status !== 'draft') {
+            return back()->with('error', 'This campaign has started, so it cannot be changed.');
+        }
+        $creator->change($campaign, $request->validated());
+
+        return back()->with('success', 'Draft saved.');
+    }
+
+    /** What is worth knowing before pressing Start. */
+    public function estimate(Request $request, Campaign $campaign, Spending $spending): JsonResponse
+    {
+        $people = $campaign->campaignContacts()->where('status', 'pending')->count();
+
+        return response()->json(['people' => $people] + $this->cost($request, $spending, $people));
+    }
+
+    /** @return array{cost_cents: int, short_cents: int|null} */
+    private function cost(Request $request, Spending $spending, int $people): array
+    {
+        $estimate = $spending->estimate($request->attributes->get('team')->id, $people);
+
+        return ['cost_cents' => $estimate['cost'], 'short_cents' => $estimate['shortfall']];
     }
 
     /** One campaign in detail: every person, what happened with them, and what happens next. */
@@ -79,7 +109,7 @@ class CampaignController extends Controller
         $sum = fn (array $statuses, ?bool $tried = null) => (int) $counts->filter(fn ($r) => in_array($r->status, $statuses, true) && ($tried === null || (bool) $r->tried === $tried))->sum('n');
 
         return Inertia::render('calling/CampaignDetail', [
-            'campaign' => $campaign->only(['id', 'name', 'status', 'calling_hours_start', 'calling_hours_end', 'timezone', 'max_attempts', 'retry_interval_minutes']) + ['agent' => $campaign->agent?->name],
+            'campaign' => $campaign->only(['id', 'name', 'status', 'calling_hours_start', 'calling_hours_end', 'timezone', 'max_attempts', 'retry_interval_minutes', 'brief']) + ['agent' => $campaign->agent?->name],
             'hold' => $hold->for($campaign),
             'stalled' => $this->stalled($request),
             'summary' => [
@@ -150,12 +180,12 @@ class CampaignController extends Controller
         return $request->user()->isPlatformAdmin() ? ['stopped' => $work['stopped'], 'command' => $work['command']] : ['stopped' => null, 'command' => null];
     }
 
-    /** A new draft campaign for some of this campaign's people (for example everyone who asked for a callback), keeping this one as the record. */
+    /** A new draft campaign for everyone in this campaign, or only some (for example those who asked for a callback), keeping this one as the record. */
     public function followUp(Request $request, Campaign $campaign, CampaignCreator $creator)
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'result' => ['required', 'string']]);
-        $result = $this->resultFilter($data['result']);
-        abort_unless($result, 422);
+        $data = $request->validate(['name' => ['required', 'string', 'max:191'], 'result' => ['nullable', 'string']]);
+        $result = $this->resultFilter($data['result'] ?? null);
+        abort_if(filled($data['result'] ?? null) && ! $result, 422);
 
         $ids = $this->peopleWhere($campaign, $result)->pluck('contact_id')->map(fn ($id) => (int) $id)->all();
         if (! $ids) {
@@ -165,6 +195,7 @@ class CampaignController extends Controller
         $made = $creator->create($request->attributes->get('team')->id, [
             'name' => $data['name'],
             'agent_id' => $campaign->agent_id,
+            'brief' => $campaign->brief,
             'phone_number_id' => $campaign->phone_number_id,
             'timezone' => $campaign->timezone,
             'calling_hours_start' => substr((string) $campaign->calling_hours_start, 0, 5),
@@ -173,7 +204,7 @@ class CampaignController extends Controller
             'contact_ids' => $ids,
         ]);
 
-        return to_route('calling.campaigns.show', $made['campaign'])->with('success', "Draft ready with {$made['added']} people".($made['skipped'] ? " ({$made['skipped']} left out: do not call or opted out)" : '').'. Check it, then press Start.');
+        return to_route('calling.campaigns.show', $made['campaign'])->with('success', "Draft ready with {$made['added']} ".($made['added'] === 1 ? 'person' : 'people').($made['skipped'] ? " ({$made['skipped']} left out: do not call or opted out)" : '').'. Check it, then press Start.');
     }
 
     /** Keeps the chosen people as a contact list, so they can be picked again for any campaign. */
@@ -254,7 +285,7 @@ class CampaignController extends Controller
     }
 
     /** How many people the chosen lists and contacts would call, and how many are left out. */
-    public function audience(Request $request, CampaignAudience $audience): JsonResponse
+    public function audience(Request $request, CampaignAudience $audience, Spending $spending): JsonResponse
     {
         $data = $request->validate([
             'contact_list_ids' => ['sometimes', 'array', 'max:100'], 'contact_list_ids.*' => ['integer'],
@@ -263,7 +294,7 @@ class CampaignController extends Controller
         ]);
         $people = $audience->resolve(array_map('intval', $data['contact_list_ids'] ?? []), array_map('intval', $data['contact_ids'] ?? []), false, (bool) ($data['skip_other_campaigns'] ?? false));
 
-        return response()->json(['will_call' => count($people['ids']), 'skipped' => $people['skipped'], 'elsewhere' => $people['elsewhere']]);
+        return response()->json(['will_call' => count($people['ids']), 'skipped' => $people['skipped'], 'elsewhere' => $people['elsewhere']] + $this->cost($request, $spending, count($people['ids'])));
     }
 
     public function addContacts(Request $request, Campaign $campaign)
@@ -274,16 +305,22 @@ class CampaignController extends Controller
         return back()->with('success', count($ids).' contacts added.');
     }
 
-    public function start(Campaign $campaign)
+    public function start(Request $request, Campaign $campaign)
     {
         if (! $campaign->campaignContacts()->exists()) {
             return back()->with('error', 'Add contacts before starting.');
         }
         // A draft from the phone app is kept with a stand-in agent until someone chooses.
         if ($campaign->setup && ! ($campaign->setup['agentId'] ?? null)) {
-            return back()->with('error', 'Choose who will make the calls first. This campaign was left unfinished in the phone app.');
+            return back()->with('error', 'Choose who will make the calls first: press Edit on this campaign.');
         }
-        $campaign->update(['status' => 'running']);
+        $starting = ['status' => 'running'];
+        if ($campaign->status === 'draft') {
+            // Kept with the campaign: who said these people agreed, and when.
+            $request->validate(['agreed' => ['required', 'accepted']], ['agreed.*' => 'Confirm that everyone in this campaign agreed to be called.']);
+            $starting += ['consent_confirmed_by' => $request->user()->id, 'consent_confirmed_at' => now()];
+        }
+        $campaign->update($starting);
 
         return back()->with('success', 'Campaign running. Calls follow your calling hours and limits.');
     }

@@ -6,6 +6,7 @@ use App\Calling\Billing\Credits;
 use App\Calling\Billing\Plans;
 use App\Calling\Billing\Trial;
 use App\Calling\Numbers\OwnNumberAccess;
+use App\Models\AppNotification;
 use App\Models\CallingSetting;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -52,6 +53,8 @@ class HandleInertiaRequests extends Middleware
             ],
             // What is left to call with, shown at the top of every page.
             'credit' => fn () => $user?->currentTeam ? $this->credit($user->currentTeam->id) : null,
+            // Unread lines behind the bell. The lines themselves are read when it is opened.
+            'alerts' => fn () => $user?->currentTeam ? AppNotification::withoutGlobalScopes()->where('team_id', $user->currentTeam->id)->where('user_id', $user->id)->whereNull('read_at')->count() : 0,
             'impersonating' => fn () => $request->hasSession() && $request->session()->has('impersonator_id'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'currentTeam' => fn () => $user?->currentTeam ? $user->toUserTeam($user->currentTeam) : null,

@@ -98,6 +98,15 @@ class ContactController extends Controller
         return back()->with('success', 'Added to the do-not-call list.');
     }
 
+    /** They agreed again after being blocked. The block and this agreement both stay on record. */
+    public function allow(Request $request, Contact $contact)
+    {
+        $request->validate(['agreed' => ['required', 'accepted']]);
+        $contact->allowCalls('dashboard', "Confirmed on the website by {$request->user()->name} ({$request->user()->email})");
+
+        return back()->with('success', 'They can be called again.');
+    }
+
     public function consent(Request $request, Contact $contact)
     {
         $data = $request->validate(['status' => ['required', 'in:granted,revoked'], 'source' => ['nullable', 'string', 'max:120'], 'evidence' => ['nullable', 'string', 'max:1000']]);

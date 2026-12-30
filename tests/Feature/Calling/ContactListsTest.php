@@ -142,7 +142,7 @@ class ContactListsTest extends TestCase
         $list->attachContacts([$one->id, $two->id]);
 
         $this->actingAs($user)->postJson("/{$team->slug}/calling/campaigns/audience", ['contact_list_ids' => [$list->id], 'contact_ids' => [$single->id, $one->id]])
-            ->assertOk()->assertExactJson(['will_call' => 2, 'skipped' => 1, 'elsewhere' => 0]);
+            ->assertOk()->assertJson(['will_call' => 2, 'skipped' => 1, 'elsewhere' => 0]);
     }
 
     public function test_the_audience_counts_a_person_in_two_lists_once(): void

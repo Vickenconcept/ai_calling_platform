@@ -20,13 +20,18 @@ const props = defineProps<{
     campaign: { id: number; name: string } | null;
     filters: {
         campaign: number | null;
-        show: 'callbacks' | 'missed' | 'incoming' | null;
+        show: 'waiting' | 'callbacks' | 'missed' | 'incoming' | null;
         result: string | null;
         days: number | null;
         q: string | null;
     };
     results: { value: string; label: string }[];
-    counts: { incoming: number; callbacks: number; missed: number };
+    counts: {
+        waiting: number;
+        incoming: number;
+        callbacks: number;
+        missed: number;
+    };
 }>();
 const { callTabs } = useCallingNav();
 const { teamUrl } = useTeamUrl();
@@ -76,6 +81,7 @@ const kinds = computed(
     () =>
         [
             { key: null, label: 'All' },
+            { key: 'waiting', label: `Needs you · ${props.counts.waiting}` },
             { key: 'incoming', label: `Incoming · ${props.counts.incoming}` },
             {
                 key: 'callbacks',
@@ -84,6 +90,12 @@ const kinds = computed(
             { key: 'missed', label: `Missed · ${props.counts.missed}` },
         ] as const,
 );
+/** Asked for a person, and nobody on the team has dealt with it. */
+const waiting = (c: CallRow) =>
+    !c.is_test &&
+    !c.handled_at &&
+    (c.urgent || c.outcome === 'callback_requested') &&
+    Date.now() - Date.parse(c.created_at) < 30 * 24 * 60 * 60 * 1000;
 const kindOf = (c: CallRow) =>
     c.direction === 'inbound' && c.outcome === 'no_answer'
         ? { badge: 'failed', label: 'Missed call' }
@@ -190,7 +202,12 @@ const kindOf = (c: CallRow) =>
             >
         </div>
         <EmptyState
-            v-if="!calls.data.length && (narrowed || filters.show)"
+            v-if="!calls.data.length && filters.show === 'waiting' && !narrowed"
+            title="Nobody is waiting"
+            description="When a caller asks for a person or something is urgent, it shows here until someone on your team handles it."
+        />
+        <EmptyState
+            v-else-if="!calls.data.length && (narrowed || filters.show)"
             title="No calls match"
             description="Change or clear the filters to see more."
         />
@@ -222,6 +239,17 @@ const kindOf = (c: CallRow) =>
                                     v-if="c.is_test"
                                     class="ml-1 text-xs text-muted-foreground"
                                     >(test)</span
+                                ><span
+                                    v-if="waiting(c)"
+                                    class="ml-2 rounded-full px-2 py-0.5 text-xs"
+                                    :class="
+                                        c.urgent
+                                            ? 'bg-rose-600 text-white'
+                                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                                    "
+                                    >{{
+                                        c.urgent ? 'Urgent' : 'Needs you'
+                                    }}</span
                                 ></span
                             >
                             <span

@@ -63,6 +63,16 @@ const props = defineProps<{
         test: boolean;
         at: string | null;
     }[];
+    waiting: {
+        count: number;
+        calls: {
+            id: number;
+            name: string;
+            why: string;
+            urgent: boolean;
+            at: string | null;
+        }[];
+    };
     balanceCents: number;
     onSharedLine: boolean;
 }>();
@@ -399,6 +409,49 @@ const when = (iso: string | null) =>
                     </Link>
                 </li>
             </ol>
+        </section>
+
+        <section
+            v-if="waiting.count"
+            aria-label="Waiting for a person"
+            class="animate-rise surface p-4 sm:p-5"
+        >
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="font-semibold">
+                    {{ waiting.count }}
+                    {{ waiting.count === 1 ? 'person needs' : 'people need' }}
+                    you
+                </h2>
+                <Link
+                    :href="teamUrl('/calling/calls?show=waiting')"
+                    class="text-sm text-primary hover:underline"
+                    >See all</Link
+                >
+            </div>
+            <ul class="mt-2 divide-y">
+                <li v-for="w in waiting.calls" :key="w.id">
+                    <Link
+                        :href="teamUrl(`/calling/calls/${w.id}`)"
+                        class="flex items-center gap-3 py-2.5 hover:text-primary"
+                    >
+                        <span class="min-w-0 flex-1">
+                            <span class="font-medium">{{ w.name }}</span>
+                            <span
+                                v-if="w.urgent"
+                                class="ml-2 rounded-full bg-rose-600 px-2 py-0.5 text-xs text-white"
+                                >Urgent</span
+                            >
+                            <span
+                                class="block truncate text-sm text-muted-foreground"
+                                >{{ w.why }}</span
+                            >
+                        </span>
+                        <ArrowRight
+                            class="size-4 shrink-0 text-muted-foreground"
+                        />
+                    </Link>
+                </li>
+            </ul>
         </section>
 
         <section>

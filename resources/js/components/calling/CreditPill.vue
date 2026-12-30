@@ -54,7 +54,7 @@ const tone = computed(
     <Link
         v-if="credit"
         :href="teamUrl('/calling/billing')"
-        class="flex h-9 items-center gap-2 rounded-md border bg-card pr-3 pl-1.5 text-sm transition-colors hover:bg-accent"
+        class="flex h-9 items-center gap-2 rounded-md border bg-card pr-3 pl-1.5 text-sm whitespace-nowrap transition-colors hover:bg-accent"
         :aria-label="`Call credit: ${money}, ${detail}. Open billing.`"
         :title="credit.trial_used ?? undefined"
     >
@@ -64,10 +64,10 @@ const tone = computed(
                 class="size-3.5"
         /></span>
         <span class="font-semibold tabular-nums">{{ money }}</span>
-        <span class="hidden text-muted-foreground lg:inline">{{ detail }}</span>
+        <span class="hidden text-muted-foreground xl:inline">{{ detail }}</span>
         <span
             v-if="credit.trial_ended"
-            class="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+            class="hidden rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 sm:inline dark:text-amber-300"
             >{{ credit.needs_plan ? 'Choose a plan' : 'Add credit' }}</span
         >
     </Link>

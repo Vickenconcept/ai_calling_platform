@@ -30,6 +30,12 @@ class CampaignForms
 
     public function __construct(private readonly CampaignLimits $limits) {}
 
+    /** @return list<array{id: string, label: string, brief: string}> what a campaign can be for, each with words to start from */
+    public static function goals(): array
+    {
+        return array_map(fn (string $id, array $goal) => ['id' => $id, 'label' => $goal[0], 'brief' => $goal[1]], array_keys(self::GOALS), self::GOALS);
+    }
+
     /** @return array<string, mixed> */
     public function options(int $teamId): array
     {
@@ -38,7 +44,7 @@ class CampaignForms
         $apart = $minutes % 60 ? "{$minutes} minutes" : ($minutes === 60 ? '1 hour' : intdiv($minutes, 60).' hours');
 
         return [
-            'goals' => array_map(fn (string $id, array $goal) => ['id' => $id, 'label' => $goal[0], 'brief' => $goal[1]], array_keys(self::GOALS), self::GOALS),
+            'goals' => self::goals(),
             'agents' => Agent::query()->where('status', 'published')->orderBy('id')->get()
                 ->map(fn (Agent $a) => ['id' => (string) $a->id, 'name' => $a->name, 'note' => ucfirst((string) $a->personality)])->all(),
             'hours' => array_map(fn (string $id, string $label) => ['id' => $id, 'label' => $label, 'start' => self::minutes(substr($id, 0, 5)), 'end' => self::minutes(substr($id, 6))], array_keys(self::HOURS), self::HOURS),

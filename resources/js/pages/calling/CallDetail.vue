@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import { Check, UserRound } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import TranscriptChat from '@/components/calling/TranscriptChat.vue';
+import { Button } from '@/components/ui/button';
+import { useTeamUrl } from '@/composables/useTeamUrl';
 import type { CallRow } from '@/types';
 
 defineOptions({
@@ -40,7 +43,22 @@ const props = defineProps<{
         at: string;
         note: string | null;
     }[];
+    /** Asked for a person and nobody has dealt with it yet. */
+    waiting: boolean;
+    handled: { at: string; by: string | null } | null;
 }>();
+const { teamUrl } = useTeamUrl();
+const saving = ref(false);
+const mark = (handled: boolean) =>
+    router.put(
+        teamUrl(`/calling/calls/${props.call.id}/handled`),
+        { handled },
+        {
+            preserveScroll: true,
+            onStart: () => (saving.value = true),
+            onFinish: () => (saving.value = false),
+        },
+    );
 
 const person = computed(() => props.call.contact?.name ?? 'Caller');
 const length = computed(() => {
@@ -111,6 +129,45 @@ const kinds = {
         >
             <StatusBadge :status="call.outcome ?? call.status" />
         </PageHeader>
+        <div
+            v-if="waiting || handled"
+            class="flex animate-rise flex-wrap items-center gap-3 rounded-2xl border px-4 py-3 text-sm"
+            :class="waiting && 'border-amber-500/40 bg-amber-500/10'"
+        >
+            <component
+                :is="waiting ? UserRound : Check"
+                class="size-4 shrink-0"
+            />
+            <p class="min-w-0 flex-1">
+                <template v-if="waiting"
+                    ><span class="font-semibold">Needs a person.</span>
+                    {{
+                        call.urgent
+                            ? 'This looks urgent. Call them back today.'
+                            : 'They asked to be called back.'
+                    }}</template
+                >
+                <template v-else-if="handled"
+                    >Handled{{ handled.by ? ` by ${handled.by}` : '' }},
+                    {{
+                        new Date(handled.at).toLocaleString('en', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                        })
+                    }}</template
+                >
+            </p>
+            <Button
+                size="sm"
+                class="rounded-full"
+                :variant="waiting ? 'default' : 'outline'"
+                :disabled="saving"
+                @click="mark(waiting)"
+                >{{ waiting ? 'Mark handled' : 'Reopen' }}</Button
+            >
+        </div>
         <div class="grid items-start gap-6 lg:grid-cols-3">
             <div class="space-y-6">
                 <div class="animate-rise surface p-5" style="--i: 1">

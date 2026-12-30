@@ -67,7 +67,7 @@ const save = () => {
     <AppModal
         v-model:open="open"
         title="Opening hours"
-        description="When your team can book appointments in the phone app."
+        description="When your team can book appointments, here or in the phone app."
     >
         <form
             id="booking-hours"

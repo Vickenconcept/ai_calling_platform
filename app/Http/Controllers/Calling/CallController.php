@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Call;
 use App\Models\Campaign;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,12 +36,14 @@ class CallController extends Controller
             'filters' => $filters,
             'results' => [...array_map(fn (CallOutcome $o) => ['value' => $o->value, 'label' => $o->label()], CallOutcome::cases()), ['value' => 'none', 'label' => 'No result']],
             'counts' => [
+                'waiting' => Call::query()->waitingForPerson()->count(),
                 'incoming' => $finished()->where('direction', 'inbound')->count(),
                 'callbacks' => $finished()->where('direction', 'inbound')->whereNotNull('callback_of_call_id')->count(),
                 'missed' => $finished()->where('direction', 'inbound')->where('outcome', 'no_answer')->count(),
             ],
-            'calls' => $this->matching($filters)->with(['contact:id,name', 'campaign:id,name'])->latest()
-                ->paginate(25, ['id', 'campaign_id', 'contact_id', 'to_number', 'status', 'outcome', 'duration_seconds', 'summary', 'is_test', 'direction', 'callback_of_call_id', 'created_at'])->withQueryString(),
+            'calls' => $this->matching($filters)->with(['contact:id,name', 'campaign:id,name'])
+                ->when($filters['show'] === 'waiting', fn ($q) => $q->orderByDesc('urgent'))->latest()
+                ->paginate(25, ['id', 'campaign_id', 'contact_id', 'to_number', 'status', 'outcome', 'duration_seconds', 'summary', 'is_test', 'direction', 'callback_of_call_id', 'urgent', 'handled_at', 'created_at'])->withQueryString(),
         ]);
     }
 
@@ -76,7 +79,7 @@ class CallController extends Controller
 
         return [
             'campaign' => (int) $text('campaign') ?: null,
-            'show' => in_array($text('show'), ['callbacks', 'missed', 'incoming'], true) ? $text('show') : null,
+            'show' => in_array($text('show'), ['waiting', 'callbacks', 'missed', 'incoming'], true) ? $text('show') : null,
             'result' => $text('result') === 'none' || CallOutcome::tryFrom($text('result')) ? $text('result') : null,
             'days' => in_array((int) $text('days'), [1, 7, 30, 90], true) ? (int) $text('days') : null,
             'q' => mb_substr($text('q'), 0, 80) ?: null,
@@ -93,7 +96,8 @@ class CallController extends Controller
 
         return Call::query()->whereNotIn('status', CallStatus::active())
             ->when($campaign, fn ($q) => $q->where('campaign_id', $campaign))
-            ->when($show, fn ($q) => $q->where('direction', 'inbound')->when($show === 'callbacks', fn ($w) => $w->whereNotNull('callback_of_call_id'))->when($show === 'missed', fn ($w) => $w->where('outcome', 'no_answer')))
+            ->when($show === 'waiting', fn ($q) => $q->waitingForPerson())
+            ->when($show && $show !== 'waiting', fn ($q) => $q->where('direction', 'inbound')->when($show === 'callbacks', fn ($w) => $w->whereNotNull('callback_of_call_id'))->when($show === 'missed', fn ($w) => $w->where('outcome', 'no_answer')))
             ->when($result, fn ($q) => $result === 'none' ? $q->whereNull('outcome') : $q->where('outcome', $result))
             ->when($days, fn ($q) => $q->where('created_at', '>=', now()->subDays($days)))
             ->when($search, fn ($q) => $q->where(fn ($w) => $w->where('to_number', 'like', "%{$search}%")->orWhereHas('contact', fn ($c) => $c->where('name', 'like', "%{$search}%"))));
@@ -104,6 +108,19 @@ class CallController extends Controller
         return Inertia::render('calling/CallDetail', [
             'call' => $call->load(['contact:id,name,company', 'campaign:id,name', 'agent:id,name,use_case', 'insights:id,call_id,kind,topic,detail,quote,severity'])->makeHidden('from_number'),
             'timeline' => CallTimeline::for($call, $request->user()->isPlatformAdmin()),
+            'waiting' => Call::query()->whereKey($call->id)->waitingForPerson()->exists(),
+            'handled' => $call->handled_at ? ['at' => $call->handled_at->toIso8601String(), 'by' => $call->handler()->value('name')] : null,
         ]);
+    }
+
+    /** Someone on the team has dealt with what the caller needed, or puts it back for the team. */
+    public function handled(Request $request, Call $call): RedirectResponse
+    {
+        $handled = (bool) $request->validate(['handled' => ['required', 'boolean']])['handled'];
+        $call->forceFill($handled
+            ? ['handled_at' => $call->handled_at ?? now(), 'handled_by' => $call->handled_by ?? $request->user()->id]
+            : ['handled_at' => null, 'handled_by' => null])->save();
+
+        return back()->with('success', $handled ? 'Marked as handled for your whole team.' : 'Back on the list of people waiting.');
     }
 }

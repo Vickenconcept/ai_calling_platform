@@ -69,6 +69,8 @@ export type CallRow = {
     is_test: boolean;
     direction?: 'inbound' | 'outbound';
     callback_of_call_id?: number | null;
+    urgent?: boolean;
+    handled_at?: string | null;
     created_at: string;
     started_at?: string | null;
     contact?: { name: string | null } | null;

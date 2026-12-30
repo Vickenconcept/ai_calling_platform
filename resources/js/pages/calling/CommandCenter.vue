@@ -71,6 +71,13 @@ const props = defineProps<{
     reading: boolean;
     chat: Chat;
     agents: { id: number; name: string }[];
+    /** Best first: how many answered calls went well, over the last 7 days. */
+    agentResults: {
+        id: string;
+        name: string;
+        successRate: number;
+        calls: number;
+    }[];
     weeklyReports: {
         id: number;
         week_start: string;
@@ -445,6 +452,36 @@ const trend = (i: Issue) => `${i.week} this week, ${i.before} the week before`;
                         No compliments yet.
                     </p>
                 </div>
+            </section>
+
+            <section v-if="agentResults.length" class="surface p-5">
+                <h2 class="font-semibold">Results by agent, last 7 days</h2>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    Answered calls that ended in interest, a booking or a
+                    request to be called back.
+                </p>
+                <ul class="mt-4 grid gap-4 sm:grid-cols-2">
+                    <li v-for="a in agentResults" :key="a.id">
+                        <div class="flex justify-between gap-3 text-sm">
+                            <span class="truncate font-medium">{{
+                                a.name
+                            }}</span>
+                            <span class="shrink-0 text-muted-foreground"
+                                >{{ a.successRate }}% ·
+                                {{ a.calls.toLocaleString('en') }}
+                                {{ a.calls === 1 ? 'call' : 'calls' }}</span
+                            >
+                        </div>
+                        <div
+                            class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                        >
+                            <div
+                                class="h-full rounded-full bg-primary"
+                                :style="{ width: `${a.successRate}%` }"
+                            />
+                        </div>
+                    </li>
+                </ul>
             </section>
 
             <section v-if="report.issues.length" class="grid gap-4">

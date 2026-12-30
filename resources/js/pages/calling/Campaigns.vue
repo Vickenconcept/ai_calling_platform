@@ -3,6 +3,7 @@ import { Head, Link, router, useForm, useHttp } from '@inertiajs/vue3';
 import {
     Bot,
     Pause,
+    Pencil,
     Phone,
     PhoneCall,
     Play,
@@ -18,6 +19,7 @@ import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
 import SimplePager from '@/components/calling/SimplePager.vue';
+import StartCampaignModal from '@/components/calling/StartCampaignModal.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import TestCallModal from '@/components/calling/TestCallModal.vue';
 import TimeSelect from '@/components/calling/TimeSelect.vue';
@@ -45,7 +47,11 @@ type Row = {
     calling_hours_end: string;
     timezone: string;
     agent_id: number;
-    phone_number_id: number;
+    phone_number_id: number | null;
+    brief: string | null;
+    calling_days: number[];
+    /** Only on a draft from the phone app; its agent is a stand-in until one is chosen. */
+    setup: { agentId?: string | null } | null;
 };
 const props = defineProps<{
     campaigns: Row[];
@@ -58,6 +64,7 @@ const props = defineProps<{
         shared: boolean;
     }[];
     defaults: Record<string, string | number | number[]>;
+    goals: { id: string; label: string; brief: string }[];
     contactCount: number;
     contacts: { id: number; name: string | null }[];
     listCount: number;
@@ -73,6 +80,7 @@ const { info } = useRegion();
 const form = useForm({
     name: '',
     agent_id: '',
+    brief: '',
     phone_number_id: 'auto',
     timezone: info.value?.tz ?? String(d.timezone),
     calling_hours_start: String(d.calling_hours_start),
@@ -161,7 +169,14 @@ const goListPage = (n: number) => {
 };
 
 /** Who would be called, worked out by the server so it matches what is saved. */
-type Audience = { will_call: number; skipped: number; elsewhere: number };
+type Audience = {
+    will_call: number;
+    skipped: number;
+    elsewhere: number;
+    cost_cents: number;
+    short_cents: number | null;
+};
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const audience = ref<Audience | null>(null);
 const asking = useHttp({
     contact_list_ids: [] as number[],
@@ -239,30 +254,73 @@ const test = (c?: Row) => {
         null;
 };
 
+/** The draft being changed, or null while making a new one. */
+const editing = ref<Row | null>(null);
 const startNew = () => {
+    if (editing.value) {
+        editing.value = null;
+        form.reset();
+        pickedLists.value = [];
+    }
+
+    form.clearErrors();
     step.value = 0;
     open.value = true;
 };
-const create = () =>
+const edit = (c: Row) => {
+    editing.value = c;
+    form.reset();
+    form.clearErrors();
+    pickedLists.value = [];
+    form.name = c.name;
+    form.agent_id =
+        (c.setup && !c.setup.agentId) ||
+        !props.agents.some((a) => a.id === c.agent_id)
+            ? ''
+            : String(c.agent_id);
+    form.brief = c.brief ?? '';
+    form.phone_number_id = c.phone_number_id
+        ? String(c.phone_number_id)
+        : 'auto';
+    form.timezone = c.timezone;
+    form.calling_hours_start = c.calling_hours_start.slice(0, 5);
+    form.calling_hours_end = c.calling_hours_end.slice(0, 5);
+    form.calling_days = [...c.calling_days];
+    step.value = 0;
+    open.value = true;
+};
+const save = () =>
     form
         .transform((data) => ({
             ...data,
             phone_number_id:
                 data.phone_number_id === 'auto' ? null : data.phone_number_id,
         }))
-        .post(teamUrl('/calling/campaigns'), {
-            preserveScroll: true,
-            onSuccess: () => {
-                open.value = false;
-                form.reset(
-                    'name',
-                    'contact_list_ids',
-                    'contact_ids',
-                    'skip_other_campaigns',
-                );
-                audience.value = null;
+        .submit(
+            editing.value ? 'put' : 'post',
+            teamUrl(
+                `/calling/campaigns${editing.value ? `/${editing.value.id}` : ''}`,
+            ),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    open.value = false;
+                    form.reset(
+                        'name',
+                        'brief',
+                        'contact_list_ids',
+                        'contact_ids',
+                        'skip_other_campaigns',
+                    );
+                    pickedLists.value = [];
+                    audience.value = null;
+                },
             },
-        });
+        );
+const starting = ref<Row | null>(null);
+// A draft is checked first; one that was only paused carries on.
+const start = (c: Row) =>
+    c.status === 'draft' ? (starting.value = c) : act(c, 'start');
 const act = (c: Row, action: 'start' | 'pause') =>
     router.post(
         teamUrl(`/calling/campaigns/${c.id}/${action}`),
@@ -461,7 +519,7 @@ const share = (c: Row, count: number) =>
                         "
                         size="sm"
                         class="rounded-full"
-                        @click="act(c, 'start')"
+                        @click="start(c)"
                         ><Play />Start</Button
                     >
                     <Button
@@ -473,6 +531,15 @@ const share = (c: Row, count: number) =>
                         ><Pause />Pause</Button
                     >
                     <Button
+                        v-if="c.status === 'draft'"
+                        size="sm"
+                        variant="ghost"
+                        class="rounded-full"
+                        @click="edit(c)"
+                        ><Pencil />Edit</Button
+                    >
+                    <Button
+                        v-else
                         as-child
                         size="sm"
                         variant="ghost"
@@ -509,9 +576,16 @@ const share = (c: Row, count: number) =>
             @close="testing = null"
         />
 
+        <StartCampaignModal
+            v-if="starting"
+            :open="true"
+            :campaign="starting"
+            @update:open="starting = null"
+        />
+
         <AppModal
             v-model:open="open"
-            title="New campaign"
+            :title="editing ? 'Edit draft' : 'New campaign'"
             description="It is saved as a draft. Nothing is called until you press Start."
             wide
         >
@@ -566,7 +640,41 @@ const share = (c: Row, count: number) =>
                         placeholder="Automatic"
                     />
                 </div>
-                <div v-else-if="!numbers.length" class="grid gap-2">
+                <div class="grid gap-2 sm:col-span-2">
+                    <Label for="campaign-brief"
+                        >What are these calls for?
+                        <span class="font-normal text-muted-foreground"
+                            >(optional)</span
+                        ></Label
+                    >
+                    <div class="flex flex-wrap gap-1.5">
+                        <Button
+                            v-for="g in goals"
+                            :key="g.id"
+                            type="button"
+                            size="sm"
+                            class="rounded-full"
+                            :variant="
+                                form.brief === g.brief ? 'default' : 'outline'
+                            "
+                            :aria-pressed="form.brief === g.brief"
+                            @click="
+                                form.brief =
+                                    form.brief === g.brief ? '' : g.brief
+                            "
+                            >{{ g.label }}</Button
+                        >
+                    </div>
+                    <textarea
+                        id="campaign-brief"
+                        v-model="form.brief"
+                        rows="3"
+                        maxlength="1000"
+                        class="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        placeholder="Pick one above to start from, or say it in your own words. Your agent is told this on every call."
+                    />
+                </div>
+                <div v-if="!numbers.length" class="grid gap-2">
                     <p class="text-sm text-muted-foreground">
                         Calling is not switched on yet. Please check back soon.
                     </p>
@@ -574,7 +682,11 @@ const share = (c: Row, count: number) =>
             </div>
             <div v-else-if="step === 1" class="grid animate-rise gap-4">
                 <div class="grid gap-2">
-                    <Label>Who should it call?</Label>
+                    <Label>{{
+                        editing?.total
+                            ? `${editing.total} already in it. Add more?`
+                            : 'Who should it call?'
+                    }}</Label>
                     <p class="text-sm text-muted-foreground">
                         Choose one or more lists. Nobody is called unless you
                         pick them here or add them later.
@@ -712,11 +824,16 @@ const share = (c: Row, count: number) =>
                             · {{ audience.elsewhere }} left out (in another
                             campaign)</template
                         >.
+                        <template v-if="audience.cost_cents"
+                            >About {{ money(audience.cost_cents) }} of call
+                            credit.</template
+                        >
                     </template>
-                    <template v-else
-                        >Nobody picked yet. You can still make the campaign and
-                        add people later.</template
-                    >
+                    <template v-else>{{
+                        editing
+                            ? 'Nobody new picked. Those already in it stay.'
+                            : 'Nobody picked yet. You can still save the draft and add people later with Edit.'
+                    }}</template>
                 </p>
             </div>
             <div v-else class="grid animate-rise gap-4 sm:grid-cols-2">
@@ -775,8 +892,8 @@ const share = (c: Row, count: number) =>
                     v-else
                     class="rounded-full"
                     :disabled="form.processing || !basicsReady"
-                    @click="create"
-                    >Create campaign</Button
+                    @click="save"
+                    >{{ editing ? 'Save draft' : 'Create campaign' }}</Button
                 >
             </template>
         </AppModal>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { Ban, ShieldCheck, Trash2 } from '@lucide/vue';
+import { Ban, PhoneCall, ShieldCheck, Trash2 } from '@lucide/vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,15 @@ const dnc = (c: Contact) =>
     router.post(
         teamUrl(`/calling/contacts/${c.id}/do-not-call`),
         {},
+        { preserveScroll: true },
+    );
+const allow = (c: Contact) =>
+    confirm(
+        `Has ${c.name ?? c.phone_e164} agreed to be called again? Your name is kept as the person who confirmed it.`,
+    ) &&
+    router.post(
+        teamUrl(`/calling/contacts/${c.id}/allow`),
+        { agreed: true },
         { preserveScroll: true },
     );
 const remove = (c: Contact) =>
@@ -105,6 +114,14 @@ const consent = (c: Contact) =>
                 class="rounded-full text-muted-foreground"
                 @click="dnc(contact)"
                 ><Ban />Do not call</Button
+            >
+            <Button
+                v-else
+                size="sm"
+                variant="ghost"
+                class="rounded-full text-muted-foreground"
+                @click="allow(contact)"
+                ><PhoneCall />Allow calls</Button
             >
             <Button
                 size="icon-sm"

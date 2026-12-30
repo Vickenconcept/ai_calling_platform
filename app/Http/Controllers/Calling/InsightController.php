@@ -9,6 +9,7 @@ use App\Calling\Insights\CallAnalysis;
 use App\Calling\Insights\InsightChat;
 use App\Calling\Insights\InsightReport;
 use App\Calling\Insights\IssueAdvice;
+use App\Calling\Mobile\Figures;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\CallInsight;
@@ -24,7 +25,7 @@ use Throwable;
 
 class InsightController extends Controller
 {
-    public function index(Request $request, InsightReport $report, CallAnalysis $analysis, InsightChat $chat): Response
+    public function index(Request $request, InsightReport $report, CallAnalysis $analysis, InsightChat $chat, Figures $figures): Response
     {
         $teamId = $request->attributes->get('team')->id;
         $withTests = $request->boolean('tests');
@@ -33,6 +34,7 @@ class InsightController extends Controller
             'report' => $report->build($teamId, $withTests),
             'withTests' => $withTests,
             'reading' => $analysis->switchedOn($teamId),
+            'agentResults' => $figures->period($teamId, 'week')['agents'],
             'agents' => Agent::query()->orderByDesc('status')->latest('id')->get(['id', 'name']),
             'weeklyReports' => WeeklyReport::query()->latest('week_start')->limit(8)->get(['id', 'week_start', 'data']),
             'chat' => [

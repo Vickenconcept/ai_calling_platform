@@ -29,6 +29,8 @@ declare module '@inertiajs/core' {
                 needs_plan: boolean;
                 state: 'platform' | 'trial' | 'good' | 'low' | 'empty';
             } | null;
+            /** Unread lines behind the bell. */
+            alerts: number;
             impersonating: boolean;
             sidebarOpen: boolean;
             currentTeam: Team | null;

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Calling\AgentController;
+use App\Http\Controllers\Calling\AlertController;
 use App\Http\Controllers\Calling\ApiKeyController;
 use App\Http\Controllers\Calling\AppointmentController;
 use App\Http\Controllers\Calling\BillingController;
@@ -48,6 +49,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::post('contacts/import', [ContactController::class, 'import'])->name('contacts.import');
     Route::delete('contacts/{contact}', [ContactController::class, 'destroy'])->name('contacts.destroy');
     Route::post('contacts/{contact}/do-not-call', [ContactController::class, 'doNotCall'])->name('contacts.dnc');
+    Route::post('contacts/{contact}/allow', [ContactController::class, 'allow'])->name('contacts.allow');
     Route::post('contacts/{contact}/consent', [ContactController::class, 'consent'])->name('contacts.consent');
 
     Route::post('lists', [ContactListController::class, 'store'])->name('lists.store');
@@ -64,6 +66,8 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('campaigns/people', [CampaignController::class, 'people'])->name('campaigns.people');
     Route::get('campaigns/{campaign}/export', [CampaignController::class, 'export'])->middleware('throttle:20,1')->name('campaigns.export');
     Route::get('campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+    Route::put('campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
+    Route::get('campaigns/{campaign}/estimate', [CampaignController::class, 'estimate'])->name('campaigns.estimate');
     Route::post('campaigns/audience', [CampaignController::class, 'audience'])->name('campaigns.audience');
     Route::post('campaigns/{campaign}/save-list', [CampaignController::class, 'saveAsList'])->name('campaigns.save-list');
     Route::post('campaigns/{campaign}/follow-up', [CampaignController::class, 'followUp'])->name('campaigns.follow-up');
@@ -76,7 +80,14 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('calls/export', [CallController::class, 'export'])->middleware('throttle:20,1')->name('calls.export');
     Route::get('calls/{call}', [CallController::class, 'show'])->name('calls.show');
 
+    Route::put('calls/{call}/handled', [CallController::class, 'handled'])->name('calls.handled');
+
+    Route::get('alerts', [AlertController::class, 'index'])->name('alerts.index');
+    Route::put('alerts/read', [AlertController::class, 'read'])->name('alerts.read');
+
     Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+    Route::get('appointments/free', [AppointmentController::class, 'free'])->middleware('throttle:120,1')->name('appointments.free');
+    Route::post('appointments', [AppointmentController::class, 'store'])->middleware('throttle:60,1')->name('appointments.store');
     Route::put('appointments/hours', [AppointmentController::class, 'booking'])->name('appointments.hours');
     Route::put('appointments/{appointment}', [AppointmentController::class, 'update'])->middleware('throttle:60,1')->name('appointments.update');
 

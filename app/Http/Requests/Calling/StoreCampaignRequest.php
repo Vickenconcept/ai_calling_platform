@@ -16,6 +16,8 @@ class StoreCampaignRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:191'],
             'agent_id' => ['required', 'integer'],
+            // Why it is calling, told to the agent on every call.
+            'brief' => ['nullable', 'string', 'max:1000'],
             // Left out, each call picks a number by itself.
             'phone_number_id' => ['nullable', 'integer'],
             'timezone' => ['required', 'timezone'],

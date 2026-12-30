@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarDays, Check, Clock, Pencil, Phone, X } from '@lucide/vue';
+import {
+    CalendarDays,
+    Check,
+    Clock,
+    Pencil,
+    Phone,
+    Plus,
+    UserX,
+    X,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
+import BookAppointmentModal from '@/components/calling/BookAppointmentModal.vue';
+import type { Again } from '@/components/calling/BookAppointmentModal.vue';
 import BookingHoursModal from '@/components/calling/BookingHoursModal.vue';
 import type { Booking } from '@/components/calling/BookingHoursModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
@@ -21,6 +32,8 @@ type Appointment = {
     is_test: boolean;
     date: string;
     time: string | null;
+    length: number | null;
+    started: boolean;
     asked: string | null;
 };
 
@@ -35,6 +48,19 @@ const props = defineProps<{
     reading: boolean;
 }>();
 const hoursOpen = ref(false);
+const bookOpen = ref(false);
+const again = ref<Again | null>(null);
+const book = (a?: Appointment) => {
+    again.value = a
+        ? {
+              id: a.id,
+              name: a.name ?? a.phone ?? 'Name not given',
+              purpose: a.purpose,
+              length: a.length,
+          }
+        : null;
+    bookOpen.value = true;
+};
 const { teamUrl } = useTeamUrl();
 
 // Dates arrive as the workspace's own calendar days, so they are read as UTC and never shifted.
@@ -110,16 +136,26 @@ const save = () =>
     <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
         <PageHeader
             title="Appointments"
-            description="Days your agents agreed on calls. Check each against its call."
+            description="Days your agents agreed on calls, and any you book yourself."
         >
             <Button variant="outline" @click="hoursOpen = true"
                 ><Clock class="size-4" /> Opening hours</Button
+            >
+            <Button @click="book()"
+                ><Plus class="size-4" /> Book appointment</Button
             >
         </PageHeader>
         <BookingHoursModal
             v-if="hoursOpen"
             v-model:open="hoursOpen"
             :booking="booking"
+        />
+        <BookAppointmentModal
+            v-if="bookOpen"
+            v-model:open="bookOpen"
+            :booking="booking"
+            :today="today"
+            :again="again"
         />
         <p v-if="!reading" class="surface p-4 text-sm">
             Calls are not being read, so new appointments are not picked up. See
@@ -132,7 +168,7 @@ const save = () =>
         <EmptyState
             v-if="!upcoming.length"
             title="Nothing coming up"
-            description="When someone agrees a day on a call, it appears here."
+            description="When someone agrees a day on a call, it appears here. You can also book one yourself."
         />
 
         <section v-for="group in days" :key="group.date" class="grid gap-3">
@@ -149,7 +185,12 @@ const save = () =>
                     <span
                         class="w-24 shrink-0 text-sm font-bold tabular-nums"
                         :class="{ 'text-muted-foreground': !a.time }"
-                        >{{ clock(a.time) }}</span
+                        >{{ clock(a.time)
+                        }}<span
+                            v-if="a.length"
+                            class="block text-xs font-normal text-muted-foreground"
+                            >{{ a.length }} min</span
+                        ></span
                     >
                     <InitialsAvatar :name="a.name ?? a.phone ?? '?'" />
                     <div class="min-w-0 flex-1">
@@ -198,6 +239,14 @@ const save = () =>
                             variant="outline"
                             @click="mark(a, 'done')"
                             ><Check class="size-3.5" /> Done</Button
+                        >
+                        <Button
+                            v-if="a.started"
+                            size="sm"
+                            variant="outline"
+                            title="They did not come"
+                            @click="mark(a, 'missed')"
+                            ><UserX class="size-3.5" /> Missed</Button
                         >
                         <Button
                             size="sm"
@@ -270,8 +319,32 @@ const save = () =>
                             class="text-primary hover:underline"
                             >Open call</Link
                         >
+                        <template v-if="a.status === 'booked'">
+                            <button
+                                type="button"
+                                class="text-primary hover:underline"
+                                @click="mark(a, 'done')"
+                            >
+                                They came
+                            </button>
+                            <button
+                                type="button"
+                                class="text-primary hover:underline"
+                                @click="mark(a, 'missed')"
+                            >
+                                Missed
+                            </button>
+                        </template>
                         <button
-                            v-if="a.status !== 'booked'"
+                            v-if="!a.is_test"
+                            type="button"
+                            class="text-primary hover:underline"
+                            @click="book(a)"
+                        >
+                            Book again
+                        </button>
+                        <button
+                            v-if="a.status !== 'booked' && a.date >= today"
                             type="button"
                             class="text-primary hover:underline"
                             @click="mark(a, 'booked')"

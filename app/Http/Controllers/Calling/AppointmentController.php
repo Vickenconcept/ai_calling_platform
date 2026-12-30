@@ -8,10 +8,13 @@ use App\Calling\Insights\CallAnalysis;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\CallingSetting;
+use App\Models\Contact;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,6 +30,8 @@ class AppointmentController extends Controller
             'date' => $a->starts_at->copy()->setTimezone($zone)->toDateString(),
             'asked' => $a->status === 'booked' && $a->requested_starts_at ? $a->requested_starts_at->copy()->setTimezone($zone)->format('Y-m-d H:i') : null,
             'time' => $a->has_time ? $a->starts_at->copy()->setTimezone($zone)->format('H:i') : null,
+            'length' => $a->has_time ? $a->length_minutes : null,
+            'started' => $a->starts_at->isPast(),
         ];
 
         return Inertia::render('calling/Appointments', [
@@ -41,7 +46,49 @@ class AppointmentController extends Controller
         ]);
     }
 
-    /** When the workspace can be booked, and for what. The phone app books inside these. */
+    /** The times still open on one day, or on the next day that has any when none is named. */
+    public function free(Request $request, BookingCalendar $calendar): JsonResponse
+    {
+        $data = $request->validate(['date' => ['nullable', 'date_format:Y-m-d'], 'length' => ['required', 'integer', 'between:5,480']]);
+
+        $teamId = $request->attributes->get('team')->id;
+        $today = CarbonImmutable::now($calendar->timezone($teamId));
+        $days = $calendar->free($teamId, $data['date'] ?? $today->toDateString(), $data['date'] ?? $today->addDays(30)->toDateString(), (int) $data['length']);
+
+        return response()->json(collect($days)->first(fn (array $day) => $day['starts'] !== [], $days[0]));
+    }
+
+    /** Booked by hand: for a contact, or for the person of an earlier appointment, which stays as it was. */
+    public function store(Request $request, BookingCalendar $calendar): RedirectResponse
+    {
+        $data = $request->validate([
+            'contact_id' => ['nullable', 'integer', 'required_without:again'],
+            'again' => ['nullable', 'integer'],
+            'service' => ['required', 'string', 'max:160'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'start' => ['required', 'integer', 'between:0,1439'],
+            'length' => ['required', 'integer', 'between:5,480'],
+        ], ['contact_id.required_without' => 'Choose who it is for.', 'start.required' => 'Choose a time.']);
+        $teamId = $request->attributes->get('team')->id;
+        $before = isset($data['again']) ? Appointment::query()->where('is_test', false)->findOrFail($data['again']) : null;
+        $contact = $before ? null : Contact::query()->findOrFail($data['contact_id']);
+
+        $calendar->alone($teamId, function () use ($calendar, $teamId, $data, $before, $contact, $request) {
+            if (! in_array((int) $data['start'], $calendar->free($teamId, $data['date'], $data['date'], (int) $data['length'])[0]['starts'], true)) {
+                throw ValidationException::withMessages(['start' => 'That time is no longer free. Choose another.']);
+            }
+            Appointment::query()->create([
+                'name' => $before ? $before->name : ($contact->name ? mb_substr($contact->name, 0, 120) : null),
+                'phone' => $before ? $before->phone : $contact->phone_e164,
+                'purpose' => $data['service'], 'length_minutes' => (int) $data['length'], 'has_time' => true, 'status' => 'booked',
+                'starts_at' => $calendar->moment($teamId, $data['date'], (int) $data['start']), 'booked_by' => $request->user()->id,
+            ]);
+        });
+
+        return back()->with('success', 'Appointment booked.');
+    }
+
+    /** When the workspace can be booked, and for what. Booking by hand, here or in the phone app, stays inside these. */
     public function booking(Request $request): RedirectResponse
     {
         $time = ['required', 'date_format:H:i'];

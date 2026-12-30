@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { Moon, Sun } from '@lucide/vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import AlertsBell from '@/components/calling/AlertsBell.vue';
 import CountrySelect from '@/components/calling/CountrySelect.vue';
 import CreditPill from '@/components/calling/CreditPill.vue';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItem[] }>(), {
     breadcrumbs: () => [],
 });
 
+const page = usePage();
 const { resolvedAppearance, updateAppearance } = useAppearance();
 const { countries, saved, country } = useRegion();
 const { teamUrl } = useTeamUrl();
@@ -36,15 +38,16 @@ const saveCountry = (code: string) => {
     <header
         class="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-2 border-b bg-background px-4 pt-[env(safe-area-inset-top)] md:px-6"
     >
-        <div class="flex items-center gap-2">
+        <div class="flex min-w-0 items-center gap-2 overflow-hidden">
             <SidebarTrigger class="-ml-1 hidden md:inline-flex" />
             <Breadcrumbs
                 v-if="breadcrumbs && breadcrumbs.length > 0"
                 :breadcrumbs="breadcrumbs"
             />
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-2">
             <CreditPill />
+            <AlertsBell v-if="page.props.currentTeam" />
             <CountrySelect
                 v-if="countries.length"
                 :model-value="country ?? ''"

@@ -31,7 +31,7 @@ class InsightReport
 
         $calls = Call::query()->where('status', '!=', 'cancelled')->where('created_at', '>=', $from)
             ->when(! $withTests, fn (Builder $q) => $q->where('is_test', false))
-            ->get(['id', 'outcome', 'direction', 'mood', 'urgent', 'analysed_at', 'created_at', 'to_number', 'contact_id', 'summary']);
+            ->get(['id', 'outcome', 'direction', 'mood', 'urgent', 'analysed_at', 'created_at', 'to_number', 'contact_id', 'summary', 'handled_at']);
         $insights = CallInsight::query()->where('occurred_at', '>=', $from)
             ->when(! $withTests, fn (Builder $q) => $q->whereHas('call', fn (Builder $call) => $call->where('is_test', false)))
             ->orderByDesc('occurred_at')->orderByDesc('id')->get();
@@ -46,7 +46,7 @@ class InsightReport
             ),
             'chart' => $this->chart($calls, $insights),
             'mood' => collect(['happy', 'neutral', 'unhappy'])->mapWithKeys(fn (string $m) => [$m => $calls->where('mood', $m)->count()])->all(),
-            'urgent' => $calls->where('urgent', true)->where('created_at', '>=', $week)->sortByDesc('created_at')->take(5)
+            'urgent' => $calls->where('urgent', true)->whereNull('handled_at')->where('created_at', '>=', $week)->sortByDesc('created_at')->take(5)
                 ->map(fn (Call $c) => [
                     'id' => $c->id,
                     'who' => (string) $c->to_number,
