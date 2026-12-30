@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronRight, PhoneCall } from '@lucide/vue';
-import { computed } from 'vue';
+import { ChevronRight, Download, PhoneCall, X } from '@lucide/vue';
+import { computed, onMounted, ref } from 'vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
+import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useCallingNav } from '@/composables/useCallingNav';
 import { useTeamUrl } from '@/composables/useTeamUrl';
 import type { CallRow, Paginated } from '@/types';
@@ -16,7 +18,14 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Calls', href: '#' }] } });
 const props = defineProps<{
     calls: Paginated<CallRow>;
     campaign: { id: number; name: string } | null;
-    show: 'callbacks' | 'missed' | 'incoming' | null;
+    filters: {
+        campaign: number | null;
+        show: 'callbacks' | 'missed' | 'incoming' | null;
+        result: string | null;
+        days: number | null;
+        q: string | null;
+    };
+    results: { value: string; label: string }[];
     counts: { incoming: number; callbacks: number; missed: number };
 }>();
 const { callTabs } = useCallingNav();
@@ -30,14 +39,40 @@ const when = (iso: string) =>
         hour: 'numeric',
         minute: '2-digit',
     });
-const query = (extra: Record<string, string | number> = {}) => ({
-    ...(props.campaign ? { campaign: props.campaign.id } : {}),
-    ...(props.show ? { show: props.show } : {}),
-    ...extra,
+type Change = Record<string, string | number | null>;
+/** The page's filters with a change made to them, without the empty ones. */
+const query = (change: Change = {}) =>
+    Object.fromEntries(
+        Object.entries({ ...props.filters, ...change } as Change).filter(
+            ([, v]) => v !== null && v !== '',
+        ),
+    ) as Record<string, string | number>;
+const go = (change: Change) =>
+    router.get(teamUrl('/calling/calls'), query(change), {
+        preserveScroll: true,
+        preserveState: true,
+    });
+const linkTo = (path: string, change: Change = {}) => {
+    const text = new URLSearchParams(
+        Object.entries(query(change)).map(([k, v]) => [k, String(v)]),
+    ).toString();
+
+    return teamUrl(path + (text ? `?${text}` : ''));
+};
+/** The file uses the same clock as this page. */
+const tz = ref<string | null>(null);
+onMounted(() => {
+    tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
 });
-const goTo = (page: number) =>
-    router.get(teamUrl('/calling/calls'), query({ page }));
-const filters = computed(
+const search = ref(props.filters.q ?? '');
+const narrowed = computed(
+    () => !!(props.filters.result || props.filters.days || props.filters.q),
+);
+const clear = () => {
+    search.value = '';
+    go({ result: null, days: null, q: null });
+};
+const kinds = computed(
     () =>
         [
             { key: null, label: 'All' },
@@ -84,18 +119,12 @@ const kindOf = (c: CallRow) =>
                 class="inline-flex gap-1 rounded-full border bg-card/70 p-1 shadow-sm"
             >
                 <Link
-                    v-for="f in filters"
+                    v-for="f in kinds"
                     :key="f.label"
-                    :href="
-                        teamUrl(
-                            f.key
-                                ? `/calling/calls?show=${f.key}`
-                                : '/calling/calls',
-                        )
-                    "
+                    :href="linkTo('/calling/calls', { show: f.key })"
                     class="rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all sm:text-sm"
                     :class="
-                        show === f.key
+                        filters.show === f.key
                             ? 'bg-primary text-primary-foreground shadow-xs'
                             : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                     "
@@ -103,8 +132,70 @@ const kindOf = (c: CallRow) =>
                 >
             </nav>
         </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <form
+                class="w-full sm:w-64"
+                @submit.prevent="go({ q: search.trim() || null })"
+            >
+                <Input
+                    v-model="search"
+                    type="search"
+                    maxlength="80"
+                    aria-label="Search by name or number"
+                    placeholder="Name or number, then Enter"
+                />
+            </form>
+            <div class="w-[calc(50%-0.375rem)] sm:w-48">
+                <SelectField
+                    :model-value="filters.result ?? 'all'"
+                    :options="[
+                        { value: 'all', label: 'Any result' },
+                        ...results,
+                    ]"
+                    @update:model-value="
+                        (v) => go({ result: v === 'all' ? null : v })
+                    "
+                />
+            </div>
+            <div class="w-[calc(50%-0.375rem)] sm:w-40">
+                <SelectField
+                    :model-value="String(filters.days ?? 'all')"
+                    :options="[
+                        { value: 'all', label: 'Any time' },
+                        { value: '1', label: 'Last 24 hours' },
+                        { value: '7', label: 'Last 7 days' },
+                        { value: '30', label: 'Last 30 days' },
+                        { value: '90', label: 'Last 90 days' },
+                    ]"
+                    @update:model-value="
+                        (v) => go({ days: v === 'all' ? null : Number(v) })
+                    "
+                />
+            </div>
+            <Button v-if="narrowed" variant="ghost" size="sm" @click="clear"
+                ><X />Clear</Button
+            >
+            <span class="text-sm text-muted-foreground sm:ml-auto"
+                >{{ calls.total.toLocaleString('en') }}
+                {{ calls.total === 1 ? 'call' : 'calls' }}</span
+            >
+            <Button
+                v-if="calls.total"
+                as-child
+                variant="outline"
+                class="rounded-full"
+                ><a :href="linkTo('/calling/calls/export', { tz })" download
+                    ><Download />Export</a
+                ></Button
+            >
+        </div>
         <EmptyState
-            v-if="!calls.data.length"
+            v-if="!calls.data.length && (narrowed || filters.show)"
+            title="No calls match"
+            description="Change or clear the filters to see more."
+        />
+        <EmptyState
+            v-else-if="!calls.data.length"
             title="No finished calls yet"
             description="Each call lands here with its recording and summary."
         >
@@ -173,7 +264,7 @@ const kindOf = (c: CallRow) =>
                     size="sm"
                     variant="outline"
                     :disabled="calls.current_page <= 1"
-                    @click="goTo(calls.current_page - 1)"
+                    @click="go({ page: calls.current_page - 1 })"
                     >Previous</Button
                 >
                 <span class="text-muted-foreground"
@@ -183,7 +274,7 @@ const kindOf = (c: CallRow) =>
                     size="sm"
                     variant="outline"
                     :disabled="calls.current_page >= calls.last_page"
-                    @click="goTo(calls.current_page + 1)"
+                    @click="go({ page: calls.current_page + 1 })"
                     >Next</Button
                 >
             </div>

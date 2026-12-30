@@ -20,6 +20,7 @@ use App\Calling\Enums\CallStatus;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Resilience\CircuitBreaker;
 use App\Calling\Resilience\GuardsProviderCalls;
+use Carbon\Carbon;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -410,6 +411,8 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, AnswersInboundCalls, Vo
             recordingUrl: $call['recording_url'] ?? null,
             analysis: $custom,
             costCents: $cost !== null ? (int) round((float) $cost) : null,
+            startedAt: ! empty($call['start_timestamp']) ? Carbon::createFromTimestampMs((int) $call['start_timestamp']) : null,
+            endedAt: ! empty($call['end_timestamp']) ? Carbon::createFromTimestampMs((int) $call['end_timestamp']) : null,
         );
     }
 }

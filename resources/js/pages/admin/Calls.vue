@@ -104,6 +104,7 @@ const outcomes = [
     ['appointment_booked', 'Appointment booked'],
     ['opted_out', 'Asked to stop'],
     ['wrong_number', 'Wrong number'],
+    ['hung_up', 'Hung up early'],
     ['no_answer', 'No answer'],
     ['voicemail', 'Voicemail'],
     ['failed', 'Failed'],

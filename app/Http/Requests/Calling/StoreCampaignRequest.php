@@ -24,6 +24,8 @@ class StoreCampaignRequest extends FormRequest
             'calling_days' => ['required', 'array', 'min:1'], 'calling_days.*' => ['integer', 'between:1,7'],
             'starts_at' => ['nullable', 'date'],
             'all_contacts' => ['sometimes', 'boolean'],
+            // Off unless asked for: each campaign calls everyone chosen for it.
+            'skip_other_campaigns' => ['sometimes', 'boolean'],
             'contact_list_ids' => ['sometimes', 'array', 'max:100'], 'contact_list_ids.*' => ['integer'],
             'contact_ids' => ['sometimes', 'array', 'max:1000'], 'contact_ids.*' => ['integer'],
         ];

@@ -19,7 +19,7 @@ use Inertia\Response;
 /** Every call on the platform, with what looks wrong and an assistant to ask. Admin only. */
 class CallMonitorController extends Controller
 {
-    private const OUTCOMES = ['interested', 'not_interested', 'callback_requested', 'appointment_booked', 'opted_out', 'wrong_number', 'no_answer', 'voicemail', 'failed', 'none'];
+    private const OUTCOMES = ['interested', 'not_interested', 'callback_requested', 'appointment_booked', 'opted_out', 'wrong_number', 'hung_up', 'no_answer', 'voicemail', 'failed', 'none'];
 
     public function index(Request $request, CallWatch $watch, AdminChat $chat): Response
     {

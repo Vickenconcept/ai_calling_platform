@@ -22,6 +22,14 @@ These are checked when a person's turn comes, and **again just before dialing**,
 
 If the answer means *never*, the person is skipped and the reason is shown. If it means *not now*, they wait and the people behind them go first.
 
+## Someone in two campaigns
+
+Each campaign calls them, but never at the same time: once one campaign has called, the others wait {{same_person_gap}} minutes. When making a campaign, **Leave out people in another campaign** skips anyone in a campaign that is not finished yet.
+
+## Filters and export
+
+On a campaign's page, press a number at the top or pick a result to see only those people. The Calls page can be filtered by result, time, name and number. **Export** on either page gives a CSV file of what the filters show.
+
 ## Limits
 
 You set these on **Platform → Prices** for everyone, or on a customer's page for one account:

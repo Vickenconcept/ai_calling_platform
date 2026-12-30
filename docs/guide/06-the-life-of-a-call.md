@@ -16,6 +16,7 @@ Picked -> Checked again -> Dialed -> Talking -> Report arrives -> Result -> Bill
 | Outcome | What happens next |
 |---|---|
 | No answer, voicemail, failed | Tried again later, until the tries run out |
+| Hung up early (left within 20 seconds, having said almost nothing) | Tried again later, until the tries run out |
 | Asked for a callback | Tried again |
 | Interested, booked, not interested, wrong number | Finished |
 | Asked not to be called | Finished, and never called again by this workspace |
@@ -27,4 +28,4 @@ Picked -> Checked again -> Dialed -> Talking -> Report arrives -> Result -> Bill
 
 ## When the report never arrives
 
-After 30 minutes the app asks the voice service how the call ended, then records and bills it as usual. If the service is down, it keeps asking for up to 6 hours. Retell AI and ElevenLabs can answer this; SignalWire AI cannot, so such a call is closed as failed.
+Once a call is 2 minutes old, the app asks the voice service about it every minute, then records and bills it as usual. The call's own page shows the time of each step, and tells you as admin when the app had to ask. If the service is down, it keeps asking for up to 6 hours. Retell AI and ElevenLabs can answer this; SignalWire AI cannot, so such a call is closed as failed.

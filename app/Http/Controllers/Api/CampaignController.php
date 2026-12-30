@@ -34,7 +34,7 @@ class CampaignController extends Controller
     /**
      * Create a campaign
      *
-     * Creates it paused. It calls nobody until you **Start** it. Choose who to call with `contact_list_ids` (lists made with the lists endpoints) and `contact_ids`; people on the do-not-call list or who opted out are left out. `all_contacts: true` adds every contact in the workspace. How fast it calls and how it retries is set by the platform for the account, and anything sent for it is ignored. The agent and the phone number must belong to the workspace.
+     * Creates it paused. It calls nobody until you **Start** it. Choose who to call with `contact_list_ids` (lists made with the lists endpoints) and `contact_ids`; people on the do-not-call list or who opted out are left out. `all_contacts: true` adds every contact in the workspace. `skip_other_campaigns: true` leaves out people who are in another campaign that is not finished. How fast it calls and how it retries is set by the platform for the account, and anything sent for it is ignored. The agent and the phone number must belong to the workspace.
      *
      * @response 201 CampaignResource
      */

@@ -3,6 +3,8 @@
 namespace App\Calling\Campaigns;
 
 use App\Calling\Enums\ConsentStatus;
+use App\Models\Campaign;
+use App\Models\CampaignContact;
 use App\Models\Contact;
 use App\Models\ContactList;
 
@@ -16,9 +18,10 @@ class CampaignAudience
     /**
      * @param  list<int>  $listIds
      * @param  list<int>  $contactIds
-     * @return array{ids: list<int>, total: int, skipped: int}
+     * @param  bool  $skipOtherCampaigns  leaves out anyone in another campaign that is not finished
+     * @return array{ids: list<int>, total: int, skipped: int, elsewhere: int}
      */
-    public function resolve(array $listIds = [], array $contactIds = [], bool $everyone = false): array
+    public function resolve(array $listIds = [], array $contactIds = [], bool $everyone = false, bool $skipOtherCampaigns = false): array
     {
         $people = Contact::query()->select(['id', 'do_not_call', 'consent_status'])
             ->where(function ($query) use ($listIds, $contactIds, $everyone) {
@@ -32,6 +35,16 @@ class CampaignAudience
 
         $callable = $people->reject(fn (Contact $c): bool => $c->do_not_call || $c->consent_status === ConsentStatus::Revoked->value);
 
-        return ['ids' => $callable->pluck('id')->all(), 'total' => $people->count(), 'skipped' => $people->count() - $callable->count()];
+        $skipped = $people->count() - $callable->count();
+        $elsewhere = 0;
+        if ($skipOtherCampaigns) {
+            $taken = CampaignContact::query()->whereIn('campaign_id', Campaign::query()->where('status', '!=', 'completed')->select('id'))
+                ->distinct()->pluck('contact_id')->flip();
+            $free = $callable->reject(fn (Contact $c): bool => $taken->has($c->id));
+            $elsewhere = $callable->count() - $free->count();
+            $callable = $free;
+        }
+
+        return ['ids' => $callable->pluck('id')->values()->all(), 'total' => $people->count(), 'skipped' => $skipped, 'elsewhere' => $elsewhere];
     }
 }

@@ -67,7 +67,7 @@ class ApiReference
                 self::endpoint('GET', 'campaigns', 'api.campaigns.index', 'Your campaigns.'),
                 self::endpoint('POST', 'campaigns', 'api.campaigns.store', 'Create a campaign. How fast it calls and how it retries is set by the platform for your account.', [
                     'name, agent_id, timezone (required)', 'calling_hours_start and calling_hours_end, like 09:00 and 17:00', 'calling_days: list of 1 (Monday) to 7',
-                    'contact_list_ids: lists to call', 'contact_ids: people to call', 'phone_number_id', 'starts_at', 'all_contacts: true to add everyone',
+                    'contact_list_ids: lists to call', 'contact_ids: people to call', 'phone_number_id', 'starts_at', 'all_contacts: true to add everyone', 'skip_other_campaigns: true to leave out people in another unfinished campaign',
                 ]),
                 self::endpoint('POST', 'campaigns/{campaign}/contacts', 'api.campaigns.contacts', 'Add contacts to a campaign.', ['contact_ids: list of contact ids']),
                 self::endpoint('POST', 'campaigns/{campaign}/start', 'api.campaigns.start', 'Start calling.'),

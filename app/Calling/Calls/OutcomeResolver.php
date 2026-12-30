@@ -8,6 +8,15 @@ use App\Calling\Enums\CallOutcome;
 /** Decides the business outcome of a call from the provider's neutral CallState. */
 class OutcomeResolver
 {
+    /** A hang-up later than this is taken as an answer. */
+    private const EARLY_SECONDS = 20;
+
+    /** More words than this is a conversation. */
+    private const FEW_WORDS = 4;
+
+    /** Said by someone who does not want the call. They are never treated as cut short. */
+    private const REFUSALS = ['no', 'nope', 'nah', 'not', 'never', 'stop', "don't", 'dont', 'busy', 'remove', 'wrong', 'leave', 'thanks', 'non', 'nein', 'rara', 'mba', 'hapana', "a'a"];
+
     /**
      * Returns null when the call is over but the analysis has not arrived yet.
      */
@@ -48,6 +57,20 @@ class OutcomeResolver
             return CallOutcome::Interested;
         }
 
-        return CallOutcome::NotInterested;
+        return $this->hungUpEarly($state, $reason) ? CallOutcome::HungUp : CallOutcome::NotInterested;
+    }
+
+    /** They hung up at the start having said next to nothing, so we do not know what they think. */
+    private function hungUpEarly(CallState $state, string $reason): bool
+    {
+        if (! in_array($reason, ['user_hangup', 'hangup'], true) || $state->durationSeconds === null || $state->durationSeconds >= self::EARLY_SECONDS) {
+            return false;
+        }
+        $said = collect($state->transcript)->where('role', 'user')->pluck('content')->implode(' ');
+        // The service writes "(unintelligible audio)" for what it could not hear.
+        $said = str_replace('’', "'", mb_strtolower((string) preg_replace('/\([^)]*\)/', ' ', $said)));
+        $words = preg_split("/[^\p{L}\p{M}']+/u", $said, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return count($words) <= self::FEW_WORDS && array_intersect($words, self::REFUSALS) === [];
     }
 }

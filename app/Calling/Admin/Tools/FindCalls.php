@@ -26,7 +26,7 @@ class FindCalls implements Tool
     {
         return [
             'words' => $schema->string()->description('A word, topic or phone number to look for. Empty for any.'),
-            'outcome' => $schema->string()->enum(['interested', 'not_interested', 'callback_requested', 'appointment_booked', 'opted_out', 'wrong_number', 'no_answer', 'voicemail', 'failed']),
+            'outcome' => $schema->string()->enum(['interested', 'not_interested', 'callback_requested', 'appointment_booked', 'opted_out', 'wrong_number', 'hung_up', 'no_answer', 'voicemail', 'failed']),
             'answered_only' => $schema->boolean()->description('True to list only calls where a person picked up and spoke.'),
             'days' => $schema->integer()->description('How far back to look. 7 if not said.'),
         ];

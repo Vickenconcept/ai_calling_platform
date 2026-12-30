@@ -4,6 +4,7 @@ import {
     ArrowLeft,
     ChevronRight,
     Clock,
+    Download,
     FolderPlus,
     Pause,
     Phone,
@@ -70,6 +71,7 @@ const props = defineProps<{
     };
     people: Paginated<Person>;
     result: string | null;
+    search: string | null;
     results: Record<string, number>;
 }>();
 const { teamUrl } = useTeamUrl();
@@ -93,17 +95,43 @@ const act = (action: 'start' | 'pause') =>
         {},
         { preserveScroll: true },
     );
+const searching = ref(props.search ?? '');
+/** The filters in use, so paging and the export follow what is on the page. */
+const picked = () => ({
+    ...(props.result ? { result: props.result } : {}),
+    ...(props.search ? { q: props.search } : {}),
+});
+/** The file uses the same clock as this page. */
+const tz = ref('');
+onMounted(() => {
+    tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+});
+const exportUrl = computed(() => {
+    const text = new URLSearchParams({
+        ...picked(),
+        ...(tz.value ? { tz: tz.value } : {}),
+    }).toString();
+
+    return teamUrl(
+        `/calling/campaigns/${props.campaign.id}/export${text ? `?${text}` : ''}`,
+    );
+});
 const goTo = (page: number) =>
     router.get(
         teamUrl(`/calling/campaigns/${props.campaign.id}`),
-        props.result ? { page, result: props.result } : { page },
+        { ...picked(), page },
         { preserveScroll: true, preserveState: true },
     );
 
 const filterNames: Record<string, string> = {
     unfinished: 'Still to call or retry',
-    gave_up: 'Gave up (no answer every time)',
+    calling: 'On a call now',
+    waiting: 'Not called yet',
+    retrying: 'Will try again',
+    done: 'Done',
+    gave_up: 'Gave up or skipped',
     callback_requested: 'Asked for a callback',
+    hung_up: 'Hung up early',
     no_answer: 'Did not pick up',
     voicemail: 'Went to voicemail',
     failed: 'Call did not connect',
@@ -118,20 +146,22 @@ const filterGroups = computed(() => [
         options: [
             { value: 'all', label: `Everyone · ${props.summary.total}` },
             ...Object.entries(filterNames)
-                .filter(([key]) => props.results[key])
+                .filter(([key]) => props.results[key] || key === props.result)
                 .map(([key, label]) => ({
                     value: key,
-                    label: `${label} · ${props.results[key]}`,
+                    label: `${label} · ${props.results[key] ?? 0}`,
                 })),
         ],
     },
 ]);
-const filterBy = (value: string) =>
+const show = (result: string | null, q: string) =>
     router.get(
         teamUrl(`/calling/campaigns/${props.campaign.id}`),
-        value === 'all' ? {} : { result: value },
+        { ...(result ? { result } : {}), ...(q ? { q } : {}) },
         { preserveScroll: true, preserveState: true },
     );
+const filterBy = (value: string) =>
+    show(value === 'all' ? null : value, props.search ?? '');
 
 const saving = ref(false);
 const saveForm = useForm({ name: '', result: '' });
@@ -160,15 +190,16 @@ const makeFollowUp = () =>
     );
 
 const outcomeText: Record<string, string> = {
+    hung_up: 'hung up early',
     no_answer: 'did not pick up',
     voicemail: 'went to voicemail',
     failed: 'the call did not connect',
     callback_requested: 'asked to be called back',
-    interested: 'was interested',
-    not_interested: 'was not interested',
+    interested: 'were interested',
+    not_interested: 'were not interested',
     appointment_booked: 'booked an appointment',
     opted_out: 'asked not to be called again',
-    wrong_number: 'wrong number',
+    wrong_number: 'said it was the wrong number',
 };
 const skipText: Record<string, string> = {
     do_not_call: 'Marked do not call.',
@@ -193,9 +224,33 @@ const story = (p: Person) => {
     const of = `try ${p.attempts} of ${props.campaign.max_attempts}`;
 
     if (p.status === 'calling' || p.status === 'queued') {
-        return p.call?.status === 'in_progress'
-            ? { badge: 'in_progress', label: 'On the call now', note: '' }
-            : { badge: 'dialing', label: 'Ringing', note: 'Calling them now.' };
+        switch (p.call?.status) {
+            case 'in_progress':
+                return {
+                    badge: 'in_progress',
+                    label: 'On the call now',
+                    note: '',
+                };
+            case 'completed':
+            case 'failed':
+                return {
+                    badge: 'queued',
+                    label: 'Call ended',
+                    note: 'Getting the result.',
+                };
+            case 'dialing':
+                return {
+                    badge: 'dialing',
+                    label: 'Ringing',
+                    note: 'Calling them now.',
+                };
+            default:
+                return {
+                    badge: 'queued',
+                    label: 'About to call',
+                    note: 'They are next.',
+                };
+        }
     }
 
     if (p.status === 'completed') {
@@ -234,7 +289,9 @@ const story = (p: Person) => {
         return {
             badge: 'queued',
             label: 'Waiting their turn',
-            note: 'Not called yet. Calls go out a few at a time.',
+            note: p.next_attempt_at
+                ? `Not called yet. Next at ${at(p.next_attempt_at)}.`
+                : 'Not called yet. Calls go out a few at a time.',
         };
     }
 
@@ -314,15 +371,23 @@ const tiles = [
         </div>
 
         <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <div
+            <button
                 v-for="[key, label] in tiles"
                 :key="key"
-                class="surface p-4"
+                type="button"
+                class="surface surface-hover p-4 text-left"
                 :class="
-                    key === 'calling' && summary.calling
-                        ? 'ring-2 ring-sky-400/50'
-                        : ''
+                    result === key
+                        ? 'ring-2 ring-primary'
+                        : key === 'calling' && summary.calling
+                          ? 'ring-2 ring-sky-400/50'
+                          : ''
                 "
+                :aria-pressed="result === key"
+                :title="
+                    result === key ? 'Show everyone' : 'Show only these people'
+                "
+                @click="filterBy(result === key ? 'all' : key)"
             >
                 <p class="text-sm text-muted-foreground">{{ label }}</p>
                 <p class="mt-1 text-2xl font-semibold tabular-nums">
@@ -331,7 +396,7 @@ const tiles = [
                         >/ {{ summary.total }}</span
                     >
                 </p>
-            </div>
+            </button>
         </div>
         <p
             class="-mt-3 flex items-center gap-1.5 text-sm text-muted-foreground"
@@ -351,15 +416,34 @@ const tiles = [
                     @update:model-value="filterBy"
                 />
             </div>
+            <form
+                class="w-full sm:w-64"
+                @submit.prevent="show(result, searching.trim())"
+            >
+                <Input
+                    v-model="searching"
+                    type="search"
+                    maxlength="80"
+                    aria-label="Search by name or number"
+                    placeholder="Name or number, then Enter"
+                />
+            </form>
             <Button
-                v-if="result && people.total"
+                v-if="people.total"
+                as-child
+                variant="outline"
+                class="rounded-full"
+                ><a :href="exportUrl" download><Download />Export</a></Button
+            >
+            <Button
+                v-if="result && !search && people.total"
                 variant="outline"
                 class="rounded-full"
                 @click="startSave"
                 ><FolderPlus />Save as a list</Button
             >
             <Button
-                v-if="result && people.total"
+                v-if="result && !search && people.total"
                 class="rounded-full"
                 @click="startFollowUp"
                 ><Repeat />Call these {{ people.total }} again in a new

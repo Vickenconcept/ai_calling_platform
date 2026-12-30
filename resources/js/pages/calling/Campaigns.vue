@@ -22,6 +22,7 @@ import StatusBadge from '@/components/calling/StatusBadge.vue';
 import TestCallModal from '@/components/calling/TestCallModal.vue';
 import TimeSelect from '@/components/calling/TimeSelect.vue';
 import TimezoneSelect from '@/components/calling/TimezoneSelect.vue';
+import Toggle from '@/components/calling/Toggle.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -79,6 +80,7 @@ const form = useForm({
     calling_days: d.calling_days as number[],
     contact_list_ids: [] as number[],
     contact_ids: [] as number[],
+    skip_other_campaigns: false,
 });
 
 const toggleOne = (id: number) =>
@@ -159,14 +161,16 @@ const goListPage = (n: number) => {
 };
 
 /** Who would be called, worked out by the server so it matches what is saved. */
-const audience = ref<{ will_call: number; skipped: number } | null>(null);
+type Audience = { will_call: number; skipped: number; elsewhere: number };
+const audience = ref<Audience | null>(null);
 const asking = useHttp({
     contact_list_ids: [] as number[],
     contact_ids: [] as number[],
+    skip_other_campaigns: false,
 });
 let askTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
-    () => [form.contact_list_ids, form.contact_ids],
+    () => [form.contact_list_ids, form.contact_ids, form.skip_other_campaigns],
     () => {
         clearTimeout(askTimer);
 
@@ -179,11 +183,12 @@ watch(
         askTimer = setTimeout(async () => {
             asking.contact_list_ids = form.contact_list_ids;
             asking.contact_ids = form.contact_ids;
+            asking.skip_other_campaigns = form.skip_other_campaigns;
 
             try {
                 audience.value = (await asking.post(
                     teamUrl('/calling/campaigns/audience'),
-                )) as { will_call: number; skipped: number };
+                )) as Audience;
             } catch {
                 audience.value = null;
             }
@@ -249,7 +254,12 @@ const create = () =>
             preserveScroll: true,
             onSuccess: () => {
                 open.value = false;
-                form.reset('name', 'contact_list_ids', 'contact_ids');
+                form.reset(
+                    'name',
+                    'contact_list_ids',
+                    'contact_ids',
+                    'skip_other_campaigns',
+                );
                 audience.value = null;
             },
         });
@@ -675,6 +685,19 @@ const share = (c: Row, count: number) =>
                         </li>
                     </ul>
                 </details>
+                <label class="flex items-start gap-3 rounded-xl border p-3">
+                    <Toggle v-model="form.skip_other_campaigns" />
+                    <span class="text-sm">
+                        <span class="block font-medium"
+                            >Leave out people in another campaign</span
+                        >
+                        <span class="text-muted-foreground"
+                            >Skips anyone in a campaign that is not finished
+                            yet. When off, each campaign calls them, but never
+                            both at the same time.</span
+                        >
+                    </span>
+                </label>
                 <p
                     class="rounded-xl bg-muted/60 p-3 text-sm"
                     aria-live="polite"
@@ -685,6 +708,9 @@ const share = (c: Row, count: number) =>
                         will be called<template v-if="audience.skipped">
                             · {{ audience.skipped }} left out (do not call or
                             opted out)</template
+                        ><template v-if="audience.elsewhere">
+                            · {{ audience.elsewhere }} left out (in another
+                            campaign)</template
                         >.
                     </template>
                     <template v-else

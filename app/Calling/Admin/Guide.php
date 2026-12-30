@@ -60,6 +60,7 @@ class Guide
             'calls_per_minute' => config('calling.defaults.calls_per_minute'),
             'daily_limit' => config('calling.defaults.daily_call_limit'),
             'max_attempts' => config('calling.defaults.max_attempts'),
+            'same_person_gap' => config('calling.limits.same_person_gap_minutes'),
             'retry_minutes' => config('calling.defaults.retry_interval_minutes'),
             'ceiling_concurrent' => $this->limits->hardCeiling('max_concurrent'),
             'ceiling_per_minute' => $this->limits->hardCeiling('calls_per_minute'),

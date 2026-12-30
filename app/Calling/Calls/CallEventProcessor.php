@@ -129,6 +129,7 @@ class CallEventProcessor
         if ($call->status === CallStatus::Cancelled->value) {
             return;
         }
+        CallTimeline::heard($call, $event);
 
         if ($event->type === CallEventType::Started) {
             if (! in_array($call->status, [CallStatus::Completed->value, CallStatus::Failed->value], true)) {

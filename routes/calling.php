@@ -62,6 +62,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::post('campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
     Route::get('campaigns/lists', [CampaignController::class, 'lists'])->name('campaigns.lists');
     Route::get('campaigns/people', [CampaignController::class, 'people'])->name('campaigns.people');
+    Route::get('campaigns/{campaign}/export', [CampaignController::class, 'export'])->middleware('throttle:20,1')->name('campaigns.export');
     Route::get('campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
     Route::post('campaigns/audience', [CampaignController::class, 'audience'])->name('campaigns.audience');
     Route::post('campaigns/{campaign}/save-list', [CampaignController::class, 'saveAsList'])->name('campaigns.save-list');
@@ -72,6 +73,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
 
     Route::get('live', [CallController::class, 'live'])->name('live');
     Route::get('calls', [CallController::class, 'index'])->name('calls.index');
+    Route::get('calls/export', [CallController::class, 'export'])->middleware('throttle:20,1')->name('calls.export');
     Route::get('calls/{call}', [CallController::class, 'show'])->name('calls.show');
 
     Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');

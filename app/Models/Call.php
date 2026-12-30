@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Calling\Calls\CallTimeline;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,12 @@ class Call extends Model
     use BelongsToTenant, HasFactory;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::created(fn (Call $call) => CallTimeline::created($call));
+        static::updated(fn (Call $call) => CallTimeline::updated($call));
+    }
 
     protected function casts(): array
     {

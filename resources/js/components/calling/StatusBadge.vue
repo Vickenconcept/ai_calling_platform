@@ -72,6 +72,7 @@ const tone = computed(() => {
         [
             'paused',
             'callback_requested',
+            'hung_up',
             'needs_setup',
             'awaiting_documents',
             'action_needed',
@@ -91,6 +92,7 @@ const tone = computed(() => {
 });
 const labels: Record<string, string> = {
     published: 'Live',
+    hung_up: 'Hung up early',
     unknown: 'No consent yet',
     granted: 'Agreed',
     revoked: 'Withdrew consent',

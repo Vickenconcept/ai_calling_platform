@@ -34,6 +34,12 @@ const props = defineProps<{
             severity: string;
         }[];
     };
+    timeline: {
+        step: string;
+        label: string;
+        at: string;
+        note: string | null;
+    }[];
 }>();
 
 const person = computed(() => props.call.contact?.name ?? 'Caller');
@@ -42,6 +48,39 @@ const length = computed(() => {
 
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 });
+
+const clock = (iso: string) =>
+    new Date(iso).toLocaleTimeString('en', {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+    });
+/** How long after the step before, so a delay is easy to see. */
+const since = (i: number) => {
+    if (i === 0) {
+        return '';
+    }
+
+    const seconds = Math.round(
+        (Date.parse(props.timeline[i].at) -
+            Date.parse(props.timeline[i - 1].at)) /
+            1000,
+    );
+
+    if (seconds < 1) {
+        return '';
+    }
+
+    if (seconds < 60) {
+        return `${seconds}s later`;
+    }
+
+    const minutes = Math.floor(seconds / 60);
+
+    return minutes < 60
+        ? `${minutes}m ${seconds % 60}s later`
+        : `${Math.floor(minutes / 60)}h ${minutes % 60}m later`;
+};
 
 const kinds = {
     complaint: {
@@ -95,6 +134,55 @@ const kinds = {
                             />
                         </div>
                     </div>
+                </div>
+                <div
+                    v-if="timeline.length"
+                    class="animate-rise surface p-5"
+                    style="--i: 2"
+                >
+                    <h2 class="font-semibold">What happened, step by step</h2>
+                    <ol class="mt-3">
+                        <li
+                            v-for="(s, i) in timeline"
+                            :key="s.step"
+                            class="relative flex gap-3 pb-4 last:pb-0"
+                        >
+                            <span
+                                v-if="i < timeline.length - 1"
+                                class="absolute top-3 bottom-0 left-[5px] w-px bg-border"
+                                aria-hidden="true"
+                            />
+                            <span
+                                class="relative mt-1.5 size-2.5 shrink-0 rounded-full"
+                                :class="s.note ? 'bg-amber-500' : 'bg-primary'"
+                                aria-hidden="true"
+                            />
+                            <div class="min-w-0 flex-1 text-sm">
+                                <div class="flex justify-between gap-3">
+                                    <span class="font-medium">{{
+                                        s.label
+                                    }}</span>
+                                    <time
+                                        :datetime="s.at"
+                                        class="shrink-0 text-muted-foreground tabular-nums"
+                                        >{{ clock(s.at) }}</time
+                                    >
+                                </div>
+                                <p
+                                    v-if="since(i)"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ since(i) }}
+                                </p>
+                                <p
+                                    v-if="s.note"
+                                    class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+                                >
+                                    {{ s.note }}
+                                </p>
+                            </div>
+                        </li>
+                    </ol>
                 </div>
                 <div class="animate-rise surface p-5" style="--i: 2">
                     <h2 class="font-semibold">Recording</h2>

@@ -260,7 +260,7 @@ const meta = (result: string) => {
         };
     }
 
-    if (result === 'no_answer' || result === 'voicemail') {
+    if (['no_answer', 'voicemail', 'hung_up'].includes(result)) {
         return {
             icon: result === 'voicemail' ? Voicemail : PhoneMissed,
             tone: tones.quiet,
@@ -274,6 +274,10 @@ const meta = (result: string) => {
     return { icon: PhoneIncoming, tone: tones.info };
 };
 const words = (result: string) => {
+    if (result === 'hung_up') {
+        return 'Hung up early';
+    }
+
     const text = result.replaceAll('_', ' ');
 
     return text.charAt(0).toUpperCase() + text.slice(1);

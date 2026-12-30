@@ -112,9 +112,18 @@ class CampaignScheduler
             ->orderBy('next_attempt_at')->orderBy('id')
             ->limit(max(self::LOOK_AHEAD, $slots * 3))->get();
 
+        $busyUntil = $this->rungElsewhere($campaign, $due->pluck('contact.phone_e164')->filter()->all(), $now);
+
         foreach ($due as $cc) {
             if ($slots <= 0) {
                 break;
+            }
+            // Another campaign is on the phone with them, or just was. They keep their place.
+            if ($free = $busyUntil[(string) $cc->contact?->phone_e164] ?? null) {
+                $cc->forceFill(['next_attempt_at' => $free])->save();
+                $stats['deferred']++;
+
+                continue;
             }
             // The compliance check and the call both use the number picked for this person.
             $campaign->setRelation('phoneNumber', $this->numbers->forCall($campaign->team_id, $chosen, (string) $cc->contact?->phone_e164, $available));
@@ -158,6 +167,33 @@ class CampaignScheduler
         }
 
         return $stats;
+    }
+
+    /**
+     * People this workspace is ringing now, or whom another of its campaigns has just called, and when they may
+     * be called again. Two calls at once only reach a busy line, and one straight after another annoys people.
+     *
+     * @param  list<string>  $phones
+     * @return array<string, CarbonInterface>
+     */
+    private function rungElsewhere(Campaign $campaign, array $phones, CarbonInterface $now): array
+    {
+        $gap = (int) config('calling.limits.same_person_gap_minutes');
+        $since = $now->copy()->subMinutes($gap);
+        $calls = Call::withoutGlobalScopes()->where('team_id', $campaign->team_id)->whereIn('to_number', $phones)
+            ->where(fn ($q) => $q->active()->orWhere(fn ($just) => $just->countsAsCall()->where('campaign_id', '!=', $campaign->id)
+                ->where(fn ($time) => $time->where('ended_at', '>', $since)->orWhere('created_at', '>', $since))))
+            ->get(['to_number', 'status', 'ended_at', 'created_at']);
+
+        $until = [];
+        foreach ($calls as $call) {
+            $free = in_array($call->status, CallStatus::active(), true) ? $now->copy()->addMinutes(5) : ($call->ended_at ?? $call->created_at)->copy()->addMinutes($gap);
+            if ($free->greaterThan($now) && (! isset($until[$call->to_number]) || $free->greaterThan($until[$call->to_number]))) {
+                $until[$call->to_number] = $free;
+            }
+        }
+
+        return $until;
     }
 
     public function slots(Campaign $campaign, CarbonInterface $now): int

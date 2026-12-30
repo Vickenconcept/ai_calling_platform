@@ -3,6 +3,7 @@
 namespace App\Calling\Data;
 
 use App\Calling\Enums\CallStatus;
+use Carbon\CarbonInterface;
 
 final readonly class CallState
 {
@@ -20,5 +21,8 @@ final readonly class CallState
         public ?string $recordingUrl = null,
         public array $analysis = [],
         public ?int $costCents = null,
+        /** When it was picked up and when it ended, by the service's own clock. */
+        public ?CarbonInterface $startedAt = null,
+        public ?CarbonInterface $endedAt = null,
     ) {}
 }

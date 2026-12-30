@@ -13,7 +13,7 @@ class CampaignCreator
 
     /**
      * @param  array<string, mixed>  $data  Validated by StoreCampaignRequest.
-     * @return array{campaign: Campaign, added: int, skipped: int}
+     * @return array{campaign: Campaign, added: int, skipped: int, elsewhere: int}
      */
     public function create(int $teamId, array $data): array
     {
@@ -23,18 +23,19 @@ class CampaignCreator
             abort_unless($this->numbers->available($teamId)->contains('id', (int) $data['phone_number_id']), 404);
         }
 
-        $campaign = Campaign::create([
-            ...collect($data)->except(['all_contacts', 'contact_list_ids', 'contact_ids'])->all(),
-            ...$this->limits->forTeam($teamId),
-        ]);
-
         $people = $this->audience->resolve(
             array_map('intval', $data['contact_list_ids'] ?? []),
             array_map('intval', $data['contact_ids'] ?? []),
             (bool) ($data['all_contacts'] ?? false),
+            (bool) ($data['skip_other_campaigns'] ?? false),
         );
+        $campaign = Campaign::create([
+            ...collect($data)->except(['all_contacts', 'contact_list_ids', 'contact_ids', 'skip_other_campaigns'])->all(),
+            ...$this->limits->forTeam($teamId),
+        ]);
+
         $campaign->attachContacts($people['ids']);
 
-        return ['campaign' => $campaign, 'added' => count($people['ids']), 'skipped' => $people['skipped']];
+        return ['campaign' => $campaign, 'added' => count($people['ids']), 'skipped' => $people['skipped'], 'elsewhere' => $people['elsewhere']];
     }
 }

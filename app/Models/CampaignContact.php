@@ -6,6 +6,7 @@ use App\Calling\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CampaignContact extends Model
 {
@@ -21,6 +22,11 @@ class CampaignContact extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    public function lastCall(): HasOne
+    {
+        return $this->hasOne(Call::class)->latestOfMany();
     }
 
     public function contact(): BelongsTo

@@ -184,6 +184,8 @@ return [
         'tenant_max_concurrent' => (int) env('CALLING_TENANT_MAX_CONCURRENT', 5),
         'tenant_calls_per_minute' => (int) env('CALLING_TENANT_CALLS_PER_MINUTE', 20),
         'scheduler_batch_size' => 25,
+        // Someone in two campaigns is never rung by both at once, and gets this long between them.
+        'same_person_gap_minutes' => (int) env('CALLING_SAME_PERSON_GAP_MINUTES', 30),
         'csv_max_rows' => 5000,
     ],
 

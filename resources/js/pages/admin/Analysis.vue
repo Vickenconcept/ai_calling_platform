@@ -97,6 +97,7 @@ const results: Record<string, { label: string; color: string }> = {
     appointment_booked: { label: 'Booked', color: 'bg-teal-500' },
     callback_requested: { label: 'Call back', color: 'bg-sky-500' },
     not_interested: { label: 'Not interested', color: 'bg-slate-400' },
+    hung_up: { label: 'Hung up early', color: 'bg-orange-400' },
     no_answer: { label: 'No answer', color: 'bg-amber-400' },
     voicemail: { label: 'Voicemail', color: 'bg-amber-300' },
     wrong_number: { label: 'Wrong number', color: 'bg-orange-400' },
@@ -255,8 +256,8 @@ const busiestCountry = computed(() =>
                             >
                                 <span class="font-medium">{{ c.country }}</span>
                                 <span class="text-muted-foreground tabular-nums"
-                                    >{{ c.calls }} calls ·
-                                    {{ c.answer_rate }}% answered</span
+                                    >{{ c.calls }} calls · {{ c.answer_rate }}%
+                                    answered</span
                                 >
                             </div>
                             <div
@@ -273,9 +274,11 @@ const busiestCountry = computed(() =>
                     </ul>
                 </div>
 
-                <div class="surface overflow-hidden">
+                <div class="overflow-hidden surface">
                     <div class="p-5 pb-3">
-                        <h2 class="font-semibold">Which services carried them</h2>
+                        <h2 class="font-semibold">
+                            Which services carried them
+                        </h2>
                         <p class="text-sm text-muted-foreground">
                             Only you see these names. Use them to spot a service
                             that is answering less or costing more.
@@ -288,7 +291,9 @@ const busiestCountry = computed(() =>
                                     class="bg-muted/50 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                                 >
                                     <th class="px-5 py-2.5">Voice · Carrier</th>
-                                    <th class="px-3 py-2.5 text-right">Calls</th>
+                                    <th class="px-3 py-2.5 text-right">
+                                        Calls
+                                    </th>
                                     <th class="px-3 py-2.5 text-right">
                                         Answered
                                     </th>
@@ -303,13 +308,19 @@ const busiestCountry = computed(() =>
                                     <td class="px-5 py-3 font-medium">
                                         {{ service(s) }}
                                     </td>
-                                    <td class="px-3 py-3 text-right tabular-nums">
+                                    <td
+                                        class="px-3 py-3 text-right tabular-nums"
+                                    >
                                         {{ s.calls }}
                                     </td>
-                                    <td class="px-3 py-3 text-right tabular-nums">
+                                    <td
+                                        class="px-3 py-3 text-right tabular-nums"
+                                    >
                                         {{ s.answer_rate }}%
                                     </td>
-                                    <td class="px-5 py-3 text-right tabular-nums">
+                                    <td
+                                        class="px-5 py-3 text-right tabular-nums"
+                                    >
                                         {{ money(s.cost_cents) }}
                                     </td>
                                 </tr>

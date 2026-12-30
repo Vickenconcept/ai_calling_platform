@@ -2,12 +2,17 @@
 
 namespace Tests\Feature\Calling;
 
+use App\Calling\Calls\CallEventProcessor;
 use App\Calling\Calls\CallFinalizer;
 use App\Calling\Calls\CallPlacer;
 use App\Calling\Calls\ConversationMemory;
 use App\Calling\Campaigns\CampaignScheduler;
 use App\Calling\Compliance\ComplianceGate;
+use App\Calling\Data\CallState;
+use App\Calling\Data\ParsedEvent;
+use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallOutcome;
+use App\Calling\Enums\CallStatus;
 use App\Calling\Outbox\OutboxDispatcher;
 use App\Jobs\PlaceCallJob;
 use App\Models\Call;
@@ -329,6 +334,127 @@ class CampaignSchedulingTest extends TestCase
         $this->assertStringContainsString('callback requested', $memory);
         $this->assertStringNotContainsString('A test call', $memory);
         $this->assertSame('', ConversationMemory::about($this->team->id, null));
+    }
+
+    public function test_two_campaigns_never_ring_the_same_person_together(): void
+    {
+        $cc = $this->enrolled();
+        $second = $this->campaign($this->team, $this->campaign->agent, $this->campaign->phoneNumber, ['name' => 'Second']);
+        $again = $this->enroll($second, $cc->contact);
+        $free = $this->enroll($second, $this->contact($this->team));
+        $run = fn () => app(CampaignScheduler::class)->dispatchDue();
+        $calls = fn (Campaign $campaign) => Call::withoutGlobalScopes()->where('campaign_id', $campaign->id)->pluck('campaign_contact_id')->all();
+
+        $run();
+        $this->assertSame([$cc->id], $calls($this->campaign));
+        $this->assertSame([$free->id], $calls($second), 'the next person goes ahead');
+
+        app(CallFinalizer::class)->finalize(Call::withoutGlobalScopes()->firstWhere('campaign_id', $this->campaign->id), CallOutcome::Interested);
+        $this->travel(6)->minutes();
+        $run();
+        $this->assertNotContains($again->id, $calls($second), 'not straight after the other campaign');
+
+        $this->travel(31)->minutes();
+        $run();
+        $this->assertContains($again->id, $calls($second), 'but each campaign does call them');
+    }
+
+    public function test_a_new_campaign_can_leave_out_people_in_another_unfinished_one(): void
+    {
+        config(['inertia.ssr.enabled' => false]);
+        $taken = $this->enrolled()->contact_id;
+        $free = $this->contact($this->team)->id;
+        $people = ['contact_ids' => [$taken, $free]];
+        $base = "/{$this->team->slug}/calling/campaigns";
+        $data = $people + ['agent_id' => $this->campaign->agent_id, 'timezone' => 'Africa/Lagos', 'calling_hours_start' => '09:00', 'calling_hours_end' => '17:00', 'calling_days' => [1]];
+        $inside = fn (string $name) => CampaignContact::withoutGlobalScopes()->where('campaign_id', Campaign::withoutGlobalScopes()->firstWhere('name', $name)->id)->pluck('contact_id')->sort()->values()->all();
+
+        $this->actingAs($this->owner)->postJson("{$base}/audience", $people)->assertJson(['will_call' => 2, 'elsewhere' => 0]);
+        $this->actingAs($this->owner)->postJson("{$base}/audience", $people + ['skip_other_campaigns' => true])->assertJson(['will_call' => 1, 'elsewhere' => 1]);
+
+        $this->actingAs($this->owner)->post($base, ['name' => 'Fresh', 'skip_other_campaigns' => true] + $data)->assertSessionHasNoErrors();
+        $this->assertSame([$free], $inside('Fresh'));
+        $this->actingAs($this->owner)->post($base, ['name' => 'Everyone'] + $data)->assertSessionHasNoErrors();
+        $this->assertSame([$taken, $free], $inside('Everyone'));
+
+        Campaign::withoutGlobalScopes()->update(['status' => 'completed']);
+        $this->actingAs($this->owner)->postJson("{$base}/audience", $people + ['skip_other_campaigns' => true])->assertJson(['will_call' => 2, 'elsewhere' => 0]);
+    }
+
+    public function test_calls_and_people_are_filtered_and_exported_for_their_own_workspace_only(): void
+    {
+        config(['inertia.ssr.enabled' => false]);
+        $call = fn (CampaignContact $cc, string $outcome, array $more = []) => Call::withoutGlobalScopes()->create($more + ['team_id' => $cc->team_id, 'campaign_id' => $cc->campaign_id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => uniqid(), 'from_number' => '+2348011112222', 'to_number' => $cc->contact->phone_e164, 'status' => 'completed', 'outcome' => $outcome]);
+        $ngozi = $this->enrolled(['name' => 'Ngozi', 'phone_e164' => '+2348030009991'], ['status' => 'completed', 'last_outcome' => 'interested', 'attempts' => 1]);
+        $sly = $this->enrolled(['name' => '=HYPERLINK("x")', 'phone_e164' => '+2348030009992'], ['status' => 'exhausted', 'last_outcome' => 'no_answer', 'attempts' => 2]);
+        $call($ngozi, 'interested', ['summary' => 'Wants, a "demo"']);
+        $call($sly, 'no_answer');
+        [$stranger, $other] = $this->tenant();
+        $theirs = $this->campaign($other, $this->agent($other), $this->number($other, ['e164' => '+2348011113333']));
+        $call($this->enroll($theirs, $this->contact($other, ['name' => 'Secret'])), 'interested');
+
+        $url = "/{$this->team->slug}/calling";
+        $this->actingAs($this->owner)->get("{$url}/calls?result=interested&q=Ngo&days=7")->assertInertia(fn ($page) => $page->where('calls.total', 1)->where('calls.data.0.contact.name', 'Ngozi'));
+        $this->actingAs($this->owner)->get("{$url}/calls?campaign={$theirs->id}")->assertInertia(fn ($page) => $page->where('calls.total', 0));
+
+        $all = $this->actingAs($this->owner)->get("{$url}/calls/export")->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Wants, a ""demo"""', $all);
+        $this->assertStringContainsString('+2348030009991', $all);
+        $this->assertStringContainsString("'=HYPERLINK", $all, 'never run as a formula');
+        $this->assertStringNotContainsString('Secret', $all);
+        $this->assertStringNotContainsString('+2348011112222', $all, 'the line we call from may be shared');
+        $this->assertStringNotContainsString('HYPERLINK', $this->actingAs($this->owner)->get("{$url}/calls/export?result=interested")->streamedContent());
+
+        $this->assertStringContainsString('When (Africa/Lagos)', $this->actingAs($this->owner)->get("{$url}/calls/export?tz=Africa/Lagos")->streamedContent());
+        $this->actingAs($this->owner)->get("{$url}/calls/export?tz=nonsense")->assertOk();
+
+        $people = "{$url}/campaigns/{$this->campaign->id}";
+        $this->actingAs($this->owner)->get("{$people}?result=done")->assertInertia(fn ($page) => $page->where('people.total', 1)->where('results.gave_up', 1));
+        $done = $this->actingAs($this->owner)->get("{$people}/export?result=done")->assertOk()->streamedContent();
+        $this->assertStringContainsString('Ngozi,+2348030009991,Done,Interested,1', $done);
+        $this->assertStringNotContainsString('HYPERLINK', $done);
+        $this->actingAs($stranger)->get("/{$other->slug}/calling/campaigns/{$this->campaign->id}/export")->assertNotFound();
+    }
+
+    public function test_someone_who_hangs_up_before_talking_is_tried_again_but_a_refusal_is_final(): void
+    {
+        $result = function (string $said, int $seconds = 10, string $reason = 'user_hangup') {
+            $cc = $this->enrolled(['phone_e164' => '+23480300'.random_int(10000, 99999)]);
+            $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => uniqid(), 'to_number' => '+2348030000001', 'provider_call_id' => uniqid('p'), 'status' => 'in_progress']);
+            app(CallEventProcessor::class)->process(new ParsedEvent('x', CallEventType::Analyzed, $call->provider_call_id, [], new CallState($call->provider_call_id, CallStatus::Completed, $reason, $seconds, 'They left.', [['role' => 'user', 'content' => $said]], null, ['interested' => false])));
+
+            return [$call->refresh()->outcome, $cc->refresh()->status];
+        };
+
+        $this->assertSame(['hung_up', 'pending'], $result('Hello? (unintelligible audio)'));
+        $this->assertSame(['not_interested', 'completed'], $result('No.'));
+        $this->assertSame(['not_interested', 'completed'], $result('Hello?', 40));
+        $this->assertSame(['not_interested', 'completed'], $result('Hello?', 10, 'agent_hangup'));
+        $this->assertSame(['not_interested', 'completed'], $result('I already told you people about this'));
+    }
+
+    public function test_a_call_keeps_the_time_of_each_step_and_only_the_admin_sees_that_we_had_to_ask(): void
+    {
+        config(['app.admin_email' => 'boss@example.com', 'inertia.ssr.enabled' => false]);
+        $cc = $this->enrolled();
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'campaign_id' => $this->campaign->id, 'campaign_contact_id' => $cc->id, 'contact_id' => $cc->contact_id, 'idempotency_key' => 't', 'to_number' => '+2348030000001', 'provider_call_id' => 'p1', 'status' => 'queued']);
+        $this->travel(5)->seconds();
+        $call->update(['status' => 'dialing', 'started_at' => now()]);
+        $picked = now()->addSeconds(10);
+        $this->travel(3)->minutes();
+        $over = new ParsedEvent('poll:p1', CallEventType::Analyzed, 'p1', [], new CallState('p1', CallStatus::Completed, 'agent_hangup', 30, 'Done.', [], null, ['interested' => true], null, $picked, $picked->copy()->addSeconds(30)));
+        app(CallEventProcessor::class)->process($over);
+        $this->travel(1)->hours();
+        app(CallEventProcessor::class)->process($over);
+
+        $url = "/{$this->team->slug}/calling/calls/{$call->id}";
+        $steps = collect($this->actingAs($this->owner)->get($url)->assertOk()->inertiaProps('timeline'));
+        $this->assertSame(['queued', 'dialed', 'connected', 'ended', 'heard', 'result'], $steps->pluck('step')->all());
+        $this->assertSame(['09:00:00', '09:00:05', '09:00:15', '09:00:45', '09:03:05', '09:03:05'], $steps->map(fn ($s) => substr($s['at'], 11, 8))->all());
+        $this->assertNull($steps->firstWhere('step', 'heard')['note']);
+
+        $this->owner->forceFill(['email' => 'boss@example.com'])->save();
+        $this->assertStringContainsString('the app asked for it', collect($this->actingAs($this->owner->fresh())->get($url)->inertiaProps('timeline'))->firstWhere('step', 'heard')['note']);
     }
 
     public function test_an_opt_out_during_a_call_adds_the_number_to_the_do_not_call_list(): void
