@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\Calling;
 
-use App\Calling\Calls\CallEventProcessor;
-use App\Calling\Data\ParsedEvent;
-use App\Calling\Enums\CallEventType;
-use App\Calling\Enums\CallStatus;
+use App\Calling\Calls\CallFollower;
+use App\Calling\Calls\TestCallService;
 use App\Calling\Exceptions\ProviderException;
 use App\Calling\Exceptions\ProviderNotConfigured;
 use App\Calling\Registry\ProviderRegistry;
@@ -13,11 +11,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Call;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /** Follows one test call while the owner watches, so it works even where webhooks cannot reach us. */
 class TestCallController extends Controller
 {
+    /** How many test calls the workspace has left, for the window that places them. */
+    public function allowance(Request $request, TestCallService $tests): JsonResponse
+    {
+        return response()->json($tests->allowance($request->attributes->get('team')->id));
+    }
+
     /**
      * Follow a test call
      *
@@ -28,28 +33,10 @@ class TestCallController extends Controller
      * @response array{id: int, status: string, outcome: ?string, to_number: string, duration_seconds: ?int, summary: ?string, transcript: ?string, error: ?string}
      */
     #[Group('Test calls')]
-    public function show(Call $call, ProviderRegistry $registry, CallEventProcessor $events): JsonResponse
+    public function show(Call $call, CallFollower $follower): JsonResponse
     {
         abort_unless($call->is_test, 404);
-
-        // An outcome is only written once the call is fully over.
-        if ($call->provider_call_id && $call->outcome === null) {
-            try {
-                $state = $registry->voiceAgentFor($call->team_id, $call->voice_provider)->getCall($call->provider_call_id);
-                $type = match ($state->status) {
-                    CallStatus::InProgress => CallEventType::Started,
-                    CallStatus::Completed => $state->summary !== null || $state->analysis !== [] ? CallEventType::Analyzed : CallEventType::Ended,
-                    CallStatus::Failed => CallEventType::Failed,
-                    default => null,
-                };
-                if ($type) {
-                    $events->process(new ParsedEvent("poll:{$call->provider_call_id}", $type, $call->provider_call_id, [], $state));
-                    $call->refresh();
-                }
-            } catch (ProviderException|ProviderNotConfigured $e) {
-                report($e); // Show what we already know; the next poll tries again.
-            }
-        }
+        $follower->follow($call);
 
         return response()->json($call->only(['id', 'status', 'outcome', 'to_number', 'duration_seconds', 'summary', 'transcript', 'error']));
     }

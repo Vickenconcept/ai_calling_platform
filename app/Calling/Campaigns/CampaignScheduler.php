@@ -4,6 +4,7 @@ namespace App\Calling\Campaigns;
 
 use App\Calling\Calls\CallEventProcessor;
 use App\Calling\Calls\CallFinalizer;
+use App\Calling\Calls\CallFollower;
 use App\Calling\Calls\CallPlacer;
 use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Data\ParsedEvent;
@@ -56,6 +57,7 @@ class CampaignScheduler
         $stats = ['queued' => 0, 'blocked' => 0, 'deferred' => 0];
 
         // Each part on its own: one that fails is logged and the others still run.
+        $this->separately(fn () => $this->followOpenCalls());
         $this->separately(fn () => $this->reapStaleCalls());
 
         Campaign::withoutGlobalScopes()
@@ -196,6 +198,22 @@ class CampaignScheduler
             'status' => CallStatus::Queued->value,
             'scheduled_at' => now(),
         ]);
+    }
+
+    /**
+     * A call should not read "In progress" after it has ended just because its report never arrived. Any call
+     * still open two minutes after it was placed is asked about, each time the background work runs.
+     */
+    public function followOpenCalls(): void
+    {
+        $open = Call::withoutGlobalScopes()->whereNotNull('provider_call_id')->whereNull('outcome')
+            ->whereBetween('created_at', [now()->subDay(), now()->subMinutes(2)])
+            ->where(fn ($q) => $q->active()->orWhere('status', CallStatus::Completed->value))
+            ->oldest('updated_at')->limit(100)->get();
+
+        foreach ($open as $call) {
+            $this->separately(fn () => app(CallFollower::class)->follow($call));
+        }
     }
 
     /** A lost webhook must not hold a concurrency slot forever. */

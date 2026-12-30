@@ -474,4 +474,19 @@ class CampaignSchedulingTest extends TestCase
         $this->assertSame('failed', $call->fresh()->status);
         $this->assertSame(['pending', 0], [$cc->fresh()->status, $cc->fresh()->attempts]);
     }
+
+    public function test_a_finished_call_is_closed_even_when_its_report_never_arrives(): void
+    {
+        [, $team] = $this->tenant();
+        $call = Call::withoutGlobalScopes()->create(['team_id' => $team->id, 'is_test' => true, 'idempotency_key' => 'lost-report', 'to_number' => '+2348031234567', 'voice_provider' => 'fake', 'provider_call_id' => 'ended-long-ago', 'status' => 'in_progress']);
+
+        app(CampaignScheduler::class)->followOpenCalls();
+        $this->assertSame('in_progress', $call->refresh()->status);
+
+        $this->travel(3)->minutes();
+        app(CampaignScheduler::class)->followOpenCalls();
+
+        $this->assertSame('completed', $call->refresh()->status);
+        $this->assertNotNull($call->outcome);
+    }
 }
