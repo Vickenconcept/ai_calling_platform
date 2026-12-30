@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Teams\StartNewAccount;
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Plans;
 use App\Calling\Billing\Trial;
 use App\Calling\Campaigns\CampaignLimits;
 use App\Calling\Numbers\CallingNumbers;
@@ -64,11 +65,16 @@ class UserController extends Controller
     {
         return Inertia::render('admin/User', [
             'account' => $this->present($request, $user),
+            'plans' => app(Plans::class)->onOffer()->map->only(['id', 'name', 'price_cents', 'credit_cents'])->values(),
             'workspaces' => $user->teams()->get()->map(fn (Team $team) => [
                 'id' => $team->id,
                 'name' => $team->name,
                 'role' => (string) $team->pivot->getRawOriginal('role'),
                 'balance_cents' => $credits->balanceCents($team->id),
+                'plan' => ($now = app(Plans::class)->current($team->id)) ? [
+                    'name' => $now->plan->name, 'price_cents' => $now->price_cents, 'ends_at' => $now->current_period_end->toIso8601String(),
+                    'renews' => $now->card !== null && ! $now->cancelled_at, 'past_due' => $now->status === 'past_due',
+                ] : null,
                 'trial' => app(Trial::class)->status($team->id),
                 'limits' => [
                     'own' => Arr::only(CallingSetting::forTeam($team->id)->getAttributes(), CampaignLimits::FIELDS),

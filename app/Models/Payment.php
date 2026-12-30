@@ -7,7 +7,7 @@ use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-/** One attempt to buy call credit through a payment gateway. */
+/** One attempt to pay for a plan or for extra credit through a payment gateway. */
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */

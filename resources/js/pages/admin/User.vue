@@ -3,12 +3,14 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { LogIn, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
+import SelectField from '@/components/calling/SelectField.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import Toggle from '@/components/calling/Toggle.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { dollars } from '@/lib/plans';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Customers', href: '/admin/users' }] },
@@ -25,11 +27,24 @@ const props = defineProps<{
         self: boolean;
         joined: string;
     };
+    plans: {
+        id: number;
+        name: string;
+        price_cents: number;
+        credit_cents: number;
+    }[];
     workspaces: {
         id: number;
         name: string;
         role: string;
         balance_cents: number;
+        plan: {
+            name: string;
+            price_cents: number;
+            ends_at: string;
+            renews: boolean;
+            past_due: boolean;
+        } | null;
         trial: {
             active: boolean;
             days_left: number;
@@ -95,6 +110,38 @@ const saveLimits = (id: number) =>
                 v === '' ? null : v,
             ]),
         ),
+        { preserveScroll: true },
+    );
+
+const planChoice = ref<Record<number, string>>(
+    Object.fromEntries(props.workspaces.map((w) => [w.id, ''])),
+);
+const givePlan = (id: number, name: string) => {
+    const plan = props.plans.find((p) => String(p.id) === planChoice.value[id]);
+
+    if (
+        plan &&
+        confirm(
+            `Give ${name} one month of ${plan.name}, with ${dollars(plan.credit_cents)} credit? They are not charged for this month.`,
+        )
+    ) {
+        router.post(
+            `/admin/workspaces/${id}/plan`,
+            { plan_id: plan.id },
+            {
+                preserveScroll: true,
+                onSuccess: () => (planChoice.value[id] = ''),
+            },
+        );
+    }
+};
+const endPlan = (id: number, name: string) =>
+    confirm(
+        `End the plan of ${name} now? What is left of its credit goes. Extra credit stays.`,
+    ) &&
+    router.post(
+        `/admin/workspaces/${id}/plan`,
+        { plan_id: null },
         { preserveScroll: true },
     );
 
@@ -279,6 +326,57 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                                 : 'Add credit'
                         }}</Button>
                     </form>
+
+                    <div
+                        v-if="plans.length || w.plan"
+                        class="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm"
+                    >
+                        <p class="mr-auto text-muted-foreground">
+                            <template v-if="w.plan"
+                                >{{ w.plan.name }} plan,
+                                {{ dollars(w.plan.price_cents) }} a month.
+                                {{
+                                    w.plan.past_due
+                                        ? 'Payment due since'
+                                        : w.plan.renews
+                                          ? 'Renews'
+                                          : 'Ends'
+                                }}
+                                {{
+                                    new Date(
+                                        w.plan.ends_at,
+                                    ).toLocaleDateString()
+                                }}</template
+                            >
+                            <template v-else>No plan</template>
+                        </p>
+                        <template v-if="plans.length">
+                            <SelectField
+                                v-model="planChoice[w.id]"
+                                :options="
+                                    plans.map((p) => ({
+                                        value: String(p.id),
+                                        label: p.name,
+                                    }))
+                                "
+                                placeholder="Choose a plan"
+                                class="w-44"
+                            />
+                            <Button
+                                size="sm"
+                                :disabled="!planChoice[w.id]"
+                                @click="givePlan(w.id, w.name)"
+                                >Give a month</Button
+                            >
+                        </template>
+                        <Button
+                            v-if="w.plan"
+                            size="sm"
+                            variant="outline"
+                            @click="endPlan(w.id, w.name)"
+                            >End plan</Button
+                        >
+                    </div>
 
                     <div
                         class="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-sm"

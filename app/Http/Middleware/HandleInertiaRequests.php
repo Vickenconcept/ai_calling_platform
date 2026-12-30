@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Plans;
 use App\Calling\Billing\Trial;
 use App\Calling\Numbers\OwnNumberAccess;
 use App\Models\CallingSetting;
@@ -70,12 +71,12 @@ class HandleInertiaRequests extends Middleware
         ];
     }
 
-    /** @return array{cents: int, minutes: int, trial_days: int|null, trial_ended: bool, trial_used: string|null, state: string} */
+    /** @return array{cents: int, minutes: int, trial_days: int|null, trial_ended: bool, trial_used: string|null, needs_plan: bool, state: string} */
     private function credit(int $teamId): array
     {
         $credits = app(Credits::class);
         $cents = $credits->balanceCents($teamId);
-        $price = max(1, (int) config('calling.billing.price_cents_per_minute'));
+        $price = max(1, app(Plans::class)->pricePerMinute($teamId));
         $trial = app(Trial::class)->status($teamId);
         $onTrial = (bool) ($trial['active'] ?? false);
 
@@ -86,6 +87,8 @@ class HandleInertiaRequests extends Middleware
             // Only worth saying while there is no credit to carry on with.
             'trial_ended' => $trial !== null && ! $onTrial && $cents <= 0 && ! $credits->isPlatformTeam($teamId),
             'trial_used' => $onTrial && $trial['minutes_limit'] ? "{$trial['minutes_used']} of {$trial['minutes_limit']} free minutes used" : null,
+            // With nothing left, whether the way on is a plan or more credit.
+            'needs_plan' => $cents <= 0 && ! $onTrial && app(Plans::class)->needsPlan($teamId),
             'state' => match (true) {
                 $credits->isPlatformTeam($teamId) => 'platform',
                 $onTrial => 'trial',

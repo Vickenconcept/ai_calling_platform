@@ -42,15 +42,18 @@ import DashboardScene from '@/components/site/DashboardScene.vue';
 import DayScenes from '@/components/site/DayScenes.vue';
 import HeroBackdrop from '@/components/site/HeroBackdrop.vue';
 import HeroFlow from '@/components/site/HeroFlow.vue';
+import PlanCards from '@/components/site/PlanCards.vue';
 import PremiumFooter from '@/components/site/PremiumFooter.vue';
 import SectionHead from '@/components/site/SectionHead.vue';
 import TalkScene from '@/components/site/TalkScene.vue';
 import { useReveal } from '@/composables/useReveal';
+import type { PlanOffer } from '@/lib/plans';
 import { dashboard, home, login, register } from '@/routes';
 
 const props = defineProps<{
     trial: { days: number; minutes: number };
     pricePerMinuteCents: number;
+    plans: PlanOffer[];
     payWith: string[];
     industries: string[];
     supportEmail: string | null;
@@ -116,7 +119,7 @@ const startLabel = computed(() =>
 const offer = computed(() =>
     props.trial.days
         ? `${props.trial.days} ${props.trial.days === 1 ? 'day' : 'days'} free${props.trial.minutes ? ` with ${props.trial.minutes} call minutes` : ''}. No card needed.`
-        : 'No monthly plan. No card needed to look around.',
+        : 'No card needed to look around.',
 );
 
 // The bar belongs to the dark opening and turns white after it.
@@ -223,7 +226,7 @@ const cost = computed(
                         </li>
                     </ul>
                     <p class="ready">Ready-written for your line of work</p>
-                    <div class="trades" aria-label="Lines of work">
+                    <div class="trades" role="group" aria-label="Lines of work">
                         <span v-for="t in trades" :key="t.name"
                             ><component :is="t.icon" class="size-4" />{{
                                 t.name
@@ -276,14 +279,31 @@ const cost = computed(
 
             <section id="price" class="band mist">
                 <div class="wrap">
+                    <template v-if="plans.length">
+                        <SectionHead
+                            :icon="Wallet"
+                            eyebrow="Simple pricing"
+                            title="Pick a plan."
+                            accent="Start calling."
+                            text="Every plan comes with call credit each month. Need more? Add extra credit any time, and stop whenever you like."
+                        />
+                        <div data-reveal>
+                            <PlanCards
+                                :plans="plans"
+                                :href="start"
+                                :label="startLabel"
+                            />
+                        </div>
+                    </template>
                     <SectionHead
+                        v-else
                         :icon="Wallet"
                         eyebrow="Simple pricing"
                         title="Pay for talking."
                         accent="Nothing else."
                         :text="`$${(pricePerMinuteCents / 100).toFixed(2)} for each minute started. No monthly plan, and a call nobody answers costs nothing.`"
                     />
-                    <div class="pricing" data-reveal>
+                    <div v-if="!plans.length" class="pricing" data-reveal>
                         <div class="sum">
                             <label for="minutes"
                                 ><span>Minutes on the phone</span

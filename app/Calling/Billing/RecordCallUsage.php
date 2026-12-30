@@ -26,7 +26,7 @@ class RecordCallUsage implements OutboxHandler
             [
                 'team_id' => $call->team_id,
                 'quantity' => $minutes,
-                'amount_cents' => $costless ? 0 : -$minutes * (int) config('calling.billing.price_cents_per_minute'),
+                'amount_cents' => $costless ? 0 : -$minutes * app(Plans::class)->pricePerMinute((int) $call->team_id),
                 'provider_cost_cents' => (int) $call->provider_cost_cents,
                 'description' => ($free ? 'Free trial call to ' : match (true) {
                     $call->is_test => 'Test call to ',

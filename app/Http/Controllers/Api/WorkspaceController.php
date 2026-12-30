@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Plans;
 use App\Calling\Support\DashboardSummary;
 use App\Calling\Support\WorkspaceSettings;
 use App\Http\Controllers\Controller;
@@ -60,13 +61,14 @@ class WorkspaceController extends Controller
     /**
      * Get the credit balance and recent usage
      *
-     * All amounts are in cents. `entries` holds the last 30 charges and top-ups.
+     * All amounts are in cents. `entries` holds the last 30 charges and top-ups. `plan` is the name of the monthly plan, or null without one.
      */
     public function billing(Request $request, Credits $credits): JsonResponse
     {
         return response()->json([
             'balance_cents' => $credits->balanceCents($this->teamId($request)),
-            'price_per_minute_cents' => (int) config('calling.billing.price_cents_per_minute'),
+            'price_per_minute_cents' => app(Plans::class)->pricePerMinute($this->teamId($request)),
+            'plan' => app(Plans::class)->current($this->teamId($request))?->plan->name,
             'entries' => UsageEntry::query()->latest()->limit(30)->get(['id', 'type', 'quantity', 'amount_cents', 'description', 'created_at']),
         ]);
     }

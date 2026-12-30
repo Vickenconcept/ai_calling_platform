@@ -2,6 +2,8 @@
 
 namespace App\Calling\Support;
 
+use App\Calling\Billing\Plans;
+use App\Models\Plan;
 use Illuminate\Http\Request;
 use RalphJSmit\Laravel\SEO\SchemaCollection;
 use RalphJSmit\Laravel\SEO\Support\ImageMeta;
@@ -68,7 +70,15 @@ class PageMeta
     {
         $name = (string) config('app.name');
         $home = url('/');
-        $price = number_format((int) config('calling.billing.price_cents_per_minute') / 100, 2, '.', '');
+        $money = fn (int $cents): string => number_format($cents / 100, 2, '.', '');
+        $offer = fn (string $price, string $unit): array => [
+            '@type' => 'Offer',
+            'priceSpecification' => ['@type' => 'UnitPriceSpecification', 'price' => $price, 'priceCurrency' => 'USD', 'unitText' => $unit],
+        ];
+        $plans = app(Plans::class)->onOffer();
+        $offers = $plans->isEmpty()
+            ? $offer($money((int) config('calling.billing.price_cents_per_minute')), 'minute of calling')
+            : $plans->map(fn (Plan $plan): array => ['name' => $plan->name] + $offer($money($plan->price_cents), 'month'))->all();
 
         return SchemaCollection::make()
             ->add(fn (): array => [
@@ -87,15 +97,7 @@ class PageMeta
                 'description' => $description,
                 'applicationCategory' => 'BusinessApplication',
                 'operatingSystem' => 'Web',
-                'offers' => [
-                    '@type' => 'Offer',
-                    'priceSpecification' => [
-                        '@type' => 'UnitPriceSpecification',
-                        'price' => $price,
-                        'priceCurrency' => 'USD',
-                        'unitText' => 'minute of calling',
-                    ],
-                ],
+                'offers' => $offers,
             ]);
     }
 }

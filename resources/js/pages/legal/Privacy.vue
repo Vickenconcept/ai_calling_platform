@@ -48,7 +48,9 @@ defineProps<{ company: string; email: string | null }>();
                 </li>
                 <li>
                     Payments: amount, date and reference. Card and bank details
-                    are entered with the payment company and never reach us.
+                    are entered with the payment company and never reach us. If
+                    you pay for a plan by card, we keep the last four digits and
+                    a code that lets the payment company charge it again.
                 </li>
                 <li>
                     Technical records such as IP address and browser, to keep

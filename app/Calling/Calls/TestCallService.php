@@ -3,6 +3,7 @@
 namespace App\Calling\Calls;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Plans;
 use App\Calling\Billing\Trial;
 use App\Calling\Enums\CallStatus;
 use App\Calling\Exceptions\TestCallRefused;
@@ -60,10 +61,10 @@ class TestCallService
         }
         if (! app(Credits::class)->hasCredit($teamId)) {
             if (app(Trial::class)->status($teamId) !== null) {
-                throw new TestCallRefused('Your free trial has ended. Add credit in Billing to keep calling.');
+                throw new TestCallRefused('Your free trial has ended. '.app(Plans::class)->howToGoOn($teamId).' in Billing to keep calling.');
             }
 
-            throw new TestCallRefused('You have no credit left. Add credit in Billing to keep calling.');
+            throw new TestCallRefused('You have no credit left. '.app(Plans::class)->howToGoOn($teamId).' in Billing to keep calling.');
         }
         if (! $settings->test_number || ! $settings->test_number_confirmed_at) {
             throw new TestCallRefused('Save and confirm your own phone number before placing a test call.');

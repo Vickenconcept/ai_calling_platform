@@ -35,7 +35,7 @@ class Credits
         $onTheWay = Call::withoutGlobalScopes()->active()->where('team_id', $teamId)->where('is_test', false)
             ->when($ignoreCallId, fn ($q) => $q->whereKeyNot($ignoreCallId))->count();
 
-        return $balance >= ($onTheWay + 1) * (int) config('calling.billing.price_cents_per_minute');
+        return $balance >= ($onTheWay + 1) * app(Plans::class)->pricePerMinute($teamId);
     }
 
     /**
@@ -44,7 +44,7 @@ class Credits
      */
     public function affordableSeconds(int $teamId, ?int $callId = null): ?int
     {
-        $price = (int) config('calling.billing.price_cents_per_minute');
+        $price = app(Plans::class)->pricePerMinute($teamId);
         if (config('calling.billing.allow_negative_balance') || $this->isPlatformTeam($teamId)) {
             return null;
         }

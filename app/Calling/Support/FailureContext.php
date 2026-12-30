@@ -19,6 +19,7 @@ class FailureContext
         'calling.numbers.destroy' => 'Removing a number',
         'calling.numbers.answering' => 'Choosing who answers a number',
         'calling.billing.pay' => 'Paying for credit',
+        'calling.billing.plan.store' => 'Paying for a plan',
         'calling.billing.return' => 'Coming back from paying',
         'webhooks.payments' => 'Payment notice',
         'webhooks.receive' => 'Call report from a service',
@@ -35,6 +36,7 @@ class FailureContext
         'MoveAgentsToVoiceJob' => 'Moving agents to another voice service',
         'SyncNumberOrdersJob' => 'Checking number orders',
         'RenewNumberRentalsJob' => 'Charging monthly number rent',
+        'RenewPlansJob' => 'Renewing monthly plans',
         'ReconcilePaymentsJob' => 'Checking unfinished payments',
     ];
 

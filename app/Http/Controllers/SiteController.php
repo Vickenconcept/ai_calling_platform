@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Calling\Billing\Plans;
 use App\Calling\Payments\Payments;
 use App\Calling\Support\PageMeta;
 use Illuminate\Http\Response as HttpResponse;
@@ -11,11 +12,12 @@ use Inertia\Response;
 /** The pages anyone can see without an account. */
 class SiteController extends Controller
 {
-    public function home(Payments $payments): Response
+    public function home(Payments $payments, Plans $plans): Response
     {
         return Inertia::render('Welcome', [
             'trial' => ['days' => (int) config('calling.trial.days'), 'minutes' => (int) config('calling.trial.minutes')],
             'pricePerMinuteCents' => (int) config('calling.billing.price_cents_per_minute'),
+            'plans' => $plans->onOffer()->map($plans->present(...))->values(),
             'payWith' => array_column($payments->available(), 'label'),
             'supportEmail' => config('calling.company.email'),
             'industries' => array_values(array_column(array_diff_key(config('industries'), ['general' => true]), 'label')),

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\FailureController;
 use App\Http\Controllers\Admin\GuideController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\NumberController;
+use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\ServiceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
@@ -42,6 +43,11 @@ Route::middleware(['auth'])->group(function () {
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', EnsurePlatformAdmin::class])->group(function () {
     Route::get('/', [AdminController::class, 'index'])->name('index');
     Route::put('settings', [AdminController::class, 'settings'])->name('settings');
+    Route::get('plans', [PlanController::class, 'index'])->name('plans.index');
+    Route::post('plans', [PlanController::class, 'store'])->name('plans.store');
+    Route::put('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
+    Route::delete('plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
+    Route::post('workspaces/{team:id}/plan', [PlanController::class, 'assign'])->name('workspaces.plan');
     Route::put('services/voice', [ServiceController::class, 'voice'])->name('services.voice');
     Route::get('services/voices/search', [ServiceController::class, 'searchVoices'])->middleware('throttle:30,1')->name('services.voices.search');
     Route::post('services/voices', [ServiceController::class, 'addVoice'])->name('services.voices.add');

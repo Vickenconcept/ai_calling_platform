@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Calling;
 
 use App\Calling\Agents\AgentLibrary;
+use App\Calling\Billing\Plans;
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Calls\AgentRemover;
 use App\Calling\Calls\TestCallService;
@@ -62,6 +63,9 @@ class AgentController extends Controller
     /** Saving puts the agent live: there is no separate step to remember. */
     public function store(SaveAgentRequest $request, AgentPublisher $publisher)
     {
+        if ($refusal = app(Plans::class)->agentRefusal($request->attributes->get('team')->id)) {
+            throw ValidationException::withMessages(['name' => $refusal]);
+        }
         $agent = Agent::create($request->validated());
 
         try {

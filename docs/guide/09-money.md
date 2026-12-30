@@ -1,5 +1,24 @@
 # Money
 
+## Plans
+
+Make monthly plans on **Platform → Plans**. Each one has a price, the call credit it gives every month, and what it allows: agents, calls at once, calls a day and a number of their own.
+
+```flow
+Customer picks a plan -> Pays the first month -> Credit is added -> Renews every month
+```
+
+- **Until a plan is on offer, nothing changes:** customers buy credit as they need it. After that, a customer without a plan must choose one before buying extra credit.
+- **When plan credit runs out**, they add extra credit. Extra credit never ends with the month.
+- **Unused plan credit** goes when the month ends, unless you switched on keeping it for that plan.
+- **Paid by card**, a plan renews by itself, and the customer gets an email 3 days before. **Paid by transfer**, it cannot; they get an email to pay again.
+- **If a payment fails**, the plan works 3 more days and the card is tried once a day. Then the plan ends. Agents, contacts and extra credit stay.
+- **Moving up** is paid at once, starts a new month and keeps leftover credit. **Moving down** waits for the end of the month.
+- **Changing a plan's price or credit** is for new customers only. Those already on it keep what they agreed to.
+- A customer who paid you another way: open them under **Customers** and give them a month of a plan.
+
+Check each plan before you offer it: its credit should cost you less in calls than the customer pays.
+
 ## Credit
 
 Customers pay first and use it up. Credit is kept in US dollars and shown at the top of every page.

@@ -3,6 +3,7 @@
 namespace App\Calling\Campaigns;
 
 use App\Calling\Billing\Credits;
+use App\Calling\Billing\Plans;
 use App\Calling\Numbers\CallingNumbers;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -34,7 +35,9 @@ class CampaignHold
             return $why('There is no line to call from right now. Calling goes on as soon as there is one.', '/calling/numbers', 'See phone numbers');
         }
         if (! $this->credits->coversAnotherCall($campaign->team_id) && ! Call::query()->active()->where('is_test', false)->exists()) {
-            return $why('Your credit is used up. Add credit and calling goes on by itself.', '/calling/billing', 'Add credit');
+            $next = app(Plans::class)->howToGoOn($campaign->team_id);
+
+            return $why("Your credit is used up. {$next} and calling goes on by itself.", '/calling/billing', $next);
         }
         if ($campaign->starts_at?->isFuture()) {
             return $why('It has not reached its start date yet.');

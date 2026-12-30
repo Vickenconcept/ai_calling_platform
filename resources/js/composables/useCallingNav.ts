@@ -54,6 +54,7 @@ export function useCallingNav() {
 
     const adminTabs: Tab[] = [
         { label: 'Numbers', href: '/admin/numbers', match: '/admin/numbers' },
+        { label: 'Plans', href: '/admin/plans', match: '/admin/plans' },
         { label: 'Prices', href: '/admin', match: '/admin', exact: true },
         {
             label: 'Services',

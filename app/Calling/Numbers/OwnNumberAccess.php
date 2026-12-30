@@ -2,16 +2,18 @@
 
 namespace App\Calling\Numbers;
 
+use App\Calling\Billing\Plans;
 use App\Models\PhoneNumber;
 use App\Models\Team;
 use App\Models\User;
 
-/** Getting a private number is switched on per workspace by the platform admin. */
+/** Getting a private number comes with some plans, or is switched on per workspace by the platform admin. */
 class OwnNumberAccess
 {
     public static function allowed(Team $team, User $user): bool
     {
-        return $team->own_numbers_enabled || config('calling.numbers.own_for_all') || $user->isPlatformAdmin();
+        return $team->own_numbers_enabled || config('calling.numbers.own_for_all') || $user->isPlatformAdmin()
+            || (bool) app(Plans::class)->current($team->id)?->plan->own_number;
     }
 
     /** Whether the workspace has anything to do with numbers of its own. Everyone else never has to see one. */

@@ -33,7 +33,9 @@ const detail = computed(() => {
     }
 
     return c.state === 'empty'
-        ? 'add credit'
+        ? c.needs_plan
+            ? 'choose a plan'
+            : 'add credit'
         : `about ${c.minutes.toLocaleString()} min`;
 });
 const tone = computed(
@@ -66,7 +68,7 @@ const tone = computed(
         <span
             v-if="credit.trial_ended"
             class="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
-            >Add credit</span
+            >{{ credit.needs_plan ? 'Choose a plan' : 'Add credit' }}</span
         >
     </Link>
 </template>

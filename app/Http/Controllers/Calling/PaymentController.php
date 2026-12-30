@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Calling;
 
+use App\Calling\Billing\Plans;
 use App\Calling\Payments\PaymentException;
 use App\Calling\Payments\Payments;
 use App\Http\Controllers\Controller;
@@ -19,13 +20,17 @@ class PaymentController extends Controller
 
     public const MAX = 1000;
 
-    public function store(Request $request, Payments $payments): Response
+    public function store(Request $request, Payments $payments, Plans $plans): Response
     {
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:'.self::MIN, 'max:'.self::MAX],
             'gateway' => ['required', 'string', 'max:30'],
         ]);
         $team = $request->attributes->get('team');
+
+        if ($plans->needsPlan($team->id)) {
+            throw ValidationException::withMessages(['amount' => 'Choose a plan first. Extra credit goes on top of it.']);
+        }
 
         try {
             $url = $payments->begin(
@@ -50,12 +55,12 @@ class PaymentController extends Controller
 
         try {
             return $payments->confirm($payment)
-                ? $billing->with('success', 'Payment received. Your credit is added.')
+                ? $billing->with('success', $payment->plan_id ? 'Payment received. Your plan is on and its credit is added.' : 'Payment received. Your credit is added.')
                 : $billing->with('error', 'That payment was not completed. Nothing was added.');
         } catch (PaymentException $e) {
             report($e);
 
-            return $billing->with('error', 'We could not confirm the payment yet. Your credit appears once it is confirmed.');
+            return $billing->with('error', 'We could not confirm the payment yet. What you paid for appears once it is confirmed.');
         }
     }
 }

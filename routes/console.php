@@ -4,6 +4,7 @@ use App\Jobs\DispatchDueCampaignsJob;
 use App\Jobs\DispatchOutboxJob;
 use App\Jobs\ReconcilePaymentsJob;
 use App\Jobs\RenewNumberRentalsJob;
+use App\Jobs\RenewPlansJob;
 use App\Jobs\SendAppointmentRemindersJob;
 use App\Jobs\SendWeeklyReportsJob;
 use App\Jobs\SyncNumberOrdersJob;
@@ -15,6 +16,7 @@ Schedule::command('horizon:snapshot')->everyFiveMinutes()->when(fn (): bool => c
 Schedule::job(new DispatchDueCampaignsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new DispatchOutboxJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new RenewNumberRentalsJob)->hourly()->withoutOverlapping();
+Schedule::job(new RenewPlansJob)->hourly()->withoutOverlapping();
 Schedule::job(new ReconcilePaymentsJob)->hourly()->withoutOverlapping();
 Schedule::job(new SyncNumberOrdersJob)->everyFiveMinutes()->withoutOverlapping();
 // Sends each workspace its report on Monday morning in its own country.

@@ -4,6 +4,8 @@ import { Clock, LoaderCircle, Lock, PhoneCall, Wallet } from '@lucide/vue';
 import { computed } from 'vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
+import PlanPanel from '@/components/calling/PlanPanel.vue';
+import type { CurrentPlan } from '@/components/calling/PlanPanel.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
 import StatCard from '@/components/calling/StatCard.vue';
 import { Button } from '@/components/ui/button';
@@ -11,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCallingNav } from '@/composables/useCallingNav';
 import { useTeamUrl } from '@/composables/useTeamUrl';
+import type { PlanOffer } from '@/lib/plans';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Setup & billing', href: '#' }] },
@@ -24,6 +27,11 @@ const props = defineProps<{
     }[];
     limits: { min: number; max: number };
     balanceCents: number;
+    plans: PlanOffer[];
+    subscription: CurrentPlan | null;
+    needsPlan: boolean;
+    graceDays: number;
+    canManagePlan: boolean;
     isPlatform: boolean;
     supportEmail: string | null;
     pricePerMinuteCents: number;
@@ -112,18 +120,31 @@ const pay = () =>
                 </p>
             </div>
         </div>
+        <PlanPanel
+            v-if="!isPlatform && (plans.length || subscription)"
+            :plans="plans"
+            :current="subscription"
+            :gateways="gateways"
+            :can-manage="canManagePlan"
+            :grace-days="graceDays"
+            :support-email="supportEmail"
+        />
         <form
-            v-else-if="gateways.length"
+            v-if="!isPlatform && !needsPlan && gateways.length"
             class="grid gap-4 surface p-5"
             @submit.prevent="pay"
         >
             <div>
-                <h2 class="text-lg font-semibold">Add credit</h2>
+                <h2 class="text-lg font-semibold">
+                    {{ subscription ? 'Add extra credit' : 'Add credit' }}
+                </h2>
                 <p class="text-sm text-muted-foreground">
                     {{
                         balanceCents <= 0
                             ? 'Your balance is empty. Add credit to keep calling.'
-                            : 'Credit is added as soon as the payment is confirmed.'
+                            : subscription && !subscription.plan.rollover
+                              ? 'For when the credit in your plan is not enough. It does not end with the month.'
+                              : 'Credit is added as soon as the payment is confirmed.'
                     }}
                 </p>
             </div>
@@ -202,7 +223,10 @@ const pay = () =>
                 >
             </div>
         </form>
-        <div v-else class="flex gap-3 surface p-5">
+        <div
+            v-else-if="!isPlatform && !needsPlan"
+            class="flex gap-3 surface p-5"
+        >
             <span
                 class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300"
                 ><Wallet class="size-5"

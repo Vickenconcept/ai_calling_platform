@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Calling\Billing\Plans;
 use App\Calling\Calls\AgentPublisher;
 use App\Calling\Calls\AgentRemover;
 use App\Calling\Exceptions\AgentInUseException;
@@ -48,6 +49,9 @@ class AgentController extends Controller
      */
     public function store(SaveAgentRequest $request, AgentPublisher $publisher): JsonResponse
     {
+        if ($refusal = app(Plans::class)->agentRefusal($request->attributes->get('team')->id)) {
+            throw ValidationException::withMessages(['name' => $refusal]);
+        }
         $agent = Agent::create($request->validated())->refresh();
         $published = $this->tryPublish($agent, $publisher);
 

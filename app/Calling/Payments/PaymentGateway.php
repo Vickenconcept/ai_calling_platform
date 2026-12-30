@@ -34,6 +34,23 @@ interface PaymentGateway
     public function paid(Payment $payment): bool;
 
     /**
+     * What is needed to charge the same card again for a confirmed payment, or null when it was paid in a way that
+     * cannot be repeated, such as a bank transfer. Never the card number.
+     *
+     * @return array<string, string|null>|null always with last4 when a card was used
+     */
+    public function savedCard(Payment $payment): ?array;
+
+    /**
+     * Asks for money from a saved card. Whether it arrived is what paid() says afterwards.
+     *
+     * @param  array<string, string|null>  $card
+     *
+     * @throws PaymentException when the gateway could not be asked
+     */
+    public function charge(Payment $payment, array $card): void;
+
+    /**
      * The reference a signed "money received" notice is about, or null for any other notice.
      * A notice that is not signed by the gateway is refused with a 401.
      */

@@ -5,7 +5,7 @@ defineProps<{ company: string; email: string | null }>();
 </script>
 
 <template>
-    <LegalPage title="Terms of use" updated="17 December 2026">
+    <LegalPage title="Terms of use" updated="30 December 2026">
         <section>
             <h2>The service</h2>
             <p>
@@ -56,10 +56,20 @@ defineProps<{ company: string; email: string | null }>();
         <section>
             <h2>Price and payment</h2>
             <p>
-                Calls are paid for from credit you buy in advance and are billed
-                per started minute at the price shown in your account. A number
-                of your own is charged monthly. A free trial ends on its date or
-                when its minutes are used.
+                Calls are paid for in advance, from the credit that comes with a
+                monthly plan or credit you buy, and are billed per started
+                minute at the price shown in your account. A number of your own
+                is charged monthly. A free trial ends on its date or when its
+                minutes are used.
+            </p>
+            <p>
+                A plan is paid for one month at a time. If you pay by card, that
+                card is charged the same amount every month until you stop the
+                plan on your billing page. We email you before each charge. When
+                you stop, the plan works until the end of the month you paid
+                for. Plan credit you have not used ends with the month unless
+                your plan says it is kept. Extra credit you buy does not end
+                with the month.
             </p>
             <p>
                 If you think you were charged wrongly, tell us and we will put

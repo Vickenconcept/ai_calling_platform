@@ -2,6 +2,7 @@
 
 namespace App\Calling\Campaigns;
 
+use App\Calling\Billing\Plans;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 
@@ -16,7 +17,7 @@ class CampaignLimits
     public const FIELDS = ['max_concurrent', 'calls_per_minute', 'daily_call_limit', 'max_attempts', 'retry_interval_minutes'];
 
     /**
-     * The account's own value if the admin gave it one, otherwise the platform value. Calls at once and
+     * The account's own value if the admin gave it one, then what its plan gives, otherwise the platform value. Calls at once and
      * calls per minute never go above the hard ceiling in config, whatever is saved.
      *
      * @return array{max_concurrent: int, calls_per_minute: int, daily_call_limit: int, max_attempts: int, retry_interval_minutes: int}
@@ -24,9 +25,10 @@ class CampaignLimits
     public function forTeam(int $teamId): array
     {
         $own = CallingSetting::forTeam($teamId);
+        $plan = app(Plans::class)->current($teamId)?->plan;
         $limits = [];
         foreach (self::FIELDS as $field) {
-            $limits[$field] = max(1, (int) ($own->{$field} ?: config("calling.defaults.{$field}")));
+            $limits[$field] = max(1, (int) ($own->{$field} ?: $plan?->{$field} ?: config("calling.defaults.{$field}")));
         }
 
         $limits['max_concurrent'] = min($limits['max_concurrent'], $this->hardCeiling('max_concurrent'));

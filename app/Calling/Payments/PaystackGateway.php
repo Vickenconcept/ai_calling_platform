@@ -77,6 +77,38 @@ class PaystackGateway implements PaymentGateway
             && strtoupper((string) ($data['currency'] ?? '')) === $payment->currency;
     }
 
+    public function savedCard(Payment $payment): ?array
+    {
+        $data = (array) $this->client()->get('/transaction/verify/'.rawurlencode($payment->reference))->throw()->json('data');
+        $card = (array) ($data['authorization'] ?? []);
+        if (! ($card['reusable'] ?? false) || blank($card['authorization_code'] ?? null) || blank($data['customer']['email'] ?? null)) {
+            return null;
+        }
+
+        // The token only works together with the email it was made for.
+        return ['token' => $card['authorization_code'], 'email' => $data['customer']['email'], 'last4' => $card['last4'] ?? null, 'brand' => $card['brand'] ?? null];
+    }
+
+    public function charge(Payment $payment, array $card): void
+    {
+        try {
+            $response = $this->client()->post('/transaction/charge_authorization', [
+                'email' => $card['email'],
+                'amount' => $payment->charge_minor,
+                'currency' => $payment->currency,
+                'authorization_code' => $card['token'],
+                'reference' => $payment->reference,
+            ]);
+        } catch (ConnectionException $e) {
+            report($e);
+
+            throw new PaymentException('Paystack could not be reached.');
+        }
+        if ($response->serverError()) {
+            throw new PaymentException('Paystack could not charge the saved card ('.$response->status().').');
+        }
+    }
+
     public function webhookReference(Request $request): ?string
     {
         $secret = (string) config('calling.payments.paystack.secret_key');
