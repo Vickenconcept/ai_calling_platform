@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import StatusBadge from '@/components/calling/StatusBadge.vue';
 import Toggle from '@/components/calling/Toggle.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -199,15 +200,15 @@ const callsFrom = (w: { numbers: string[]; shared: string[] }) => {
                     <Label>Email</Label>
                     <Input
                         v-model="form.email"
+                        autocomplete="off"
                         placeholder="name@example.com"
                         type="email"
                     />
                 </div>
                 <div class="grid gap-2">
                     <Label>New password</Label>
-                    <Input
+                    <PasswordInput
                         v-model="form.password"
-                        type="password"
                         autocomplete="new-password"
                         placeholder="Leave blank to keep"
                     />
