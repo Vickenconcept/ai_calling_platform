@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Calling;
 use App\Calling\Campaigns\CampaignAudience;
 use App\Calling\Campaigns\CampaignCreator;
 use App\Calling\Campaigns\CampaignHold;
+use App\Calling\Compliance\ComplianceGate;
 use App\Calling\Enums\CallOutcome;
 use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Support\BackgroundWork;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Calling\StoreCampaignRequest;
 use App\Models\Agent;
@@ -33,6 +35,7 @@ class CampaignController extends Controller
                 'campaignContacts as retrying' => fn ($q) => $q->where('status', 'pending')->where('attempts', '>', 0),
                 'campaignContacts as completed' => fn ($q) => $q->whereIn('status', ['completed', 'exhausted']),
             ])->latest()->get(),
+            'stalled' => $this->stalled($request),
             'agents' => Agent::query()->where('status', 'published')->get(['id', 'name', 'use_case']),
             'numbers' => app(CallingNumbers::class)->choices($request->attributes->get('team')->id, $request->user()->isPlatformAdmin()),
             'defaults' => config('calling.defaults'),
@@ -57,7 +60,7 @@ class CampaignController extends Controller
     {
         $campaign->load('agent:id,name,status');
         $result = $this->resultFilter($request->query('result'));
-        $rows = $this->peopleWhere($campaign, $result)->with('contact:id,name,phone_e164')
+        $rows = $this->peopleWhere($campaign, $result)->with('contact:id,name,phone_e164,timezone')
             ->orderByRaw("case status when 'calling' then 0 when 'queued' then 1 when 'pending' then 2 else 3 end")->orderBy('id')
             ->paginate(25)->withQueryString();
         $calls = Call::query()->whereIn('campaign_contact_id', $rows->pluck('id'))->latest('id')
@@ -68,6 +71,7 @@ class CampaignController extends Controller
         return Inertia::render('calling/CampaignDetail', [
             'campaign' => $campaign->only(['id', 'name', 'status', 'calling_hours_start', 'calling_hours_end', 'timezone', 'max_attempts', 'retry_interval_minutes']) + ['agent' => $campaign->agent?->name],
             'hold' => $hold->for($campaign),
+            'stalled' => $this->stalled($request),
             'summary' => [
                 'total' => $sum(['pending', 'queued', 'calling', 'completed', 'exhausted', 'skipped']),
                 'calling' => $sum(['queued', 'calling']),
@@ -86,10 +90,27 @@ class CampaignController extends Controller
                 'skip_reason' => $cc->skip_reason,
                 'attempts' => $cc->attempts,
                 'last_outcome' => $cc->last_outcome,
+                'no_timezone' => $cc->status === 'pending' && $cc->contact && app(ComplianceGate::class)->timezoneFor($cc->contact) === null,
                 'next_attempt_at' => $cc->next_attempt_at?->toIso8601String(),
                 'call' => ($call = $calls->get($cc->id)) ? $call->only(['id', 'status', 'outcome', 'duration_seconds']) : null,
             ]),
         ]);
+    }
+
+    /**
+     * Set while no campaign can call because the work behind the scenes has stopped. Only the platform's admin
+     * is told which part and what to do; a customer just learns that it is not their doing.
+     *
+     * @return array{stopped: string|null, command: string|null}|null
+     */
+    private function stalled(Request $request): ?array
+    {
+        $work = BackgroundWork::status();
+        if ($work['running']) {
+            return null;
+        }
+
+        return $request->user()->isPlatformAdmin() ? ['stopped' => $work['stopped'], 'command' => $work['command']] : ['stopped' => null, 'command' => null];
     }
 
     /** A new draft campaign for some of this campaign's people (for example everyone who asked for a callback), keeping this one as the record. */

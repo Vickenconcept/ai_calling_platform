@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Check, ChevronDown, Lightbulb, TriangleAlert } from '@lucide/vue';
+import { Check, ChevronDown, Lightbulb } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import BackgroundStopped from '@/components/calling/BackgroundStopped.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SectionTabs from '@/components/calling/SectionTabs.vue';
@@ -36,7 +37,11 @@ type Failure = {
 };
 const props = defineProps<{
     failures: Failure[];
-    background: { running: boolean; last_run: string | null };
+    background: {
+        running: boolean;
+        stopped: string | null;
+        command: string;
+    };
 }>();
 const opened = ref<number | null>(null);
 
@@ -77,27 +82,11 @@ const fixed = (f: Failure) =>
         />
         <div><SectionTabs :tabs="adminTabs" /></div>
 
-        <div
+        <BackgroundStopped
             v-if="!background.running"
-            role="alert"
-            class="flex gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4"
-        >
-            <TriangleAlert
-                class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300"
-            />
-            <div class="text-sm">
-                <p class="font-semibold">Background work is not running</p>
-                <p class="text-muted-foreground">
-                    Campaigns, billing and reports wait until the queue worker
-                    and the scheduler run again.
-                    {{
-                        background.last_run
-                            ? `They last ran ${background.last_run}.`
-                            : 'They have not run on this server yet.'
-                    }}
-                </p>
-            </div>
-        </div>
+            :stopped="background.stopped"
+            :command="background.command"
+        />
 
         <EmptyState
             v-if="!failures.length"

@@ -4,9 +4,8 @@ namespace App\Calling\Admin;
 
 use App\Calling\Enums\ProviderKind;
 use App\Calling\Registry\ProviderRegistry;
-use App\Jobs\DispatchDueCampaignsJob;
+use App\Calling\Support\BackgroundWork;
 use App\Models\PhoneNumber;
-use Illuminate\Support\Facades\Cache;
 
 /** Looks at this server as it is now and says what still stands between it and real customers. Never shows a key. */
 class LaunchChecks
@@ -20,7 +19,6 @@ class LaunchChecks
         $carrierKey = (string) config('calling.numbers.main_carrier');
         $voice = $this->registry->has(ProviderKind::VoiceAgent, $voiceKey) ? $this->registry->voiceAgent($voiceKey) : null;
         $carrier = $this->registry->has(ProviderKind::Telephony, $carrierKey) ? $this->registry->telephony($carrierKey) : null;
-        $lastRun = Cache::get(DispatchDueCampaignsJob::LAST_RUN);
         $webhooks = (string) config('calling.webhook_base_url');
         $paystack = (string) config('calling.payments.paystack.secret_key');
         $database = (string) config('database.connections.'.config('database.default').'.driver');
@@ -31,7 +29,7 @@ class LaunchChecks
             $check('The site address is secure', str_starts_with((string) config('app.url'), 'https://'), 'Set APP_URL to your https:// address.'),
             $check('A database made for many users', $database !== 'sqlite', 'Use MySQL or PostgreSQL. SQLite locks when several things write at once.'),
             $check('Emails are really sent', ! in_array(config('mail.default'), ['log', 'array'], true), 'Set MAIL_MAILER and its details. Without it nobody can confirm their email.'),
-            $check('Background work is running', $lastRun !== null && now()->subMinutes(5)->lessThan($lastRun), 'Start the scheduler and the queue worker. See Background work.'),
+            $check('Background work is running', BackgroundWork::running(), 'Start the scheduler and the queue worker. See Background work.'),
             $check('Services can reach us', str_starts_with($webhooks, 'https://') && ! preg_match('/localhost|127\.0\.0\.1|\.test\b/', $webhooks), 'Set CALLING_WEBHOOK_BASE_URL to your public https:// address, or call reports never arrive.'),
             $check('The AI voice service is ready', $voiceKey !== 'fake' && (bool) $voice?->configured(), 'Add the keys of the voice service in use, or switch on the Services page.'),
             $check('Phone lines are real', config('calling.default_telephony_provider') !== 'fake' && (bool) $carrier?->configured(), 'Set CALLING_TELEPHONY_PROVIDER and the keys of the carrier in use.'),

@@ -1,5 +1,6 @@
 <?php
 
+use App\Calling\Support\BackgroundWork;
 use App\Jobs\DispatchDueCampaignsJob;
 use App\Jobs\DispatchOutboxJob;
 use App\Jobs\ReconcilePaymentsJob;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Schedule;
 
 // Horizon's graphs. Only there when the queue is on Redis, which Horizon needs.
 Schedule::command('horizon:snapshot')->everyFiveMinutes()->when(fn (): bool => config('queue.default') === 'redis');
+// Shows that the scheduler itself is alive, whatever the queue worker does.
+Schedule::call(fn () => BackgroundWork::tick())->everyMinute()->name('background-tick');
 Schedule::job(new DispatchDueCampaignsJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new DispatchOutboxJob)->everyMinute()->withoutOverlapping();
 Schedule::job(new RenewNumberRentalsJob)->hourly()->withoutOverlapping();

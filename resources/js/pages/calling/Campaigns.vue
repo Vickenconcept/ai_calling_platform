@@ -13,6 +13,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AgentAvatar from '@/components/calling/AgentAvatar.vue';
 import AppModal from '@/components/calling/AppModal.vue';
+import BackgroundStopped from '@/components/calling/BackgroundStopped.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SelectField from '@/components/calling/SelectField.vue';
@@ -47,6 +48,7 @@ type Row = {
 };
 const props = defineProps<{
     campaigns: Row[];
+    stalled: { stopped: string | null; command: string | null } | null;
     agents: { id: number; name: string }[];
     numbers: {
         id: number;
@@ -265,7 +267,7 @@ onMounted(
                 props.campaigns.some((c) => c.status === 'running') &&
                 !open.value
             ) {
-                router.reload({ only: ['campaigns'] });
+                router.reload({ only: ['campaigns', 'stalled'] });
             }
         }, 5000)),
 );
@@ -298,6 +300,11 @@ const share = (c: Row, count: number) =>
                 ><Plus />New campaign</Button
             >
         </PageHeader>
+
+        <BackgroundStopped
+            v-if="stalled && campaigns.some((c) => c.status === 'running')"
+            v-bind="stalled"
+        />
 
         <EmptyState
             v-if="!campaigns.length"
@@ -339,7 +346,7 @@ const share = (c: Row, count: number) =>
                             class="size-10 !ring-0"
                         />
                         <span
-                            v-if="c.status === 'running'"
+                            v-if="c.status === 'running' && !stalled"
                             class="absolute -right-0.5 -bottom-0.5 size-3 animate-live rounded-full border-2 border-card bg-emerald-500"
                         />
                     </span>
@@ -360,7 +367,12 @@ const share = (c: Row, count: number) =>
                         </p>
                     </div>
                     <span
-                        v-if="c.status === 'running'"
+                        v-if="c.status === 'running' && stalled"
+                        class="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-200"
+                        >Waiting</span
+                    >
+                    <span
+                        v-else-if="c.status === 'running'"
                         class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300"
                     >
                         <span

@@ -8,12 +8,14 @@ use App\Calling\Campaigns\CampaignScheduler;
 use App\Calling\Inbound\InboundRouter;
 use App\Calling\Numbers\CallingNumbers;
 use App\Calling\Numbers\NumberProvisioner;
+use App\Jobs\DispatchDueCampaignsJob;
 use App\Models\Agent;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
 use App\Models\PhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\CreatesTenants;
 use Tests\TestCase;
@@ -140,7 +142,17 @@ class OwnNumberSwitchTest extends TestCase
         $campaign = $this->campaign($this->team, $this->agent($this->team), $this->american);
         $this->enroll($campaign, $this->contact($this->team));
         $page = fn () => $this->actingAs($this->user)->get("/{$this->team->slug}/calling/campaigns/{$campaign->id}")->assertOk();
+        $this->assertStringContainsString('held up on our side', $page()->inertiaProps('hold.text'));
+        $this->assertSame(['stopped' => null, 'command' => null], $page()->inertiaProps('stalled'));
+
+        Cache::put(DispatchDueCampaignsJob::LAST_RUN, now()->toIso8601String());
         $this->assertNull($page()->inertiaProps('hold'));
+        $this->assertNull($page()->inertiaProps('stalled'));
+
+        $campaign->update(['max_concurrent' => 1]);
+        $busy = Call::withoutGlobalScopes()->create(['team_id' => $this->team->id, 'agent_id' => $campaign->agent_id, 'campaign_id' => $campaign->id, 'idempotency_key' => 'busy', 'to_number' => '+2348030000001', 'status' => 'in_progress']);
+        $this->assertStringContainsString('using the line', $page()->inertiaProps('hold.text'));
+        $busy->delete();
 
         $this->travelTo('2026-12-16 21:00:00');
         $this->assertStringContainsString('outside your calling hours', $page()->inertiaProps('hold.text'));

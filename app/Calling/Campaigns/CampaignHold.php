@@ -5,6 +5,7 @@ namespace App\Calling\Campaigns;
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\Plans;
 use App\Calling\Numbers\CallingNumbers;
+use App\Calling\Support\BackgroundWork;
 use App\Models\Call;
 use App\Models\CallingSetting;
 use App\Models\Campaign;
@@ -12,7 +13,7 @@ use App\Models\Campaign;
 /** Why a running campaign is calling nobody right now, in words its owner can act on. Null when nothing holds it. */
 class CampaignHold
 {
-    public function __construct(private readonly Credits $credits, private readonly CallingNumbers $numbers) {}
+    public function __construct(private readonly Credits $credits, private readonly CallingNumbers $numbers, private readonly CampaignScheduler $scheduler) {}
 
     /** @return array{text: string, link: string|null, action: string|null}|null link is a page inside the workspace */
     public function for(Campaign $campaign): ?array
@@ -53,6 +54,13 @@ class CampaignHold
         $time = $local->format('H:i');
         if (! in_array($local->dayOfWeekIso, $days, true) || $time < substr((string) $campaign->calling_hours_start, 0, 5) || $time >= substr((string) $campaign->calling_hours_end, 0, 5)) {
             return $why('It is outside your calling hours. Calls go out from '.substr((string) $campaign->calling_hours_start, 0, 5).' to '.substr((string) $campaign->calling_hours_end, 0, 5).' in each person\'s own time.');
+        }
+        if (! BackgroundWork::running()) {
+            return $why('Calls are held up on our side, not by anything you did. They go out by themselves as soon as it is fixed.');
+        }
+        $ownCalls = $campaign->campaignContacts()->whereIn('status', ['queued', 'calling'])->exists();
+        if (! $ownCalls && ($this->scheduler->slots($campaign, now()) <= 0 || ! $this->numbers->lines($campaign->team_id)->contains(fn ($number) => $this->numbers->hasRoom($number)))) {
+            return $why('Other calls are using the line. These people are called as soon as one ends.', '/calling/live', 'See calls');
         }
 
         return null;

@@ -20,7 +20,7 @@ Open `/horizon` on your site, signed in as an admin, to see waiting, finished an
 
 Horizon does not run on Windows. On your own computer keep `QUEUE_CONNECTION=database`; `composer run dev` starts a worker.
 
-If either stops, pages still open, but campaigns do not call, calls are not billed and emails are not sent. The Errors page warns you within 5 minutes.
+If either stops, pages still open, but campaigns do not call, calls are not billed and emails are not sent. The Errors and Campaigns pages warn you within 5 minutes, and say which of the two stopped.
 
 ## What runs when
 

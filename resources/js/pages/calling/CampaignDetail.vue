@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppModal from '@/components/calling/AppModal.vue';
+import BackgroundStopped from '@/components/calling/BackgroundStopped.vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
 import SearchSelect from '@/components/calling/SearchSelect.vue';
@@ -36,6 +37,7 @@ type Person = {
     skip_reason: string | null;
     attempts: number;
     last_outcome: string | null;
+    no_timezone: boolean;
     next_attempt_at: string | null;
     call: {
         id: number;
@@ -57,6 +59,7 @@ const props = defineProps<{
         retry_interval_minutes: number;
     };
     hold: { text: string; link: string | null; action: string | null } | null;
+    stalled: { stopped: string | null; command: string | null } | null;
     summary: {
         total: number;
         calling: number;
@@ -77,7 +80,7 @@ onMounted(
         (timer = setInterval(
             () =>
                 router.reload({
-                    only: ['campaign', 'hold', 'summary', 'people'],
+                    only: ['campaign', 'hold', 'stalled', 'summary', 'people'],
                 }),
             4000,
         )),
@@ -219,6 +222,14 @@ const story = (p: Person) => {
         };
     }
 
+    if (p.no_timezone) {
+        return {
+            badge: 'queued',
+            label: 'Needs a time zone',
+            note: 'We cannot tell the local time for this number, so it is not called. Set a time zone on the contact.',
+        };
+    }
+
     if (p.attempts === 0) {
         return {
             badge: 'queued',
@@ -277,8 +288,12 @@ const tiles = [
             >
         </PageHeader>
 
+        <BackgroundStopped
+            v-if="stalled && campaign.status === 'running'"
+            v-bind="stalled"
+        />
         <div
-            v-if="hold"
+            v-else-if="hold"
             role="status"
             class="flex animate-rise flex-wrap items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
         >

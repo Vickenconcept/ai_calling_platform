@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Calling;
 
+use App\Calling\Support\BackgroundWork;
 use App\Calling\Tenancy\TenantContext;
+use App\Jobs\DispatchDueCampaignsJob;
 use App\Models\SystemFailure;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Tests\TestCase;
@@ -27,6 +30,22 @@ class FailureLogTest extends TestCase
         $fail(3);
 
         $this->assertNull($failure->refresh()->resolved_at);
+    }
+
+    public function test_the_admin_is_told_which_half_of_the_background_work_stopped(): void
+    {
+        config(['app.admin_email' => 'boss@example.com']);
+        $admin = User::factory()->create(['email' => 'boss@example.com']);
+        $stopped = fn () => $this->actingAs($admin)->get(route('admin.errors'))->assertOk()->inertiaProps('background.stopped');
+
+        $this->assertSame('scheduler', $stopped());
+        BackgroundWork::tick();
+        $this->assertSame('worker', $stopped());
+        Cache::put(DispatchDueCampaignsJob::LAST_RUN, now()->toIso8601String());
+        $this->assertNull($stopped());
+
+        $this->travel(6)->minutes();
+        $this->assertSame('scheduler', $stopped());
     }
 
     public function test_a_failure_says_whose_account_it_was_and_what_was_being_done(): void
