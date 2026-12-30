@@ -75,6 +75,17 @@ class AppServiceProvider extends ServiceProvider
             $request->bearerToken() ? 'key:'.sha1($request->bearerToken()) : 'ip:'.$request->ip(),
         ));
 
+        // The phone app before sign-in. Whole towns share one address on mobile networks, so the tight limit is
+        // on the sign-in or account being tried and the one on the address only stops floods.
+        RateLimiter::for('mobile-open', function (Request $request) {
+            $who = collect(['refreshToken', 'challengeId', 'email'])->map(fn (string $field) => $request->input($field))->first(fn (mixed $value) => is_string($value) && $value !== '');
+
+            return array_filter([
+                Limit::perMinute(300)->by('mobile-address:'.$request->ip()),
+                $who ? Limit::perMinute(20)->by('mobile-who:'.sha1($who)) : null,
+            ]);
+        });
+
         Auth::viaRequest('api-token', function (Request $request) {
             $token = ApiToken::findValid($request->bearerToken());
             if (! $token) {

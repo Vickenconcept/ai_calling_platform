@@ -44,6 +44,14 @@ class PageMeta
             'title' => 'Privacy policy',
             'description' => 'What we collect, why we keep it, and your choices about your data and your calls.',
         ],
+        'calling-rules' => [
+            'title' => 'Calling rules',
+            'description' => 'What you must do before and during calls: consent, calling hours, honesty and stopping when asked.',
+        ],
+        'delete-request' => [
+            'title' => 'Delete your account',
+            'description' => 'How to delete your account and data, in the phone app or without it, and what is deleted.',
+        ],
     ];
 
     public static function for(Request $request): SEOData

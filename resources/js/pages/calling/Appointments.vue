@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarDays, Check, Pencil, Phone, X } from '@lucide/vue';
+import { CalendarDays, Check, Clock, Pencil, Phone, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import BookingHoursModal from '@/components/calling/BookingHoursModal.vue';
+import type { Booking } from '@/components/calling/BookingHoursModal.vue';
 import EmptyState from '@/components/calling/EmptyState.vue';
 import InitialsAvatar from '@/components/calling/InitialsAvatar.vue';
 import PageHeader from '@/components/calling/PageHeader.vue';
@@ -15,10 +17,11 @@ type Appointment = {
     name: string | null;
     phone: string | null;
     purpose: string;
-    status: 'booked' | 'done' | 'cancelled';
+    status: 'booked' | 'done' | 'missed' | 'cancelled';
     is_test: boolean;
     date: string;
     time: string | null;
+    asked: string | null;
 };
 
 defineOptions({
@@ -28,8 +31,10 @@ const props = defineProps<{
     upcoming: Appointment[];
     earlier: Appointment[];
     today: string;
+    booking: Booking;
     reading: boolean;
 }>();
+const hoursOpen = ref(false);
 const { teamUrl } = useTeamUrl();
 
 // Dates arrive as the workspace's own calendar days, so they are read as UTC and never shifted.
@@ -82,6 +87,15 @@ const edit = (a: Appointment) => {
     form.time = a.time ?? '';
     form.clearErrors();
 };
+// The caller asked for another time that was already taken, so a person decides.
+const move = (a: Appointment) => {
+    const [date, time] = a.asked!.split(' ');
+    router.put(
+        teamUrl(`/calling/appointments/${a.id}`),
+        { date, time },
+        { preserveScroll: true },
+    );
+};
 const save = () =>
     form
         .transform((data) => ({ date: data.date, time: data.time || null }))
@@ -97,6 +111,15 @@ const save = () =>
         <PageHeader
             title="Appointments"
             description="Days your agents agreed on calls. Check each against its call."
+        >
+            <Button variant="outline" @click="hoursOpen = true"
+                ><Clock class="size-4" /> Opening hours</Button
+            >
+        </PageHeader>
+        <BookingHoursModal
+            v-if="hoursOpen"
+            v-model:open="hoursOpen"
+            :booking="booking"
         />
         <p v-if="!reading" class="surface p-4 text-sm">
             Calls are not being read, so new appointments are not picked up. See
@@ -146,6 +169,18 @@ const save = () =>
                             class="flex items-center gap-1 text-xs text-muted-foreground"
                         >
                             <Phone class="size-3" /> {{ a.phone }}
+                        </p>
+                        <p v-if="a.asked" class="mt-1 text-sm">
+                            Asked to move to
+                            {{ day(a.asked.slice(0, 10)) }},
+                            {{ clock(a.asked.slice(11)) }}
+                            <button
+                                type="button"
+                                class="ml-1 text-primary hover:underline"
+                                @click="move(a)"
+                            >
+                                Move it
+                            </button>
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">

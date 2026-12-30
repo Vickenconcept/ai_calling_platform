@@ -279,6 +279,10 @@ class CampaignController extends Controller
         if (! $campaign->campaignContacts()->exists()) {
             return back()->with('error', 'Add contacts before starting.');
         }
+        // A draft from the phone app is kept with a stand-in agent until someone chooses.
+        if ($campaign->setup && ! ($campaign->setup['agentId'] ?? null)) {
+            return back()->with('error', 'Choose who will make the calls first. This campaign was left unfinished in the phone app.');
+        }
         $campaign->update(['status' => 'running']);
 
         return back()->with('success', 'Campaign running. Calls follow your calling hours and limits.');

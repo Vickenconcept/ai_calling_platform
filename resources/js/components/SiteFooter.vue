@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { privacy, terms } from '@/routes';
+import { callingRules, privacy, terms } from '@/routes';
 
 const page = usePage();
 const year = new Date().getFullYear();
@@ -17,6 +17,9 @@ const year = new Date().getFullYear();
                     >Privacy</Link
                 >
                 <Link :href="terms()" class="hover:text-foreground">Terms</Link>
+                <Link :href="callingRules()" class="hover:text-foreground"
+                    >Calling rules</Link
+                >
             </nav>
         </div>
     </footer>

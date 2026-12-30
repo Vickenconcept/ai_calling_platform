@@ -2,6 +2,7 @@
 
 namespace App\Calling\Insights;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Appointments\AppointmentBook;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -87,6 +88,7 @@ class CallAnalysis
         }
 
         if ($stored && ($found['urgent'] ?? false)) {
+            app(AppAlerts::class)->callEnded($call->refresh());
             $this->alert($call, $items->pluck('detail')->map(fn ($d) => (string) $d)->values()->all());
         }
     }

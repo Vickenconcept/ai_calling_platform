@@ -56,7 +56,11 @@ class ProfileController extends Controller
 
         // Their own workspaces go with them, which also stops any campaign still running there.
         DB::transaction(function () use ($user) {
-            $user->teamsOnlyTheirs()->each(fn (Team $team) => $team->delete());
+            $erase = now()->addDays((int) config('calling.mobile.erase_after_days'));
+            $user->teamsOnlyTheirs()->each(function (Team $team) use ($erase) {
+                $team->forceFill(['erase_after' => $erase])->save(); // and everything in them for good, a few days later
+                $team->delete();
+            });
             $user->delete();
         });
 

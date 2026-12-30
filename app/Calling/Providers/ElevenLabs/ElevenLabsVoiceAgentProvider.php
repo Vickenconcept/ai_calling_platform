@@ -467,7 +467,8 @@ class ElevenLabsVoiceAgentProvider implements AnswersInboundCalls, VoiceAgentPro
 
         $transcript = collect($conversation['transcript'] ?? [])
             ->filter(fn ($t) => is_array($t) && filled($t['message'] ?? null))
-            ->map(fn ($t) => ['role' => ($t['role'] ?? 'agent') === 'user' ? 'user' : 'agent', 'content' => (string) $t['message']])
+            ->map(fn ($t) => ['role' => ($t['role'] ?? 'agent') === 'user' ? 'user' : 'agent', 'content' => (string) $t['message']]
+                + (is_numeric($t['time_in_call_secs'] ?? null) ? ['at' => (float) $t['time_in_call_secs']] : []))
             ->values()->all();
         $answers = collect($analysis['data_collection_results'] ?? [])
             ->filter(fn ($r) => is_array($r) && array_key_exists('value', $r))

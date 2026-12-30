@@ -2,6 +2,7 @@
 
 namespace App\Calling\Billing;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Outbox\OutboxHandler;
 use App\Models\Call;
 use App\Models\UsageEntry;
@@ -21,7 +22,7 @@ class RecordCallUsage implements OutboxHandler
         $costless = $free || app(Credits::class)->isPlatformTeam((int) $call->team_id);
 
         $minutes = (int) ceil($call->duration_seconds / 60); // billed per started minute
-        UsageEntry::withoutGlobalScopes()->firstOrCreate(
+        $entry = UsageEntry::withoutGlobalScopes()->firstOrCreate(
             ['call_id' => $call->id, 'type' => $free ? Trial::USAGE : 'call_minutes'],
             [
                 'team_id' => $call->team_id,
@@ -35,5 +36,9 @@ class RecordCallUsage implements OutboxHandler
                 }).$call->to_number,
             ],
         );
+
+        if ($entry->wasRecentlyCreated && $entry->amount_cents < 0) {
+            app(AppAlerts::class)->creditSpent((int) $call->team_id, -$entry->amount_cents);
+        }
     }
 }

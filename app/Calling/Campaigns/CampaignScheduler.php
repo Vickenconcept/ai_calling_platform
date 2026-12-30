@@ -2,6 +2,7 @@
 
 namespace App\Calling\Campaigns;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Calls\CallEventProcessor;
 use App\Calling\Calls\CallFinalizer;
 use App\Calling\Calls\CallFollower;
@@ -325,6 +326,7 @@ class CampaignScheduler
         $open = CampaignContact::withoutGlobalScopes()->where('campaign_id', $campaign->id)->whereIn('status', ['pending', 'queued', 'calling'])->exists();
         if (! $open && $campaign->status === 'running' && $campaign->campaignContacts()->withoutGlobalScopes()->exists()) {
             $campaign->forceFill(['status' => 'completed'])->save();
+            app(AppAlerts::class)->campaignFinished($campaign);
         }
     }
 }

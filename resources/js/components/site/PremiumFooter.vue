@@ -9,7 +9,7 @@ import {
     PhoneCall,
 } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import { home, login, privacy, register, terms } from '@/routes';
+import { callingRules, home, login, privacy, register, terms } from '@/routes';
 
 defineProps<{ supportEmail: string | null; payWith: string[] }>();
 const page = usePage();
@@ -55,6 +55,7 @@ const top = () => window.scrollTo({ top: 0, behavior: 'smooth' });
                 <h3>Company</h3>
                 <Link :href="privacy()">Privacy</Link>
                 <Link :href="terms()">Terms</Link>
+                <Link :href="callingRules()">Calling rules</Link>
                 <a
                     v-if="supportEmail"
                     :href="`mailto:${supportEmail}`"

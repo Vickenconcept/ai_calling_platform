@@ -8,7 +8,7 @@ use Carbon\CarbonInterface;
 final readonly class CallState
 {
     /**
-     * @param  list<array{role: string, content: string}>  $transcript
+     * @param  list<array{role: string, content: string, at?: float|null}>  $transcript  at: seconds into the recording, when the service says
      * @param  array<string, mixed>  $analysis
      */
     public function __construct(

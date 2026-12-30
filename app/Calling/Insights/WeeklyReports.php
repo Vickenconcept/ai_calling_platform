@@ -2,6 +2,7 @@
 
 namespace App\Calling\Insights;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Tenancy\TenantContext;
 use App\Models\Call;
 use App\Models\CallingSetting;
@@ -52,6 +53,7 @@ class WeeklyReports
         $report = WeeklyReport::query()->create(['team_id' => $teamId, 'week_start' => $weekStart, 'data' => $this->write($teamId)]);
 
         Team::query()->find($teamId)?->owner()?->notify(new WeeklyReportReady($report));
+        app(AppAlerts::class)->weekly($teamId);
     }
 
     /** @return array<string, mixed> */

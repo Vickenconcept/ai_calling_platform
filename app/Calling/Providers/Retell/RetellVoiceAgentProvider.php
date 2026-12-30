@@ -396,7 +396,8 @@ class RetellVoiceAgentProvider implements AcceptsDialIn, AnswersInboundCalls, Vo
         $custom = is_array($analysis['custom_analysis_data'] ?? null) ? $analysis['custom_analysis_data'] : [];
         $transcript = collect($call['transcript_object'] ?? [])
             ->filter(fn ($t) => is_array($t) && isset($t['content']))
-            ->map(fn ($t) => ['role' => (string) ($t['role'] ?? 'agent'), 'content' => (string) $t['content']])
+            ->map(fn ($t) => ['role' => (string) ($t['role'] ?? 'agent'), 'content' => (string) $t['content']]
+                + (is_numeric($t['words'][0]['start'] ?? null) ? ['at' => (float) $t['words'][0]['start']] : []))
             ->values()
             ->all();
         $cost = $call['call_cost']['combined_cost'] ?? null;

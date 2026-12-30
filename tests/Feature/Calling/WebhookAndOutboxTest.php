@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Calling;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Billing\Credits;
 use App\Calling\Billing\RecordCallUsage;
 use App\Calling\Insights\QueueCallAnalysis;
@@ -120,7 +121,7 @@ class WebhookAndOutboxTest extends TestCase
 
         // Retry once the notifier recovers: billing is not run again.
         app()->forgetInstance(NotifyCallCompleted::class);
-        app()->bind(NotifyCallCompleted::class, fn () => new NotifyCallCompleted);
+        app()->bind(NotifyCallCompleted::class, fn () => new NotifyCallCompleted(app(AppAlerts::class)));
         $dispatcher->deliver($message->fresh());
 
         $this->assertNotNull($message->fresh()->dispatched_at);

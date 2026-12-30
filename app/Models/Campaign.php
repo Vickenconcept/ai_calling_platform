@@ -16,7 +16,7 @@ class Campaign extends Model
 
     protected function casts(): array
     {
-        return ['calling_days' => 'array', 'starts_at' => 'datetime', 'ends_at' => 'datetime'];
+        return ['calling_days' => 'array', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'setup' => 'array', 'consent_confirmed_at' => 'datetime'];
     }
 
     /**

@@ -134,6 +134,7 @@ class Team extends Model
             'needs_setup' => 'boolean',
             'setup_profile' => 'array',
             'trial_ends_at' => 'datetime',
+            'erase_after' => 'datetime',
         ];
     }
 

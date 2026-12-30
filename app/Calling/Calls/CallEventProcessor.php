@@ -2,6 +2,7 @@
 
 namespace App\Calling\Calls;
 
+use App\Calling\Alerts\AppAlerts;
 use App\Calling\Data\ParsedEvent;
 use App\Calling\Enums\CallEventType;
 use App\Calling\Enums\CallOutcome;
@@ -91,7 +92,7 @@ class CallEventProcessor
         }
 
         try {
-            return Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
+            $call = Call::withoutGlobalScopes()->firstOrCreate(['idempotency_key' => 'inbound-'.$event->callId], [
                 'team_id' => $teamId,
                 'direction' => 'inbound',
                 'contact_id' => $route['contact_id'] ?? Contact::withoutGlobalScopes()->where('team_id', $teamId)->where('phone_e164', $caller)->value('id'),
@@ -107,6 +108,9 @@ class CallEventProcessor
                 'started_at' => now(),
                 'ended_at' => now(),
             ]);
+            app(AppAlerts::class)->callEnded($call);
+
+            return $call;
         } catch (Throwable $e) {
             FailureLog::record($e, 'Recording a missed call');
 
@@ -150,6 +154,7 @@ class CallEventProcessor
             'recording_url' => $state->recordingUrl,
             'provider_cost_cents' => $state->costCents,
             'transcript' => $state->transcript ? $this->transcriptText($state->transcript) : null,
+            'turn_times' => $this->turnTimes($state->transcript),
             'analysis' => $state->analysis ?: null,
             'interest_score' => isset($state->analysis['interest_score']) ? (int) $state->analysis['interest_score'] : null,
         ], fn ($v) => $v !== null))->save();
@@ -175,6 +180,19 @@ class CallEventProcessor
         }
 
         $this->finalizer->finalize($call, $outcome);
+    }
+
+    /**
+     * When each line is spoken, or null when the service did not say it for every one of them.
+     *
+     * @param  list<array{role: string, content: string, at?: float|null}>  $transcript
+     * @return list<float>|null
+     */
+    private function turnTimes(array $transcript): ?array
+    {
+        $times = array_filter(array_column($transcript, 'at'), is_numeric(...));
+
+        return $times && count($times) === count($transcript) ? array_values($times) : null;
     }
 
     /** @param  list<array{role: string, content: string}>  $transcript */

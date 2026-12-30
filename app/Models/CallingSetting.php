@@ -14,7 +14,7 @@ class CallingSetting extends Model
 
     protected function casts(): array
     {
-        return ['appointment_reminders_enabled' => 'boolean', 'weekly_report_enabled' => 'boolean', 'urgent_alerts_enabled' => 'boolean', 'analysis_enabled' => 'boolean', 'kill_switch' => 'boolean', 'recording_enabled' => 'boolean', 'allowed_countries' => 'array', 'blocked_countries' => 'array', 'test_number_confirmed_at' => 'datetime'];
+        return ['booking' => 'array', 'appointment_reminders_enabled' => 'boolean', 'weekly_report_enabled' => 'boolean', 'urgent_alerts_enabled' => 'boolean', 'analysis_enabled' => 'boolean', 'kill_switch' => 'boolean', 'recording_enabled' => 'boolean', 'allowed_countries' => 'array', 'blocked_countries' => 'array', 'test_number_confirmed_at' => 'datetime'];
     }
 
     /** The clock of the workspace's own country. */

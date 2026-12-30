@@ -25,6 +25,9 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
+ * @property string|null $phone
+ * @property string|null $country
+ * @property array<string, bool>|null $notification_settings
  * @property int|null $current_team_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -46,6 +49,7 @@ class User extends Authenticatable implements MustVerifyEmail
         static::updated(function (User $user) {
             if ($user->wasChanged('password') || ($user->wasChanged('suspended_at') && $user->suspended_at)) {
                 $user->apiTokens()->delete();
+                $user->mobileSessions()->delete();
             }
         });
     }
@@ -54,6 +58,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function apiTokens(): HasMany
     {
         return $this->hasMany(ApiToken::class);
+    }
+
+    /** @return HasMany<MobileSession, $this> */
+    public function mobileSessions(): HasMany
+    {
+        return $this->hasMany(MobileSession::class);
+    }
+
+    /** @return HasMany<MobileDevice, $this> */
+    public function mobileDevices(): HasMany
+    {
+        return $this->hasMany(MobileDevice::class);
     }
 
     /**
@@ -66,6 +82,8 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
+            'notification_settings' => 'array',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
         ];

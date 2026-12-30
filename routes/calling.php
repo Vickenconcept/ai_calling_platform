@@ -77,6 +77,7 @@ Route::prefix('calling')->name('calling.')->group(function () {
     Route::get('calls/{call}', [CallController::class, 'show'])->name('calls.show');
 
     Route::get('appointments', [AppointmentController::class, 'index'])->name('appointments.index');
+    Route::put('appointments/hours', [AppointmentController::class, 'booking'])->name('appointments.hours');
     Route::put('appointments/{appointment}', [AppointmentController::class, 'update'])->middleware('throttle:60,1')->name('appointments.update');
 
     Route::get('insights', [InsightController::class, 'index'])->name('insights.index');

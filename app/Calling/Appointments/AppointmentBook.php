@@ -12,6 +12,8 @@ use Throwable;
 /** Writes down what a call agreed about an appointment: a new one, a move or a cancellation. */
 class AppointmentBook
 {
+    public function __construct(private readonly BookingCalendar $calendar) {}
+
     /** The clock the workspace lives by. */
     public function timezone(int $teamId): string
     {
@@ -37,9 +39,16 @@ class AppointmentBook
         }
 
         if ($change !== 'booked' && $phone) {
-            Appointment::withoutGlobalScopes()->where('team_id', $call->team_id)->where('phone', $phone)->where('is_test', $call->is_test)
-                ->where('status', 'booked')->where('starts_at', '>=', $call->created_at->copy()->startOfDay())
-                ->update(['status' => 'cancelled']);
+            $earlier = Appointment::withoutGlobalScopes()->where('team_id', $call->team_id)->where('phone', $phone)->where('is_test', $call->is_test)
+                ->where('status', 'booked')->where('starts_at', '>=', $call->created_at->copy()->startOfDay());
+            // The day asked for is taken by someone else: the old one stands until a person decides.
+            if ($start && $start[1] && ($kept = (clone $earlier)->orderBy('starts_at')->first())
+                && ! $this->calendar->isFree($call->team_id, $start[0], $kept->length_minutes, $kept->id)) {
+                $kept->update(['requested_starts_at' => $start[0]]);
+
+                return;
+            }
+            $earlier->update(['status' => 'cancelled']);
         }
         if (! $start) {
             return;

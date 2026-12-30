@@ -222,6 +222,28 @@ return [
         ],
     ],
 
+    // The phone app. It talks to /api/mobile/v1 (see docs/mobile-api.md).
+    'mobile' => [
+        // Phones on an older version are asked to update before going on.
+        'minimum_version' => ['android' => env('MOBILE_ANDROID_MIN_VERSION', '1.0.0'), 'ios' => env('MOBILE_IOS_MIN_VERSION', '1.0.0')],
+        'latest_version' => ['android' => env('MOBILE_ANDROID_LATEST_VERSION', '1.0.0'), 'ios' => env('MOBILE_IOS_LATEST_VERSION', '1.0.0')],
+        'store_url' => [
+            'android' => env('MOBILE_ANDROID_STORE_URL', 'https://play.google.com/store/apps/details?id=com.supremeweb.icaller'),
+            'ios' => env('MOBILE_IOS_STORE_URL'),
+        ],
+        // Below this much credit (US cents) the app warns that it is running low.
+        'low_credit_cents' => (int) env('MOBILE_LOW_CREDIT_CENTS', 500),
+        // What one person is expected to cost in minutes, until a workspace has calls of its own to go by.
+        'estimated_minutes' => 2,
+        // The OAuth client ids of the apps, comma separated. Without one, Google sign-in is off.
+        'google_client_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('MOBILE_GOOGLE_CLIENT_IDS', ''))))),
+        // Alerts go through Expo's push service. The token is only needed when it is switched on in the Expo account.
+        'push_url' => 'https://exp.host/--/api/v2/push/send',
+        'expo_access_token' => env('EXPO_ACCESS_TOKEN'),
+        // Days between an owner deleting their account and everything in it being erased.
+        'erase_after_days' => 7,
+    ],
+
     // Who runs the platform, as named on the privacy policy and terms.
     'company' => [
         'name' => env('COMPANY_NAME'),

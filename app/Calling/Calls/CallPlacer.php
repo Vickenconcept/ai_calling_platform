@@ -84,7 +84,7 @@ class CallPlacer
                     'contact_name' => $about?->name,
                     'company' => $about?->company,
                     'language' => $about?->preferred_language,
-                    'caller_context' => $call->is_test ? '' : ConversationMemory::about($call->team_id, $call->contact_id, $call->id),
+                    'caller_context' => $call->is_test ? '' : $this->context($call),
                 ]),
                 metadata: ['call_id' => $call->id, 'team_id' => $call->team_id, 'test' => $call->is_test],
                 // A call never runs far past what is left to pay for it.
@@ -102,6 +102,15 @@ class CallPlacer
 
             return true;
         });
+    }
+
+    /** What this campaign's calls are for comes first, then what was said with this person before. */
+    private function context(Call $call): string
+    {
+        $brief = trim((string) $call->campaign?->brief);
+
+        return trim(($brief !== '' ? "The reason for this call, which comes before your general objective: {$brief} " : '')
+            .ConversationMemory::about($call->team_id, $call->contact_id, $call->id));
     }
 
     /**

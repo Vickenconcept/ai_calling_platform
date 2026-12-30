@@ -1,6 +1,7 @@
 <?php
 
 use App\Calling\Support\BackgroundWork;
+use App\Jobs\ClearPhoneAppJob;
 use App\Jobs\DispatchDueCampaignsJob;
 use App\Jobs\DispatchOutboxJob;
 use App\Jobs\ReconcilePaymentsJob;
@@ -25,5 +26,7 @@ Schedule::job(new SyncNumberOrdersJob)->everyFiveMinutes()->withoutOverlapping()
 // Sends each workspace its report on Monday morning in its own country.
 Schedule::job(new SendAppointmentRemindersJob)->hourly()->withoutOverlapping();
 Schedule::job(new SendWeeklyReportsJob)->hourly()->withoutOverlapping();
+// What the phone app no longer needs, and workspaces whose owner deleted their account.
+Schedule::job(new ClearPhoneAppJob)->daily()->withoutOverlapping();
 // Starter-kit housekeeping: drop team invitations that have expired.
 Schedule::call(fn () => TeamInvitation::query()->whereNotNull('expires_at')->where('expires_at', '<', now())->delete())->daily()->name('prune-expired-team-invitations');

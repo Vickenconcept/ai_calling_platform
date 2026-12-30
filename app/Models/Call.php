@@ -24,7 +24,7 @@ class Call extends Model
 
     protected function casts(): array
     {
-        return ['is_test' => 'boolean', 'urgent' => 'boolean', 'analysed_at' => 'datetime', 'analysis' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
+        return ['is_test' => 'boolean', 'urgent' => 'boolean', 'analysed_at' => 'datetime', 'analysis' => 'array', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'ended_at' => 'datetime', 'handled_at' => 'datetime', 'turn_times' => 'array', 'waveform' => 'array'];
     }
 
     public function insights(): HasMany
@@ -53,6 +53,18 @@ class Call extends Model
         return $this->belongsTo(Contact::class, 'practice_contact_id');
     }
 
+    /** The call from us that this one answers. */
+    public function callbackOf(): BelongsTo
+    {
+        return $this->belongsTo(Call::class, 'callback_of_call_id');
+    }
+
+    /** Who on the team dealt with it. */
+    public function handler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handled_by');
+    }
+
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class);
@@ -61,6 +73,19 @@ class Call extends Model
     public function scopeActive($query)
     {
         return $query->whereIn('status', CallStatus::active());
+    }
+
+    /** Asked for a person and nobody has dealt with it yet. After a month it is no longer waiting, only history. */
+    public function scopeWaitingForPerson($query)
+    {
+        return $query->where('is_test', false)->whereNotIn('status', CallStatus::active())->whereNull('handled_at')
+            ->where('created_at', '>=', now()->subDays(30))
+            ->where(fn ($q) => $q->where('urgent', true)->orWhere('outcome', 'callback_requested'));
+    }
+
+    public function needsPerson(): bool
+    {
+        return $this->urgent || $this->outcome === 'callback_requested';
     }
 
     /** Test calls do not count against campaign limits. */

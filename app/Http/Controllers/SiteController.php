@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Calling\Billing\Plans;
 use App\Calling\Payments\Payments;
 use App\Calling\Support\PageMeta;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -50,9 +52,30 @@ class SiteController extends Controller
         return $this->legal('legal/Terms');
     }
 
-    private function legal(string $page): Response
+    public function callingRules(): Response
     {
-        return Inertia::render($page, [
+        return $this->legal('legal/CallingRules');
+    }
+
+    /** App shops ask for a page where anyone can have their account deleted, also without the app. */
+    public function deleteRequest(): Response
+    {
+        return $this->legal('legal/DeleteRequest', ['days' => (int) config('calling.mobile.erase_after_days') + 1]);
+    }
+
+    /** The phone app opens this one address, whoever is signed in. */
+    public function billing(Request $request): RedirectResponse
+    {
+        $team = $request->user()->currentTeam ?? $request->user()->personalTeam();
+        abort_unless($team !== null, 404);
+
+        return to_route('calling.billing.index', ['current_team' => $team->slug]);
+    }
+
+    /** @param  array<string, mixed>  $more */
+    private function legal(string $page, array $more = []): Response
+    {
+        return Inertia::render($page, $more + [
             'company' => config('calling.company.name') ?: config('app.name'),
             'email' => config('calling.company.email'),
         ]);
