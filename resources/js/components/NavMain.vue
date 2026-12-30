@@ -8,6 +8,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { drawIcon } from '@/lib/drawIcon';
 import type { NavItem } from '@/types';
 
 withDefaults(defineProps<{ items: NavItem[]; label?: string }>(), {
@@ -31,7 +32,7 @@ const { isCurrentUrl } = useCurrentUrl();
                     :tooltip="item.title"
                     class="h-10 gap-3 rounded-lg data-[active=true]:bg-sidebar-primary data-[active=true]:font-medium data-[active=true]:text-sidebar-primary-foreground [&>svg]:size-[18px]"
                 >
-                    <Link :href="item.href">
+                    <Link :href="item.href" @pointerenter="drawIcon">
                         <component :is="item.icon" />
                         <span>{{ item.title }}</span>
                     </Link>
